@@ -254,3 +254,52 @@ fn refusal_with(source: &str, modules: &[(&str, &str)]) -> String {
         Err(error) => error.to_string(),
     }
 }
+
+/// Outside a join nothing picks among `next`s by type; Alloy refuses the
+/// name as ambiguous (#398).
+#[test]
+fn a_name_of_the_order_and_a_field_is_refused_outside_a_join() {
+    for source in [
+        "enum Color { R, G } sig Node { next: lone Node } run { no next and some Node } for 3",
+        "enum A { A1, A2 } enum B { B1, B2 } check { next in A -> A } for 2",
+        "enum A { A1, A2 } enum B { B1, B2 } check { #next = 2 } for 2",
+        "enum A { A1, A2 } enum B { B1, B2 } run { some prev } for 2",
+        "enum A { A1, A2 } enum B { B1, B2 } run { some ^next } for 2",
+    ] {
+        let message = refusal(source);
+        assert!(message.contains("ambiguous outside a join"), "{message}");
+    }
+}
+
+/// A command's label is the model's name, not the order's (#397).
+#[test]
+fn a_command_named_like_the_order_keeps_its_name() {
+    let labels = |source: &str| -> Vec<String> {
+        Model::parse(source)
+            .unwrap()
+            .commands()
+            .iter()
+            .map(|command| command.label.clone())
+            .collect()
+    };
+    assert_eq!(
+        labels("enum A { A1, A2 } run first { some A } for 2 check last { some A } for 2"),
+        ["first", "last"].map(str::to_owned).to_vec()
+    );
+    assert_eq!(
+        labels("enum A { A1, A2 } min: run { some A } for 2"),
+        ["min"].map(str::to_owned).to_vec()
+    );
+}
+
+/// Through a transpose or closure, a join still picks by type.
+#[test]
+fn a_join_through_a_closure_picks_the_order_by_type() {
+    assert_eq!(
+        status(
+            "enum A { A1, A2, A3 } enum B { B1, B2 }
+             check { A3.*(~next) = A } for 0 Int"
+        ),
+        Status::NoCounterexample
+    );
+}

@@ -358,33 +358,47 @@ impl Loader<'_> {
                 })
                 .clone()
         };
-        for (index, token) in body.into_iter().enumerate() {
-            let resolved = if substituted[index] || explicit[index] || token.contains('/') {
-                token
-            } else if declared.names.contains(token.as_str()) {
-                renamed(&token)
-            } else {
-                let owners: Vec<String> = visible
-                    .iter()
-                    .filter(|(_, names)| names.names.contains(token.as_str()))
-                    .map(|(owner, names)| {
-                        if names.shared {
-                            token.clone()
-                        } else {
-                            format!("{owner}/{token}")
-                        }
-                    })
-                    .collect();
-                match owners.as_slice() {
-                    [] => token,
-                    [owner] => owner.clone(),
-                    _ => {
-                        let token = placeholder(&token, owners);
-                        parser.tokens.push(token);
-                        continue;
-                    }
-                }
+        // A command's label names the command, as `run first { ... }` or
+        // `first: run { ... }`; `run first for 2` runs the pred `first`.
+        let label = |index: usize| {
+            let at = |offset: isize| {
+                index
+                    .checked_add_signed(offset)
+                    .and_then(|at| body.get(at))
+                    .map(String::as_str)
             };
+            let command = |token: Option<&str>| matches!(token, Some("run" | "check"));
+            (command(at(-1)) && at(1) == Some("{")) || (at(1) == Some(":") && command(at(2)))
+        };
+        let labels: Vec<bool> = (0..body.len()).map(label).collect();
+        for (index, token) in body.into_iter().enumerate() {
+            let resolved =
+                if substituted[index] || explicit[index] || labels[index] || token.contains('/') {
+                    token
+                } else if declared.names.contains(token.as_str()) {
+                    renamed(&token)
+                } else {
+                    let owners: Vec<String> = visible
+                        .iter()
+                        .filter(|(_, names)| names.names.contains(token.as_str()))
+                        .map(|(owner, names)| {
+                            if names.shared {
+                                token.clone()
+                            } else {
+                                format!("{owner}/{token}")
+                            }
+                        })
+                        .collect();
+                    match owners.as_slice() {
+                        [] => token,
+                        [owner] => owner.clone(),
+                        _ => {
+                            let token = placeholder(&token, owners);
+                            parser.tokens.push(token);
+                            continue;
+                        }
+                    }
+                };
             if explicit[index] && self.companions.contains_key(&resolved) {
                 let name = resolved
                     .rsplit_once('/')
@@ -594,7 +608,15 @@ fn unite(
             *name = names.overloads[index].0.clone();
         }
     }
-    fn walk(expression: &mut Expr, names: &Names, bound: &mut Vec<String>) -> Result<(), Error> {
+    /// `joined` when the expression is a side of a join, or the transpose
+    /// or closure of one: only there does the union of several candidates
+    /// pick the one Alloy picks by type.
+    fn walk(
+        expression: &mut Expr,
+        names: &Names,
+        bound: &mut Vec<String>,
+        joined: bool,
+    ) -> Result<(), Error> {
         // A name, or a call of a fun of no parameters (`next[x]` once
         // `resolve_calls` made it a join).
         let used = match expression {
@@ -608,7 +630,7 @@ fn unite(
                 *expression = if bound.contains(&name) {
                     Expr::Name(written.clone())
                 } else {
-                    united(names, written, candidates)?
+                    united(names, written, candidates, joined)?
                 };
             } else if !bound.contains(&name)
                 && let Some(others) = names.companions.get(&name)
@@ -616,7 +638,7 @@ fn unite(
                 let candidates: Vec<String> = std::iter::once(name.clone())
                     .chain(others.iter().cloned())
                     .collect();
-                *expression = united(names, &name, &candidates)?;
+                *expression = united(names, &name, &candidates, joined)?;
             }
             return Ok(());
         }
@@ -624,28 +646,34 @@ fn unite(
             Expr::Name(_) | Expr::Number(_) => {}
             Expr::Apply(_, arguments) | Expr::Block(arguments) => {
                 for argument in arguments {
-                    walk(argument, names, bound)?;
+                    walk(argument, names, bound, false)?;
                 }
             }
-            Expr::Unary(_, child) => walk(child, names, bound)?,
-            Expr::Binary(_, left, right) => {
-                walk(left, names, bound)?;
-                walk(right, names, bound)?;
+            // `x.*(~next)` joins the order's `next` as `x.next` does: these
+            // keep each candidate's atoms apart.
+            Expr::Unary(op, child) => {
+                let kept = matches!(op, Unary::Transpose | Unary::Closure | Unary::Reflexive);
+                walk(child, names, bound, joined && kept)?
+            }
+            Expr::Binary(op, left, right) => {
+                let joined = *op == Binary::Join;
+                walk(left, names, bound, joined)?;
+                walk(right, names, bound, joined)?;
             }
             Expr::Conditional(test, yes, no) => {
-                walk(test, names, bound)?;
-                walk(yes, names, bound)?;
-                walk(no, names, bound)?;
+                walk(test, names, bound, false)?;
+                walk(yes, names, bound, false)?;
+                walk(no, names, bound, false)?;
             }
             Expr::Quantified(_, declarations, body) => {
                 let depth = bound.len();
                 for declaration in declarations.iter_mut() {
-                    walk(&mut declaration.domain, names, bound)?;
+                    walk(&mut declaration.domain, names, bound, false)?;
                     for name in &mut declaration.names {
                         bind(name, names, bound);
                     }
                 }
-                walk(body, names, bound)?;
+                walk(body, names, bound, false)?;
                 bound.truncate(depth);
             }
         }
@@ -655,7 +683,14 @@ fn unite(
     /// restricted to its declared domain, when they have one arity and
     /// their domains are disjoint signatures. A join then picks the
     /// candidate Alloy picks by type: the others relate other atoms.
-    fn united(names: &Names, written: &str, candidates: &[String]) -> Result<Expr, Error> {
+    /// Outside a join nothing picks one, and Alloy refuses the name as
+    /// ambiguous.
+    fn united(
+        names: &Names,
+        written: &str,
+        candidates: &[String],
+        joined: bool,
+    ) -> Result<Expr, Error> {
         if let [candidate] = candidates {
             return Ok(Expr::Name(candidate.clone()));
         }
@@ -698,6 +733,12 @@ fn unite(
         if arities.len() != 1 {
             return Err(refused());
         }
+        if !joined {
+            return Err(Error::new(
+                ErrorKind::Unsupported,
+                format!("{written} is ambiguous outside a join; qualify it (Alloy picks by type)"),
+            ));
+        }
         Ok(terms
             .into_iter()
             .reduce(|union, term| Expr::Binary(Binary::Union, Box::new(union), Box::new(term)))
@@ -705,22 +746,22 @@ fn unite(
     }
     let mut bound = Vec::new();
     for fact in &mut module.facts {
-        walk(fact, &names, &mut bound)?;
+        walk(fact, &names, &mut bound, false)?;
     }
     for body in module.assertions.values_mut() {
-        walk(body, &names, &mut bound)?;
+        walk(body, &names, &mut bound, false)?;
     }
     for command in &mut module.commands {
-        walk(&mut command.body, &names, &mut bound)?;
+        walk(&mut command.body, &names, &mut bound, false)?;
     }
     for predicate in module.predicates.values_mut() {
         for param in &mut predicate.params {
-            walk(&mut param.domain, &names, &mut bound)?;
+            walk(&mut param.domain, &names, &mut bound, false)?;
             for name in &mut param.names {
                 bind(name, &names, &mut bound);
             }
         }
-        walk(&mut predicate.body, &names, &mut bound)?;
+        walk(&mut predicate.body, &names, &mut bound, false)?;
         bound.clear();
     }
     Ok(())
