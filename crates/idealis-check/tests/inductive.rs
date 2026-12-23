@@ -1197,3 +1197,34 @@ fn a_closure_too_large_to_build_still_finds_a_step_that_breaks_it() {
         "{report:?}"
     );
 }
+
+#[test]
+fn a_relation_of_more_rows_than_pairs_allow_is_strengthened_with_single_memberships() {
+    let nodes: Vec<String> = (1..=10).map(|n| format!("N{n}")).collect();
+    let chain: Vec<String> = (1..5).map(|n| format!("(N{n} -> N{})", n + 1)).collect();
+    let source = format!(
+        "model Chain {{
+  enum Node = {}
+  var r: Node -> lone Node
+  init {{ r = {} }}
+  behavior extend() {{
+    update {{ r = if {{ (N5 -> N6) in r }} then r - (N5 -> N6) else r + (N5 -> N6) }}
+  }}
+  invariant NothingPastTheChain {{ no reachableFrom(N1, r) & N7 }}
+}}",
+        nodes.join(" | "),
+        chain.join(" + ")
+    );
+    let report = inductive(&idealis_model::parse(&source).unwrap(), WORK);
+    let shown = report
+        .invariants
+        .iter()
+        .find(|invariant| invariant.name == "NothingPastTheChain")
+        .unwrap();
+    assert_eq!(shown.answer, Answer::Strengthened, "{report:?}");
+    assert!(
+        shown.lemmas.iter().any(|lemma| lemma == "no N6.r"),
+        "{:?}",
+        shown.lemmas
+    );
+}

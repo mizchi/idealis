@@ -13,8 +13,16 @@ use std::collections::BTreeSet;
 /// square of the rows.
 const ROWS: usize = 64;
 
+/// The most rows whose single memberships are candidates, when the rows
+/// are too many for pairs.
+const SINGLE_ROWS: usize = 8192;
+
 /// The most rounds of dropping before giving up.
 const ROUNDS: usize = 400;
+
+/// The most rounds with single memberships only: a round over thousands of
+/// rows takes seconds, and a step to any of 80 atoms dropped one a round.
+const SINGLE_ROUNDS: usize = 4;
 
 /// The most conditions solved to leave out lemmas the others do without.
 const REDUCTIONS: usize = 200;
@@ -177,6 +185,7 @@ pub fn strengthen(
     // Whether a relation, or a key's image, is empty: a lemma such as
     // `notified = true implies some favored` needs it as one letter, where
     // its rows would need a clause as long as the atoms are many.
+    let memberships = rows.len();
     for group in groups {
         if group.pre.len() < 2 || group.sort == idealis_model::BOOL {
             continue;
@@ -188,13 +197,17 @@ pub fn strengthen(
             fails: format!("no {}", group.text),
         });
     }
-    if rows.is_empty() || rows.len() > ROWS {
+    // Single memberships are tried once: a later pass only repeats the
+    // search, at seconds a round.
+    let singles_only = rows.len() > ROWS;
+    if rows.is_empty() || rows.len() > SINGLE_ROWS || (singles_only && (structured || block)) {
         return None;
     }
     // Comparisons only while they fit, so that a model searched before
     // without them is not given up.
     for row in extra
         .into_iter()
+        .take_while(|_| !singles_only)
         .filter(|row| !block || !row.holds.contains(" = ") || row.holds.ends_with(char::is_numeric))
     {
         if rows.len() == ROWS {
@@ -244,7 +257,7 @@ pub fn strengthen(
     let header = header(&encoder.decls.bools, &encoder.decls.ints);
     let script = |goal: String| format!("{header}(assert {goal})\n(check-sat)\n");
 
-    let mut clauses = candidates(rows.len());
+    let mut clauses = candidates(rows.len(), if singles_only { 1 } else { 2 });
     let mut kept: Vec<bool> = vec![true; invariants.len()];
     let holds = |clause: &Clause, after: bool| {
         or(clause.iter().map(|(row, present)| {
@@ -282,7 +295,7 @@ pub fn strengthen(
     };
     for phase in [false, true] {
         let mut settled = false;
-        for _ in 0..ROUNDS {
+        for _ in 0..if singles_only { SINGLE_ROUNDS } else { ROUNDS } {
             let all = |after: bool| {
                 and(clauses.iter().map(|clause| holds(clause, after)).chain(
                     invariants.iter().zip(&kept).filter(|(_, kept)| **kept).map(
@@ -338,7 +351,7 @@ pub fn strengthen(
             return None;
         }
     }
-    if block {
+    if block && !singles_only {
         let state = |cube: &Clause, after: bool| {
             and(cube.iter().map(|(row, present)| {
                 let name = if after {
@@ -572,6 +585,20 @@ pub fn strengthen(
     let fixed: Vec<Clause> = singles.iter().chain(&wide).cloned().collect();
     reduce(&mut pairs, &fixed);
     let fixed: Vec<Clause> = pairs.iter().chain(&wide).cloned().collect();
+    // Among thousands of rows, few are present, and removing the absent
+    // ones a half at a time ran out of conditions before any went.
+    if singles_only {
+        let (absent, present): (Vec<Clause>, Vec<Clause>) = singles
+            .iter()
+            .cloned()
+            .partition(|clause| matches!(clause.as_slice(), [(row, false)] if *row < memberships));
+        if !absent.is_empty() {
+            let all: Vec<Clause> = present.iter().chain(&fixed).cloned().collect();
+            if closed(&all) == Some(true) {
+                singles = present;
+            }
+        }
+    }
     reduce(&mut singles, &fixed);
     let clauses: Vec<Clause> = singles.into_iter().chain(pairs).chain(wide).collect();
     let shown: BTreeSet<String> = invariants
@@ -786,11 +813,12 @@ fn text(model: &idealis_model::Model, sort: &str, elem: &Elem) -> Option<String>
     }
 }
 
-/// Every clause of one row, and of two rows with each polarity.
-fn candidates(rows: usize) -> Vec<Clause> {
+/// Every clause of one row, and with `width` 2 of two rows, with each
+/// polarity.
+fn candidates(rows: usize, width: usize) -> Vec<Clause> {
     let mut out: Vec<Clause> = vec![Vec::new()];
     let mut start = 0;
-    for _ in 0..2 {
+    for _ in 0..width {
         let end = out.len();
         for index in start..end {
             let first = out[index].last().map_or(0, |(row, _)| row + 1);

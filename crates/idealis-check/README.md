@@ -1072,7 +1072,7 @@ Each invariant gets one answer:
 - `inductive`: every condition of the model is unsatisfiable.
 - `strengthened`, with `lemmas`: inductive together with the listed lemmas
   and the other invariants shown with them (plan 0178). When some invariant
-  has a CTI, Houdini's method searches lemmas of one or two letters: a
+  has a CTI or its conditions run out of work, Houdini's method searches lemmas of one or two letters: a
   membership of a variable relation, such as `Old in stored`, or a
   relation or key being nonempty, such as `some favored`, and, while at most
   64 letters, an integer variable equal to an integer of `scope Int`, such as
@@ -1088,7 +1088,10 @@ Each invariant gets one answer:
   invariant). The lemmas left are reduced and written in the model's
   syntax, such as `Old in replyPending implies Old in stored`; they hold in
   every reachable state. An empty `lemmas` means the invariant needs no
-  lemma, only to leave out an invariant that is not shown.
+  lemma, only to leave out an invariant that is not shown. With more than
+  64 letters, up to 8192, only single letters are candidates, in at most 4
+  rounds, with no comparisons and no blocking; the absent memberships are
+  first dropped at once if the rest still shows the invariants.
 - `relative`: this invariant's conditions are, but some other invariant it
   assumes is not shown inductive.
 - `not-inductive`, with a `cti` (`config`, `state`, and `command`, none for an

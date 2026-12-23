@@ -330,10 +330,36 @@ impl Set {
     }
 
     fn subset(&self, other: &Set) -> String {
-        and(self
-            .0
-            .iter()
-            .map(|(guard, tuple)| implies(guard.clone(), other.member(tuple))))
+        let atoms = |tuple: &[Elem]| tuple.iter().all(|elem| matches!(elem, Elem::Atom(_)));
+        // Two tuples of atoms are equal only when they are the same, so
+        // those rows are looked up: a closure over 80 atoms has 6,400 rows
+        // on each side.
+        let mut exact: BTreeMap<&[Elem], Vec<String>> = BTreeMap::new();
+        let mut rest = Vec::new();
+        for (guard, tuple) in &other.0 {
+            if atoms(tuple) {
+                exact
+                    .entry(tuple.as_slice())
+                    .or_default()
+                    .push(guard.clone());
+            } else {
+                rest.push((guard.clone(), tuple.clone()));
+            }
+        }
+        let rest = Set(rest);
+        and(self.0.iter().map(|(guard, tuple)| {
+            let member = if atoms(tuple) {
+                or(exact
+                    .get(tuple.as_slice())
+                    .into_iter()
+                    .flatten()
+                    .cloned()
+                    .chain([rest.member(tuple)]))
+            } else {
+                other.member(tuple)
+            };
+            implies(guard.clone(), member)
+        }))
     }
 
     fn some(&self) -> String {

@@ -512,7 +512,7 @@ fn in_scope(model: &idealis_model::Model, work: u32) -> Report {
     // search solves a condition per round (plan 0178).
     if invariants
         .iter()
-        .any(|invariant| invariant.answer == Answer::NotInductive)
+        .any(|invariant| matches!(invariant.answer, Answer::NotInductive | Answer::Budget))
     {
         // Memberships of atoms first; the rows of records and sequences,
         // many and long to read, only for the invariants left. With them at
@@ -520,7 +520,10 @@ fn in_scope(model: &idealis_model::Model, work: u32) -> Report {
         // the reduction did not finish.
         for (structured, block) in [(false, false), (true, false), (false, true)] {
             if !invariants.iter().any(|invariant| {
-                matches!(invariant.answer, Answer::Relative | Answer::NotInductive)
+                matches!(
+                    invariant.answer,
+                    Answer::Relative | Answer::NotInductive | Answer::Budget
+                )
             }) {
                 break;
             }
@@ -529,7 +532,10 @@ fn in_scope(model: &idealis_model::Model, work: u32) -> Report {
             };
             for invariant in &mut invariants {
                 if shown.invariants.contains(&invariant.name)
-                    && matches!(invariant.answer, Answer::Relative | Answer::NotInductive)
+                    && matches!(
+                        invariant.answer,
+                        Answer::Relative | Answer::NotInductive | Answer::Budget
+                    )
                 {
                     invariant.answer = Answer::Strengthened;
                     invariant.cti = None;
