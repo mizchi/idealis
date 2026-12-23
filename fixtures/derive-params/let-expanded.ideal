@@ -1,0 +1,21 @@
+// let.ideal with every derive written out.
+model Draft {
+  enum Kind = Sword | Shield | Bow
+  const limit: one Nat
+  fact { limit = 2 }
+  var owned: Kind -> one Nat
+  var spent: one Nat
+  init { owned = Kind -> 0, spent = 0 }
+
+  behavior buy(k: Kind) {
+    guard { k.owned < limit, spent < 4, (if { sum(k2: Kind | if { (if { k2 = k } then k.owned + 1 else k2.owned) > 0 } then 1 else 0) = 3 } then sum(k1: Kind | (if { k1 = k } then k.owned + 1 else k1.owned)) + sum(k2: Kind | if { (if { k2 = k } then k.owned + 1 else k2.owned) > 0 } then 1 else 0) else sum(k1: Kind | (if { k1 = k } then k.owned + 1 else k1.owned))) <= 6 }
+    update { owned[k] = k.owned + 1, spent = spent + 1 }
+  }
+
+  invariant ScoreInRange { (if { sum(k2: Kind | if { k2.owned > 0 } then 1 else 0) = 3 } then sum(k1: Kind | k1.owned) + sum(k2: Kind | if { k2.owned > 0 } then 1 else 0) else sum(k1: Kind | k1.owned)) <= 6 }
+  invariant ScoreStaysLow expect violated { (if { sum(k2: Kind | if { k2.owned > 0 } then 1 else 0) = 3 } then sum(k1: Kind | k1.owned) + sum(k2: Kind | if { k2.owned > 0 } then 1 else 0) else sum(k1: Kind | k1.owned)) < 6 }
+  invariant RanksInRange { sum(k: Kind | #select(other: Kind | other.owned >= k.owned)) in 6..9 }
+  reachable AllApart { sum(k: Kind | #select(other: Kind | other.owned >= k.owned)) = 6 }
+  deadlock Stops expect violated
+  scope Int = 0..9
+}

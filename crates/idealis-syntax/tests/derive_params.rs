@@ -111,15 +111,29 @@ fn a_derive_cannot_call_itself_or_a_later_derive() {
     );
 }
 
+/// A binder of the body gets another name where the argument reads its own
+/// (#394).
 #[test]
-fn a_body_binder_may_not_capture_an_argument() {
-    assert_eq!(
-        error(
-            "derive any(s: set Slot) = bool { some k: Slot | k in s }
-invariant Each { all k: Slot | any(k) or k not in marked }"
-        ),
-        "any binds k, which argument 1 reads; rename one"
+fn a_body_binder_does_not_capture_an_argument() {
+    same(
+        "derive any(s: set Slot) = bool { some k: Slot | k in s }
+invariant Each { all k: Slot | any(k) or k not in marked }",
+        "invariant Each { all k: Slot | (bool { some _rmodel_bound_0: Slot | _rmodel_bound_0 in k } = true) or k not in marked }",
     );
+    // Through a second derive, and past the relation parameter of a caller.
+    same(
+        "derive count(s: set Slot) = sum(k: Slot | if { k in s } then 1 else 0)
+derive twice(k: set Slot) = count(k) + sum(s: k | count(s))
+invariant Few { all k: Slot | twice(k + marked) <= 9 }",
+        "invariant Few { all k: Slot |
+  sum(_rmodel_bound_0: Slot | if { _rmodel_bound_0 in k + marked } then 1 else 0)
+    + sum(s: k + marked | sum(_rmodel_bound_0: Slot | if { _rmodel_bound_0 in s } then 1 else 0)) <= 9 }",
+    );
+    parse(&model(
+        "derive size(s: set Slot) = sum(r: Slot | if { r in s } then 1 else 0)
+derive all_of(r: Slot -> one Int, k: Slot) = k.r + size(k) + size(select(m: Slot | m.r > 0))
+invariant Few { all r: Slot | all_of(Slot -> 1, r) <= 9 }",
+    ));
 }
 
 #[test]

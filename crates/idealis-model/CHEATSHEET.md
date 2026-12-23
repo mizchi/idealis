@@ -445,7 +445,7 @@ transition FetchReducesOutstandingDependencies on fetch {
 }
 ```
 
-`derive` の右辺は単一時点の式。`before` と `after` は性質で参照するときに指定する。参照箇所には式が展開され、探索する変数は増えない。JSON IR は導出名と式も保持する。操作の引数や局所変数を使う計算は、操作の `update` の `let` で書ける。[依存行の復旧モデル](../../examples/model-patterns/subscriptions/partition-repair.ideal)
+`derive` の右辺は単一時点の式。`before` と `after` は性質で参照するときに指定する。参照箇所には式が展開され、探索する変数は増えない。JSON IR は導出名と式も保持する。`derive` の値の中で同じ計算を繰り返すときは、値の前に `let` を書く。操作の引数を使う計算は、操作の `update` の `let` で書ける。[依存行の復旧モデル](../../examples/model-patterns/subscriptions/partition-repair.ideal)
 
 `idealis-check witness-step examples/model-patterns/subscriptions/partition-repair.ideal plan 'some after(missing)'` で、復旧計画を作った直後に不足行がある経路を探せる。`observation-pair` の観測・区別・通知条件でも導出名を使える。[通知を照合する例](../idealis-check/README.md#finding-a-pair-of-indistinguishable-snapshots)
 
@@ -472,8 +472,17 @@ reachable Mixed { some m: Month | mixed(m) }
 | `r: Kind -> one Int` | 関係を渡す引数。多重度（`one`・`lone`・`some`・`set`）を必ず書く。実引数は、すべてのキーに値があるか、値が高々1つかを式の形から調べる                                                 |
 | 本体で読める名前     | 引数とモデルの名前だけ。呼び出し側の操作の引数・量化変数・`let` は読めない（`unknown name`）                                                                                          |
 | 呼び出しの順序       | 本体から呼べるのは先に宣言した `derive` だけ。自分自身を呼ぶと `cannot be recursive`、後の宣言を呼ぶと `declared after it` のエラー。操作と性質からはどこで宣言した `derive` も呼べる |
-| 束縛の衝突           | 本体が量化や `select` で束縛する名前を実引数が読むと `rename one` のエラー。呼び出し側の量化変数と名前が重なるだけなら、本体の変数の名前を付け替える                                  |
+| 束縛の衝突           | 本体が束縛する名前と、呼び出し側の名前や実引数が読む名前が重なってもよい。本体の変数の名前を付け替えて、手で書き下した式と同じ意味にする（#394）                                      |
 | 使えない場所         | `config` の固定と、`witness-step`・`observation-pair` の述語。本体の `if` と実引数の `if` は `branches` の分岐に出ない                                                                |
+
+長い値は、`let` で部分に名前を付けて書ける（#393）。`let` は値の前に並べ、前の `let` と引数を読める。空白・改行・カンマのどれで区切ってもよい。値が `-` で始まるときは、前の式の引き算と読まれないように、カンマを置く。[例](../../fixtures/derive-params/let.ideal)
+
+```text
+derive score(items: Kind -> one Int) =
+  let total = sum(k: Kind | k.items)
+  let spread = sum(k: Kind | if { k.items > 0 } then 1 else 0)
+  if { spread = 3 } then total + spread else total
+```
 
 操作の前に「実行したらどうなるか」を調べるには、関係を引数に取る `derive` に変更後の関係を渡す。保存した値の規則と、変更後の値の規則を2回書かずに済む。[買い物の例](../../fixtures/what-if/shop.ideal)
 
@@ -494,7 +503,7 @@ invariant Capped { score(owned) <= 4 }
 - `owned` が `one` なら、`owned ++ k -> e`・`map(k: Kind | e)`・`Kind -> e`（`e` は値1つ）も `one` として渡せる。`let` で名付けても変わらない。
 - `withoutKeys(owned, k)` や一部のキーだけの `map` は `one` ではない。`lone` の引数で受け、`some k.items` で確かめてから読む。
 - `kind.owned + 1` は `Int` なので、引数は `Kind -> one Nat` ではなく `Kind -> one Int` と宣言する。
-- 本体が束縛する名前を実引数が読むと `rename one` のエラー。`all k: Kind | score(owned ++ k -> 1) …` と書くなら、本体の変数を別の名前にする。
+- `all k: Kind | score(owned ++ k -> 1) …` のように、本体が束縛する名前を実引数が読んでもよい（#394）。
 
 ## 性質の選び方
 

@@ -8,10 +8,11 @@
 //! the line before it (it starts with an operator, `then`, `else`, `with` or
 //! a brace, or the line before ends with an operator) and that its author
 //! indented further than the statement's first line keeps that distance,
-//! so continued expressions stay aligned as written. The lines
+//! so continued expressions stay aligned as written. So do the lines of a
+//! `derive` with `let` bindings, whose value has no brackets around it. The lines
 //! inside a string that spans lines (`"""…"""`) are kept as they are.
 
-use super::composition::{Kind, Token, scan};
+use super::composition::{DECLARATIONS, Kind, Token, scan};
 
 const INDENT: usize = 2;
 
@@ -33,6 +34,31 @@ fn opens(text: &str) -> bool {
 
 fn closes(text: &str) -> bool {
     matches!(text, "}" | ")" | "]")
+}
+
+/// Whether a line that starts with this word is a declaration, and so not
+/// the next line of the one before it.
+fn declares(word: &str) -> bool {
+    DECLARATIONS.contains(&word)
+        || matches!(
+            word,
+            "config"
+                | "connect"
+                | "data"
+                | "entity"
+                | "enum"
+                | "export"
+                | "fact"
+                | "fairness"
+                | "init"
+                | "instance"
+                | "model"
+                | "ordered"
+                | "scope"
+                | "sequence"
+                | "type"
+                | "variant"
+        )
 }
 
 fn indentation(line: &str) -> usize {
@@ -69,6 +95,8 @@ pub fn format(source: &str) -> Result<String, String> {
     // depth the statement that a line at that depth may continue.
     let mut stack: Vec<usize> = Vec::new();
     let mut statements: Vec<Option<Statement>> = vec![None];
+    // The `derive` whose `let` bindings and value the lines at its depth are.
+    let mut derive: Option<(usize, Statement)> = None;
     let mut ended_open = true;
     let mut last_word = String::new();
     let mut out = Vec::with_capacity(lines.len());
@@ -125,13 +153,35 @@ pub fn format(source: &str) -> Result<String, String> {
             stack.last().copied().unwrap_or(0)
         } else if let Some(column) = continued(&first.text) {
             column
+        } else if let Some((_, start)) = derive
+            .as_ref()
+            .filter(|(at, start)| *at == depth && written > start.written && !declares(&first.text))
+        {
+            start.column + (written - start.written)
         } else {
             statements[depth] = Some(Statement {
                 written,
                 column: base,
             });
+            // A line inside brackets does not end the derive around them.
+            derive = derive.filter(|(at, _)| *at < depth);
             base
         };
+        let follows = |word: &str| {
+            line_tokens
+                .windows(2)
+                .any(|pair| pair[0].text == "=" && pair[1].text == word)
+        };
+        if first.text == "derive"
+            && (follows("let")
+                || line_tokens.last().is_some_and(|last| last.text == "=")
+                    && by_line[index + 1..]
+                        .iter()
+                        .find_map(|tokens| tokens.first())
+                        .is_some_and(|next| next.text == "let"))
+        {
+            derive = Some((depth, Statement { written, column }));
+        }
         // Brackets opened on this line are relative to the outermost line
         // whose bracket this line closes, so `} then {` keeps its `if`'s place.
         let mut anchor = column;

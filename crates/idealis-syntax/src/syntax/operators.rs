@@ -9,8 +9,10 @@ use std::collections::BTreeSet;
 /// A checked declaration: its parameters and its body as written.
 pub(super) struct Operator {
     pub params: Vec<OperatorParam>,
+    /// `let` before the value (#393), in order, as written.
+    pub bindings: Vec<(String, Expr)>,
     pub body: Expr,
-    /// Nodes of the body, charged to the expansion budget at every call.
+    /// Nodes of the bindings and the body, charged to the expansion budget at every call.
     pub nodes: usize,
 }
 

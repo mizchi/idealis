@@ -223,3 +223,48 @@ fn the_lines_of_a_text_after_its_field_keep_their_place() {
 }";
     assert_eq!(fmt(source), source);
 }
+
+/// The bindings and the value of a `derive` (#393) have no brackets around
+/// them, so they keep their distance from it.
+#[test]
+fn the_bindings_of_a_derive_stay_under_it() {
+    let formatted = "model M {
+  var n: one Nat
+  derive f(k: Int) =
+    let m = k + 1
+    let set = select(
+      s: Slot | s.next > m
+    )
+    if { m > 2 } then m
+    else #set
+  derive g = let m = n
+    m * m
+  behavior go() {
+    update { n = f(1) }
+  }
+}
+";
+    assert_eq!(fmt(formatted), formatted);
+    let shifted: String = formatted
+        .lines()
+        .map(|line| format!("   {line}\n"))
+        .collect();
+    assert_eq!(fmt(&shifted), formatted);
+    // A declaration after it does not belong to it, however it is indented.
+    assert_eq!(
+        fmt("model M {
+derive f =
+    let m = 1
+    m
+      invariant I { f = 1 }
+}
+"),
+        "model M {
+  derive f =
+      let m = 1
+      m
+  invariant I { f = 1 }
+}
+"
+    );
+}

@@ -1,0 +1,34 @@
+// A rule with its parts named by `let` (#393), and rules whose binders have
+// the names of their callers' (#394). let-expanded.ideal writes them out.
+model Draft {
+  enum Kind = Sword | Shield | Bow
+  const limit: one Nat
+  fact { limit = 2 }
+  var owned: Kind -> one Nat
+  var spent: one Nat
+  init { owned = Kind -> 0, spent = 0 }
+
+  derive has(items: Kind -> one Int, k: Kind) = if { k.items > 0 } then 1 else 0
+  derive kinds(items: Kind -> one Int) = sum(k: Kind | has(items, k))
+  derive score(items: Kind -> one Int) =
+    let total = sum(k: Kind | k.items)
+    let spread = kinds(items)
+    if { spread = 3 } then total + spread else total
+  // How many kinds are held at least as often as `k`.
+  derive rank(k: Kind) =
+    let n = k.owned
+    #select(other: Kind | other.owned >= n)
+  derive ranks = sum(k: Kind | rank(k))
+
+  behavior buy(k: Kind) {
+    guard { k.owned < limit, spent < 4, score(owned ++ k -> (k.owned + 1)) <= 6 }
+    update { owned[k] = k.owned + 1, spent = spent + 1 }
+  }
+
+  invariant ScoreInRange { score(owned) <= 6 }
+  invariant ScoreStaysLow expect violated { score(owned) < 6 }
+  invariant RanksInRange { ranks in 6..9 }
+  reachable AllApart { ranks = 6 }
+  deadlock Stops expect violated
+  scope Int = 0..9
+}

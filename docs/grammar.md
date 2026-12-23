@@ -73,8 +73,10 @@ entity      = "entity" hash_name [ string | "description" "=" localized ]
 relation    = ( "rel" | "var" | "const" ) hash_name ":" shape ;
 shape       = multiplicity name | name "->" multiplicity name ;
 multiplicity = "set" | "lone" | "one" | "some" ;
-derive      = "derive" hash_name [ "(" [ sep_list( name ":" ( [ "set" ] name | name "->" multiplicity name ), "," ) ] ")" ] "=" value ;
+derive      = "derive" hash_name [ "(" [ sep_list( name ":" ( [ "set" ] name | name "->" multiplicity name ), "," ) ] ")" ] "=" { let [ "," ] } value ;
 ```
+
+`derive` の値の前には `let` を並べられます。区切りは空白・改行・カンマのどれでもよく、値が `-` で始まるときだけ、前の `let` と続けて読まれないようにカンマが要ります。
 
 `ordered enum` のメンバーは、宣言した順で `<`・`<=`・`>`・`>=` と `max(S)`・`min(S)` に使えます。`ordered` のない enum に使うと型エラーです。`ordered` は `enum` の前でだけ特別な語で、ほかの位置では名前に使えます。
 

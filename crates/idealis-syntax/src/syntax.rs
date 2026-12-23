@@ -2300,6 +2300,19 @@ impl Parser {
                         self.locations.operators.insert(name.clone(), params);
                     }
                     self.expect("=")?;
+                    // `let` stays a name of the model where no binding
+                    // follows it: `derive same = let`.
+                    let binds = self.peek_at(2) == "=" || self.peek_at(1) == "#";
+                    if binds {
+                        let bindings = self.local_definitions(None)?;
+                        if !bindings.0.is_empty() && (self.declaration_ends() || self.peek() == "}")
+                        {
+                            return Err(Error::syntax(format!(
+                                "derive {name} has bindings but no value after them; put a comma before a value that starts with -"
+                            )));
+                        }
+                        self.save_bindings(&name, bindings);
+                    }
                     let value = self.value(false, None)?;
                     model.derivations.push((name, value));
                 }
@@ -5244,7 +5257,6 @@ impl Checker<'_> {
                 arguments.len()
             )));
         }
-        let binders = operators::Names::of(&operator.body).binders;
         let mut values = BTreeMap::new();
         for (index, (argument, param)) in arguments.iter_mut().zip(&operator.params).enumerate() {
             let position = index + 1;
@@ -5312,15 +5324,6 @@ impl Checker<'_> {
                     }
                 }
             }
-            if let Some(binder) = operators::Names::of(argument)
-                .free
-                .intersection(&binders)
-                .next()
-            {
-                return Err(Error::kind(format!(
-                    "{name} binds {binder}, which argument {position} reads; rename one"
-                )));
-            }
             let nodes = binding_value_nodes(argument, "derivation")?;
             values.insert(
                 param.name.clone(),
@@ -5336,14 +5339,28 @@ impl Checker<'_> {
                 .checked_sub(operator.nodes)
                 .ok_or_else(|| Error::syntax(BindingSite::Derivation.expansion_limit()))?,
         );
-        let mut body = operator.body.clone();
-        let found = Checker {
-            local_bindings: Some(((&values, remaining), BindingSite::Argument)),
-            guard_bindings: None,
-            expanded_binders: Some(BTreeMap::new()),
-            ..self.clone()
+        // The body's own binders get other names where the caller's scope
+        // holds theirs, so none captures a name an argument reads (#394).
+        fn scoped<'a>(
+            caller: &Checker<'a>,
+            values: &'a BTreeMap<String, BindingValue>,
+            remaining: &'a Cell<usize>,
+        ) -> Checker<'a> {
+            Checker {
+                local_bindings: Some(((values, remaining), BindingSite::Argument)),
+                guard_bindings: None,
+                expanded_binders: Some(BTreeMap::new()),
+                ..caller.clone()
+            }
         }
-        .expecting(&mut body, expected, bound, vars)?;
+        for (name, value) in &operator.bindings {
+            let mut expression = value.clone();
+            scoped(self, &values, remaining).expression(&mut expression, bound, vars)?;
+            let nodes = binding_value_nodes(&expression, "derivation")?;
+            values.insert(name.clone(), BindingValue { expression, nodes });
+        }
+        let mut body = operator.body.clone();
+        let found = scoped(self, &values, remaining).expecting(&mut body, expected, bound, vars)?;
         *expression = body;
         Ok(found)
     }
@@ -5482,6 +5499,7 @@ impl Checker<'_> {
                 let context = match site {
                     BindingSite::Transition => "transition expression",
                     BindingSite::Guard => "guard expression",
+                    BindingSite::Derivation => "derivation",
                     _ => "update expression",
                 };
                 let nodes = binding_value_nodes(&expression, context)?;
@@ -7561,7 +7579,11 @@ impl Checker<'_> {
         };
         let mut scoped;
         let checker = if self.expanded_binders.is_some()
-            && (bound.contains_key(variable) || derived_name(variable))
+            && (bound.contains_key(variable)
+                || derived_name(variable)
+                || self
+                    .relation_params
+                    .is_some_and(|params| params.contains_key(variable)))
         {
             let name = (0..)
                 .map(|index| format!("_rmodel_bound_{index}"))
@@ -9382,7 +9404,17 @@ fn check_in(
     for (name, mut expression) in definitions {
         locations.enter(&name);
         // Calls reach only derives declared earlier, so none is recursive.
-        for callee in operators::Names::of(&expression).calls {
+        let bindings = locations.bindings.remove(&name);
+        let written: Vec<(String, Expr)> = bindings
+            .as_ref()
+            .map(|bindings| bindings.definitions.clone())
+            .unwrap_or_default();
+        let calls = written
+            .iter()
+            .map(|(_, value)| value)
+            .chain([&expression])
+            .flat_map(|value| operators::Names::of(value).calls);
+        for callee in calls {
             if callee == name {
                 return Err(Error::kind(format!(
                     "derive {name} calls itself; a derive cannot be recursive"
@@ -9444,23 +9476,51 @@ fn check_in(
             }
             // Checked once here so that a body reads no name of a caller;
             // each call checks it again with the arguments.
-            Checker {
+            let declared = Checker {
                 relation_params: Some(&relation_params),
                 ..scoped.clone()
+            };
+            let budget = Cell::new(0);
+            let locals = declared.local_values(
+                bindings,
+                &bound,
+                &budget,
+                BindingSite::Derivation,
+                &locations.current,
+            )?;
+            Checker {
+                local_bindings: Some(((&locals, &budget), BindingSite::Derivation)),
+                ..declared.clone()
             }
             .expression(&mut expression.clone(), &bound, true)?;
-            let nodes = binding_value_nodes(&expression, "derivation")?;
+            let mut nodes = binding_value_nodes(&expression, "derivation")?;
+            for (_, value) in &written {
+                nodes += binding_value_nodes(value, "derivation")?;
+            }
             callable.insert(
                 name,
                 operators::Operator {
                     params,
+                    bindings: written,
                     body: expression,
                     nodes,
                 },
             );
             continue;
         }
-        scoped.expression(&mut expression, &none, true)?;
+        let budget = Cell::new(0);
+        let locals = scoped.local_values(
+            bindings,
+            &none,
+            &budget,
+            BindingSite::Derivation,
+            &locations.current,
+        )?;
+        Checker {
+            local_bindings: Some(((&locals, &budget), BindingSite::Derivation)),
+            ..scoped.clone()
+        }
+        .expression(&mut expression, &none, true)?;
         let nodes = binding_value_nodes(&expression, "derivation")?;
         crate::numeric::validate_binding(model, &expression)?;
         target.derivations.push((name.clone(), expression.clone()));

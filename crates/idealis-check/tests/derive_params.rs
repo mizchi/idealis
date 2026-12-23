@@ -123,6 +123,31 @@ fn every_checker_answers_as_for_the_hand_expanded_model() {
     }
 }
 
+/// Parts named by `let` (#393), and binders that meet those of the caller
+/// (#394). The two models differ in the names of their binders and in how
+/// a changed count is written, so only their answers are compared.
+#[test]
+fn bindings_and_renamed_binders_answer_as_written_out() {
+    let with_let = verdicts(&fixtures().join("let.ideal"));
+    let by_hand = verdicts(&fixtures().join("let-expanded.ideal"));
+    assert_eq!(with_let.0, by_hand.0);
+    for (question, answer) in [
+        ("ScoreInRange", "holds"),
+        ("ScoreStaysLow", "violated"),
+        ("RanksInRange", "holds"),
+        ("AllApart", "reachable"),
+        ("Stops", "violated"),
+    ] {
+        for checker in ["reference", "explicit", "rprob"] {
+            assert_eq!(
+                verdict(&with_let, question, checker),
+                answer,
+                "{question}/{checker}"
+            );
+        }
+    }
+}
+
 #[test]
 fn the_ir_has_no_calls_and_is_the_hand_expanded_one() {
     let ir = |path: PathBuf| {
