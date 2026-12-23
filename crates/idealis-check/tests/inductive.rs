@@ -1089,3 +1089,44 @@ fn a_fold_over_a_range_adds_each_integer_once() {
     let report = inductive(&idealis_model::parse(&wrong).unwrap(), WORK);
     assert_eq!(answer(&report, "Six"), Answer::NotInductive, "{report:?}");
 }
+
+#[test]
+fn a_divisor_that_configs_fix_is_any_positive_integer_without_one() {
+    // Every config fixes `every`, but without `--config` it is free: the
+    // invariants that divide by the literal 3 are still shown.
+    let report = inductive(&fixture("fixtures/division/growth.ideal", None), WORK);
+    for name in ["NothingIsLost", "PlainsBelowAMerge"] {
+        assert_eq!(
+            answer(&report, name),
+            Answer::Inductive,
+            "{name}: {report:?}"
+        );
+    }
+}
+
+/// A quotient by a const no config fixes is at most what it divides.
+const SHARE: &str = "
+model Share {
+  const parts: one Nat
+  var total: one Nat
+  var each: one Nat
+  init { total = 0, each = 0 }
+  behavior grow() { update { total = total + 1, each = (total + 1) / parts } }
+  invariant AtMostTotal { each <= total }
+  invariant Remainder { total % parts < parts }
+  config halves { parts = 2 }
+  config thirds { parts = 3 }
+  scope Int = 0..4
+}";
+
+#[test]
+fn a_quotient_by_an_unfixed_divisor_is_bounded_by_what_it_divides() {
+    let report = inductive(&idealis_model::parse(SHARE).unwrap(), WORK);
+    for name in ["AtMostTotal", "Remainder"] {
+        assert_eq!(
+            answer(&report, name),
+            Answer::Inductive,
+            "{name}: {report:?}"
+        );
+    }
+}

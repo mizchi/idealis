@@ -1061,7 +1061,14 @@ Each invariant gets one answer:
   of the ones before while it has at most 16 values, and named past that.
   `sum` and `map` over a record sort run over its values or the rows of
   their bounding set. A product with a factor that a fact or config fixes
-  is linear.
+  is linear. `/` and `%` by a divisor that a fact or config fixes are an
+  auxiliary quotient bounded by it (#384); by a const that only the configs
+  fix, without `--config`, the divisor is any positive integer, as every
+  config must make it, and the quotient and remainder are integers bound
+  only by what holds for every positive divisor (between 0 and the value,
+  0 below the divisor, at least 1 from it). That admits the true values
+  among others, so `inductive` stays sound and a CTI that needs the exact
+  value is not confirmed.
 - `error`: a CTI the reference semantics does not confirm.
 
 The exit status is 0 when every invariant is `inductive`, 1 for a confirmed

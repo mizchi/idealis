@@ -1064,6 +1064,56 @@ impl<'m> Encoder<'m> {
         aux
     }
 
+    /// The quotient and remainder of `value` by a divisor that no fact or
+    /// config fixes, rounded down: every config of the model fixes it to a
+    /// positive integer, as parsing checks (#384), so it is at least 1
+    /// here. Their product with the divisor is not linear, so they are
+    /// integers bound only by what holds of every positive divisor, which
+    /// admits the true quotient and remainder among others.
+    fn quotient_by(&mut self, value: &str, divisor: &str) -> (String, String) {
+        let key = format!("{value} / {divisor}");
+        if let (Some((_, quotient)), Some((_, rest))) = (
+            self.named.get(&key).cloned(),
+            self.named.get(&format!("{key} rest")).cloned(),
+        ) {
+            return (quotient, rest);
+        }
+        let quotient = self.decls.int(format!("aux.{}", self.named.len()), false);
+        self.named
+            .insert(key.clone(), ("true".into(), quotient.clone()));
+        let rest = self.decls.int(format!("aux.{}", self.named.len()), false);
+        self.named
+            .insert(format!("{key} rest"), ("true".into(), rest.clone()));
+        let facts = [
+            format!("(>= {divisor} 1)"),
+            format!("(<= 0 {rest})"),
+            format!("(< {rest} {divisor})"),
+            // Rounded down, the quotient lies between 0 and the value, or
+            // between the value and -1.
+            implies(
+                format!("(>= {value} 0)"),
+                format!("(and (<= 0 {quotient}) (<= {quotient} {value}))"),
+            ),
+            implies(
+                format!("(< {value} 0)"),
+                format!("(and (<= {value} {quotient}) (<= {quotient} (- 1)))"),
+            ),
+            implies(format!("(>= {value} 0)"), format!("(<= {rest} {value})")),
+            // Below the divisor, nothing is divided off; at or past it,
+            // at least one divisor is.
+            implies(
+                format!("(and (<= 0 {value}) (< {value} {divisor}))"),
+                format!("(and (= {quotient} 0) (= {rest} {value}))"),
+            ),
+            implies(
+                format!("(>= {value} {divisor})"),
+                format!("(and (>= {quotient} 1) (<= {rest} (- {value} {divisor})))"),
+            ),
+        ];
+        self.decls.facts.extend(facts);
+        (quotient, rest)
+    }
+
     /// A Bool variable equal to `term`, so a term used again in a
     /// closure or a count is not copied into every later one.
     /// A Bool variable equal to `term`, so that a solution gives its value.
@@ -1452,12 +1502,24 @@ impl<'m> Encoder<'m> {
                 Set(out).normalize()
             }
             Expr::Arith(op @ (Arith::Div | Arith::Mod), a, b) => {
-                let divisor = self
-                    .model
-                    .divisor(b)
-                    .ok_or("a divisor that no fact or config fixes")?;
                 let set = self.expr(a, env)?;
                 let (present, value) = self.scalar(&set)?;
+                let Some(divisor) = self.model.divisor(b) else {
+                    // A const that each config fixes, free without one.
+                    let (divisor_present, divisor) = {
+                        let set = self.expr(b, env)?;
+                        self.scalar(&set)?
+                    };
+                    let (quotient, rest) = self.quotient_by(&value, &divisor);
+                    let value = match op {
+                        Arith::Div => quotient,
+                        _ => rest,
+                    };
+                    return Ok(Set(vec![(
+                        and([present, divisor_present]),
+                        vec![Elem::Int(value)],
+                    )]));
+                };
                 let quotient = self.quotient(&value, divisor);
                 let value = match op {
                     Arith::Div => quotient,
