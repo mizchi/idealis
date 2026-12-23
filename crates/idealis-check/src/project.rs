@@ -751,7 +751,8 @@ impl Fragment {
 
 impl Source {
     /// Writes an instance declaration's internal name `fc_read` in a
-    /// message as the source names it, `fc.read`. A name that a source
+    /// message as the source names it, `fc.read`, and a parameter or result
+    /// that the composition renamed by its written name. A name that a source
     /// outside the instances writes itself is kept.
     fn source_names(&self, message: &str) -> String {
         let namespaces: BTreeSet<&str> = self
@@ -774,7 +775,12 @@ impl Source {
             .flat_map(composition::names)
             .collect();
         let written = |name: &str| outside.contains(name);
+        let renamed: BTreeMap<&String, &String> =
+            self.written_parameters.values().flatten().collect();
         let rename = |word: &str| {
+            if let Some(&parameter) = renamed.get(&word.to_owned()) {
+                return parameter.clone();
+            }
             namespaces
                 .iter()
                 .find_map(|namespace| {

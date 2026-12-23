@@ -873,9 +873,37 @@ model Shop {
 | `return gold - 1`（型が `Nat`）         | エラー。変数への代入と違い、実行時に範囲を調べないので、`-> n: Int` と書く                                          |
 | `guard` の `let`                        | `return` からも読める。`update` の `let` は読めない                                                                 |
 | `when … or when …` のある操作の結果     | どの選択肢にも共通。`x'` は選ばれた選択肢の代入の値                                                                 |
-| `includes a(…)` した操作の結果          | 使わない。取り込む側に結果が要るなら、取り込む側に書く                                                              |
+| `return purchase.ok`                    | `includes purchase(…)` した操作の結果 `ok`（#404）。`update` の右辺でも読める。部品の操作なら `east.buy.bought`     |
 | `transition 名前 on offer { bought … }` | その手の結果を名前で読む（#400）。`on` のない `transition`、ほかの操作の `transition`、`invariant` などでは読めない |
 | `before(bought)`・`after(bought)`       | 書かない。結果はその手の値1つで、手の前後の値を持たない                                                             |
+
+別の名前の操作や部品の操作を `includes` で包むときは、その結果を `操作.結果` で返せる（#404）。式を書き写さなくてよい。
+
+```ideal
+model Mall {
+  enum Item = Bow | Sword
+  var gold: one Nat
+  var owned: set Item
+  var refused: one Nat
+  init { gold = 3, no owned, refused = 0 }
+
+  behavior purchase(item: Item) -> ok: Bool {
+    update { if { gold >= 2, item not in owned } then { gold = gold - 2, owned = owned + item } }
+    return gold >= 2 and item not in owned
+  }
+  behavior buy(item: Item) includes purchase(item) -> bought: Bool {
+    guard { refused < 3 }
+    update { if { not purchase.ok } then { refused = refused + 1 } }
+    return purchase.ok
+  }
+  transition PaidWhenBought on buy { bought iff after(gold) < gold }
+  scope Int = 0..3
+}
+```
+
+- 読めるのは、取り込む操作の `update` と `return`。`guard`・`when` の条件・`includes` の実引数では読めない。
+- 結果の `x'` は、`return` で読むと手の後の値、`update` で読むと取り込んだ操作が代入した値になる。
+- 同じ操作を2回取り込むと読めない。`when … or when …` のある操作では、引数の後の `includes` に書いた操作の結果だけを読める。
 
 実装の側では、結果のある操作のメソッドが値を返す。Rust と MoonBit は `Option`（断ったら `None`）、Go は値と受理したかどうかの2つ、TypeScript の `apply` は断ったら `false`、受理したら `{ kind: "offer", result: true }` を返す。
 

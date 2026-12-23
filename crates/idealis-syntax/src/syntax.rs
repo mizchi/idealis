@@ -1598,6 +1598,9 @@ struct Locations {
     /// `when { … } includes …` alternatives by behavior (#275), expanded
     /// with the includes.
     alternatives: BTreeMap<String, Vec<Alternative>>,
+    /// The results of included behaviors that the updates read (#404), put
+    /// there with the includes.
+    results: includes::Results,
     /// The parameters of each `derive` with parameters (#266); the body is
     /// among the model's derivations until type checking expands its calls.
     operators: BTreeMap<String, Vec<OperatorParam>>,
@@ -3524,8 +3527,8 @@ impl Parser {
     /// `name: T`, `name: lone T` or `name: set T` after `->` (#395).
     fn result_type(&mut self, behavior: &str) -> Result<(String, Shape), Error> {
         let name = self.symbol_name()?;
-        // Named like a parameter, so that a composition may rename it; no
-        // expression reads it.
+        // Named like a parameter, so that a composition may rename it. No
+        // expression of the behavior reads it.
         self.binder(&name, Some(behavior));
         let binder = self.locations.binders.len() - 1;
         self.locations.binders[binder].scope = self.position..self.position;
@@ -5453,6 +5456,9 @@ struct Checker<'a> {
     guard_bindings: Option<BindingScope<'a>>,
     /// The result of the behavior a `transition … on b` names (#400).
     result_bindings: Option<BindingScope<'a>>,
+    /// The behaviors whose result `a.r` reads here (#404): those that the
+    /// behavior includes, in its update and `return`.
+    readings: Option<&'a BTreeMap<String, includes::Reading>>,
     derived_bindings: Option<BindingScope<'a>>,
     /// The relation parameters of the derive whose declaration is checked
     /// (#387). A call puts the argument in their place.
@@ -6164,6 +6170,66 @@ impl Checker<'_> {
             ))
         })
     }
+    /// The shape of a relation, or of the result `a.r` of an included
+    /// behavior (#404).
+    fn declared_shape(&self, name: &str) -> Option<&Shape> {
+        match name.split_once('.') {
+            Some((behavior, _)) => self.returned_by(behavior).map(|result| &result.shape),
+            None => self.model.relation(name).map(|relation| &relation.shape),
+        }
+    }
+    fn returned_by(&self, behavior: &str) -> Option<&ActionResult> {
+        let action = (self.model.actions.iter()).find(|action| action.name == behavior)?;
+        action.result.as_ref()
+    }
+    /// The one name `a.r` for `left.right`, if it reads the result of the
+    /// behavior `a` (#404).
+    fn included_result(
+        &self,
+        left: &Expr,
+        right: &Expr,
+        bound: &Bound,
+    ) -> Result<Option<String>, Error> {
+        let (read, primed) = match right {
+            Expr::At(Phase::After, read) => (read.as_ref(), true),
+            read => (read, false),
+        };
+        let (Expr::Name(behavior), Expr::Name(read)) = (left, read) else {
+            return Ok(None);
+        };
+        // A parameter or a binder may have the name of a behavior.
+        if bound.contains_key(behavior) || self.binding(behavior).is_some() {
+            return Ok(None);
+        }
+        let result = self.returned_by(behavior).map(|result| &result.name);
+        let Some(reading) = self.readings.and_then(|readings| readings.get(behavior)) else {
+            return match result {
+                Some(result) if result == read => Err(Error::kind(format!(
+                    "{behavior}.{read} is what {behavior} returns: the update and return of a behavior that includes {behavior} read it, and a transition on {behavior} reads it as {read}"
+                ))),
+                _ => Ok(None),
+            };
+        };
+        let problem = match (result, reading) {
+            (None, _) => format!(
+                "{behavior} returns nothing; declare it after the parameters: behavior {behavior}(…) -> {read}: Type"
+            ),
+            (Some(result), _) if result != read => {
+                format!("{behavior} returns {result}, not {read}")
+            }
+            _ if primed => {
+                format!("{behavior}.{read} is one value of the step; read it without '")
+            }
+            (_, includes::Reading::Several) => format!(
+                "{behavior} is included more than once, so {behavior}.{read} may be the result of either"
+            ),
+            (_, includes::Reading::Alternative) => format!(
+                "{behavior}.{read}: an alternative includes {behavior}, and all alternatives share the update and return; write includes {behavior}(…) after the parameters"
+            ),
+            (_, includes::Reading::One) => return Ok(Some(format!("{behavior}.{read}"))),
+        };
+        Err(Error::kind(problem))
+    }
     /// Whether an expression has exactly one element under the checked guards.
     fn singular(&self, expression: &Expr, bound: &Bound) -> bool {
         if self.singletons.contains(expression) {
@@ -6197,15 +6263,13 @@ impl Checker<'_> {
             Expr::Name(name) => {
                 bound.contains_key(name)
                     || self.model.member(name).is_some()
-                    || self.model.relation(name).is_some_and(|relation| {
-                        matches!(
-                            relation.shape,
-                            Shape::Unary {
-                                mult: Mult::One,
-                                ..
-                            }
-                        )
-                    })
+                    || matches!(
+                        self.declared_shape(name),
+                        Some(Shape::Unary {
+                            mult: Mult::One,
+                            ..
+                        })
+                    )
             }
             Expr::Record(_, values) => values.iter().all(|value| self.singular(value, bound)),
             Expr::Field(receiver, _) => self.singular(receiver, bound),
@@ -6541,18 +6605,14 @@ impl Checker<'_> {
     fn at_most_one(&self, expression: &Expr, bound: &Bound) -> bool {
         match expression {
             Expr::At(phase, expr) => self.state_checker(*phase).at_most_one(expr, bound),
-            Expr::Field(receiver, _) => {
-                self.at_most_one(receiver, bound) || self.singular(receiver, bound)
-            }
-            Expr::Name(name) => self.model.relation(name).is_some_and(|relation| {
-                matches!(
-                    relation.shape,
-                    Shape::Unary {
-                        mult: Mult::Lone,
-                        ..
-                    }
-                )
-            }),
+            Expr::Field(receiver, _) => self.values(receiver, bound).1,
+            Expr::Name(name) => matches!(
+                self.declared_shape(name),
+                Some(Shape::Unary {
+                    mult: Mult::Lone,
+                    ..
+                })
+            ),
             Expr::Binary(SetOp::Join, key, relation) => {
                 self.singular(key, bound) && self.rows(relation, bound).lone
             }
@@ -6646,7 +6706,9 @@ impl Checker<'_> {
     /// one, and its `max` and `min` are one integer each (#267). A
     /// nonempty `max(S)` or `min(S)` has a nonempty `S`.
     fn nonempty(&mut self, expression: &Expr, bound: &Bound) {
-        if self.at_most_one(expression, bound) {
+        // As `result` asks for a `lone` result, which stands in the place of
+        // its value once includes are expanded (#404).
+        if self.at_most_one(expression, bound) || self.values(expression, bound).1 {
             self.singletons.push(expression.clone());
         }
         if let Expr::Extremum(_, set) = expression {
@@ -7549,12 +7611,23 @@ impl Checker<'_> {
                         location.record(name);
                     }
                     Self::shape(&relation.shape)
+                } else if let Some(shape) = self.declared_shape(name) {
+                    Self::shape(shape)
                 } else if self
                     .operators
                     .is_some_and(|(operators, _)| operators.contains_key(name.as_str()))
                 {
                     return Err(Error::kind(format!(
                         "{name} is a derive with parameters; call it as {name}(…)"
+                    )));
+                } else if let Some(included) = (self.readings.into_iter().flat_map(BTreeMap::keys))
+                    .find(|included| {
+                        self.returned_by(included)
+                            .is_some_and(|result| result.name == *name)
+                    })
+                {
+                    return Err(Error::kind(format!(
+                        "unknown name {name}: write {included}.{name} to read what {included} returns"
                     )));
                 } else if let Some(action) = self.model.actions.iter().find(|action| {
                     action
@@ -7564,13 +7637,20 @@ impl Checker<'_> {
                 }) {
                     let behavior = &action.name;
                     return Err(Error::kind(format!(
-                        "unknown name {name}: it is the result of {behavior}, which only a transition on {behavior} reads: transition Name on {behavior} {{ … }}"
+                        "unknown name {name}: it is the result of {behavior}, which a transition on {behavior} reads: transition Name on {behavior} {{ … }}"
                     )));
                 } else {
                     return Err(Error::kind(format!("unknown name {name}")));
                 }
             }
             Expr::Binary(operator, left_expression, right_expression) => {
+                if *operator == SetOp::Join
+                    && let Some(read) =
+                        self.included_result(left_expression, right_expression, bound)?
+                {
+                    *expression = Expr::Name(read);
+                    return self.expression(expression, bound, vars);
+                }
                 // A shared enum member takes its enum from the other operand.
                 let mut right_first = None;
                 let left = if self.awaits_type(left_expression, bound) {
@@ -8750,6 +8830,31 @@ pub(crate) fn binders(source: &str) -> Result<Vec<Binder>, ParseDiagnostic> {
         on_scopes.entry(action).or_default().push(scope.clone());
     }
     let joined: BTreeSet<usize> = locations.joined.iter().copied().collect();
+    // `a.r` reads the result `r` of the behavior `a` (#404), unless a binder
+    // has the name of the behavior.
+    let bound: BTreeSet<&str> = (locations.binders.iter())
+        .map(|binder| binder.name.as_str())
+        .collect();
+    let behaviors: BTreeSet<&str> = (model.actions.iter())
+        .map(|action| action.name.as_str())
+        .filter(|name| !bound.contains(name))
+        .collect();
+    let behavior_of = |read: usize| {
+        let left = joined
+            .contains(&read)
+            .then(|| read.checked_sub(2))
+            .flatten()?;
+        let name = parser.tokens[left].as_str();
+        let alone = left == 0 || parser.tokens[left - 1] != ".";
+        (alone && behaviors.contains(name)).then_some(name)
+    };
+    let mut results: BTreeMap<(&str, &str), Vec<usize>> = BTreeMap::new();
+    for &read in &reads {
+        if let Some(behavior) = behavior_of(read) {
+            let result = parser.tokens[read].as_str();
+            results.entry((behavior, result)).or_default().push(read);
+        }
+    }
     Ok(locations
         .binders
         .iter()
@@ -8765,14 +8870,20 @@ pub(crate) fn binders(source: &str) -> Result<Vec<Binder>, ParseDiagnostic> {
                 .chain(extra)
                 .filter(|scope| scope.start <= scope.end)
                 .flat_map(|scope| reads.range(scope))
-                .filter(|&&read| parser.tokens[read] == binder.name)
+                .filter(|&&read| parser.tokens[read] == binder.name && behavior_of(read).is_none())
                 .copied()
                 .collect();
             reads.sort_unstable();
             reads.dedup();
-            let (ambiguous, uses): (Vec<usize>, Vec<usize>) = reads
+            let (ambiguous, mut uses): (Vec<usize>, Vec<usize>) = reads
                 .into_iter()
                 .partition(|read| joined.contains(read) && fields.contains(binder.name.as_str()));
+            if let Some(behavior) = &binder.parameter_of
+                && let Some(read) = results.get(&(behavior.as_str(), binder.name.as_str()))
+            {
+                uses.extend(read);
+                uses.sort_unstable();
+            }
             let offsets =
                 |reads: Vec<usize>| reads.into_iter().map(|read| parser.offsets[read]).collect();
             Binder {
@@ -8853,11 +8964,15 @@ pub(crate) fn parse(
     }
     let includes = std::mem::take(&mut parser.locations.includes);
     let alternatives = std::mem::take(&mut parser.locations.alternatives);
+    let results = std::mem::take(&mut parser.locations.results);
     let not_steps = std::mem::take(&mut parser.locations.not_steps);
     let expansion = includes::expand(
         &mut model,
-        &includes,
-        &alternatives,
+        includes::Clauses {
+            includes: &includes,
+            alternatives: &alternatives,
+        },
+        &results,
         &parser.locations.guard_names,
         &not_steps,
         &mut parser.locations.update_branches,
@@ -9521,6 +9636,7 @@ pub fn transition_predicate(
         local_bindings: None,
         guard_bindings: None,
         result_bindings: None,
+        readings: None,
         derived_bindings: Some((&derived, &remaining)),
         relation_params: None,
         operators: None,
@@ -10279,6 +10395,7 @@ fn check_in(
         local_bindings: None,
         guard_bindings: None,
         result_bindings: None,
+        readings: None,
         derived_bindings: None,
         relation_params: None,
         operators: None,
@@ -10559,13 +10676,9 @@ fn check_in(
             }
         }
     }
-    // The behaviors a transition names, and what their guards show to be one
-    // value: the transition is judged only where the guards hold (#400).
-    let judged: BTreeSet<&String> = model
-        .transitions
-        .iter()
-        .flat_map(|check| &check.actions)
-        .collect();
+    // What the guards of each behavior show to be one value: a transition on
+    // it is judged only where they hold (#400), and so is one on a behavior
+    // that includes it (#404).
     let mut known: BTreeMap<String, Vec<Expr>> = BTreeMap::new();
     for (action, written) in model.actions.iter().zip(&mut target.actions) {
         locations.enter(&action.name);
@@ -10667,9 +10780,7 @@ fn check_in(
             };
             written.domains.insert(param.clone(), domain.clone());
         }
-        if judged.contains(&action.name) {
-            known.insert(action.name.clone(), checker.singletons.clone());
-        }
+        known.insert(action.name.clone(), checker.singletons.clone());
         for alternative in locations
             .alternatives
             .get_mut(&action.name)
@@ -10690,6 +10801,12 @@ fn check_in(
             }
         }
         locations.enter(&action.name);
+        let clauses = includes::Clauses {
+            includes: &locations.includes,
+            alternatives: &locations.alternatives,
+        };
+        let readings = clauses.readings(&action.name);
+        checker.readings = Some(&readings);
         let remaining = Cell::new(0);
         let definitions = locations.bindings.remove(&action.name);
         if let Some((name, offset)) = definitions
@@ -10713,17 +10830,18 @@ fn check_in(
             let reads = operators::Names::of(&result.value).free;
             let offset = locations.returns.get(&written.behavior).copied();
             locations.current.set(offset.or(locations.current.get()));
-            if let Some((name, _)) = definitions
-                .iter()
-                .flat_map(|definitions| &definitions.definitions)
-                .find(|(name, _)| reads.contains(name))
-            {
-                let behavior = &action.name;
-                return Err(Error::kind(format!(
-                    "{behavior}: return reads {name}, a binding of {behavior}'s update; bind it in guard"
-                )));
-            }
-            checker.result(&action.name, result, &bound)?;
+            checker.result(&action.name, result, &bound).map_err(|error| {
+                // A binding of the update is unknown here. A field or a
+                // result right of `.` may have its name.
+                (definitions.iter().flat_map(|update| &update.definitions))
+                    .find(|(name, _)| reads.contains(name))
+                    .map_or(error, |(name, _)| {
+                        let behavior = &action.name;
+                        Error::kind(format!(
+                            "{behavior}: return reads {name}, a binding of {behavior}'s update; bind it in guard"
+                        ))
+                    })
+            })?;
             if !guard_locals.is_empty() {
                 binding_value_nodes(&result.value, "return value")?;
             }
@@ -10853,6 +10971,27 @@ fn check_in(
         }
     }
     alternatives_agree(&target.actions)?;
+    // The results `a.r` that each `return` reads, before their values are there.
+    let returned: BTreeMap<String, Vec<String>> = (target.actions.iter())
+        .filter_map(|action| {
+            let free = operators::Names::of(&action.result.as_ref()?.value).free;
+            let read = free.into_iter().filter(|name| name.contains('.')).collect();
+            Some((action.name.clone(), read))
+        })
+        .collect();
+    locations.results = includes::results(
+        &mut target.actions,
+        includes::Clauses {
+            includes: &locations.includes,
+            alternatives: &locations.alternatives,
+        },
+        &mut known,
+    )
+    .map_err(|(error, offset)| {
+        locations.current.set(offset.or(locations.current.get()));
+        error
+    })?;
+    results_in_place(&checker, &target.actions, &returned, &known, locations)?;
     // After the behaviors, whose checked results the transitions read. A
     // model that is checked again, for a config or from the IR, has them by
     // name in `named` alone; only the source has declarations to point at.
@@ -10915,6 +11054,59 @@ fn check_in(
         }
     }
     locations.current.set(None);
+    Ok(())
+}
+
+/// Checks each value that reads `a.r` again with the result in its place
+/// (#404), as a config and a model read back from the IR are checked. The
+/// declared type may tell more: `none` in every step has no type.
+fn results_in_place(
+    checker: &Checker,
+    actions: &[Action],
+    returned: &BTreeMap<String, Vec<String>>,
+    known: &BTreeMap<String, Vec<Expr>>,
+    locations: &Locations,
+) -> Result<(), Error> {
+    for action in actions {
+        let Some(results) = locations.results.get(&action.name) else {
+            continue;
+        };
+        locations.enter(&action.name);
+        let in_place = |read: &[String], error: Error| Error {
+            message: format!(
+                "{}: with the value returned in the place of {}: {}",
+                action.name,
+                read.join(" and "),
+                error.message
+            ),
+            ..error
+        };
+        let bound: Bound = action.params.iter().cloned().collect();
+        let mut checker = Checker {
+            singletons: known[&action.name].clone(),
+            ..checker.clone()
+        };
+        if let Some(result) = &action.result
+            && let Some(read) = returned.get(&action.name).filter(|read| !read.is_empty())
+        {
+            checker
+                .result(&action.name, &mut result.clone(), &bound)
+                .map_err(|error| in_place(read, error))?;
+        }
+        checker.primed = true;
+        for (var, value) in &action.assignments {
+            let (mut value, read) = includes::with_results(value, results);
+            if read.is_empty() {
+                continue;
+            }
+            binding_value_nodes(&value, "update expression")
+                .and_then(|_| {
+                    let relation = checker.model.relation(var).expect("a checked assignment");
+                    checker.expecting(&mut value, &Checker::shape(&relation.shape), &bound, true)
+                })
+                .map_err(|error| in_place(&read, error))?;
+        }
+    }
     Ok(())
 }
 

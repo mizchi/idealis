@@ -620,7 +620,7 @@ fn a_composition_answers_as_the_behavior_that_wraps_the_instance() {
         .replace("model Shop {", import)
         .replace("  scope Int = 0..3\n", "");
     std::fs::write(dir.join("shop.ideal"), part).unwrap();
-    let load = |name: &str, yes: &str| {
+    let load = |name: &str, bought: &str, yes: &str| {
         let source = format!(
             "model Mall {{
   import {{ Item }} from \"./types.ideal\"
@@ -628,7 +628,7 @@ fn a_composition_answers_as_the_behavior_that_wraps_the_instance() {
   instance east = Shop steps none
   derive gold = east.gold
   derive owned = east.owned
-  behavior buy(item: Item) includes east.buy(item) -> bought: Bool {{ return east.gold' < east.gold }}
+  behavior buy(item: Item) includes east.buy(item) -> bought: Bool {{ return {bought} }}
   behavior owns(item: Item) -> yes: Bool {{ return {yes} }}
   scope Int = 0..3
 }}"
@@ -640,13 +640,23 @@ fn a_composition_answers_as_the_behavior_that_wraps_the_instance() {
                 .unwrap_or_else(|error| panic!("{error}"));
         model.into_model()
     };
-    let report = refines(
-        &load("mall.ideal", "item in east.owned"),
-        &shop(),
-        usize::MAX,
-    );
-    assert_eq!(report.status, RefineStatus::Refined, "{report:?}");
-    let report = refines(&load("wrong.ideal", "item in Item"), &shop(), usize::MAX);
-    assert_eq!(report.status, RefineStatus::Violated, "{report:?}");
-    assert_eq!(report.failure.unwrap().reason, "a different result yes");
+    // #404: the wrapper returns what the instance returns.
+    let bought = "east.buy.bought";
+    for bought in ["east.gold' < east.gold", bought] {
+        let mall = load("mall.ideal", bought, "item in east.owned");
+        let report = refines(&mall, &shop(), usize::MAX);
+        assert_eq!(report.status, RefineStatus::Refined, "{report:?}");
+    }
+    for (bought, yes, reason) in [
+        (bought, "item in Item", "a different result yes"),
+        (
+            "not east.buy.bought",
+            "item in east.owned",
+            "a different result bought",
+        ),
+    ] {
+        let report = refines(&load("wrong.ideal", bought, yes), &shop(), usize::MAX);
+        assert_eq!(report.status, RefineStatus::Violated, "{report:?}");
+        assert_eq!(report.failure.unwrap().reason, reason);
+    }
 }

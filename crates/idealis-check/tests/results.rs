@@ -557,6 +557,127 @@ model Root {
     );
 }
 
+/// #404: the root reads the results of two instances of one component, and
+/// the component those of its own behaviors, by the names it writes.
+#[test]
+fn a_composition_returns_the_results_of_its_instances() {
+    let dir = std::env::temp_dir().join(format!("idealis-result-wrap-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("counter.ideal"),
+        "export model Counter {
+  var n: one Nat
+  init { n = 0 }
+  behavior inc(by: Nat) -> total: Int { guard { n + by < 3 } update { n = n + by } return n' }
+  behavior twice() includes inc(2) -> size: Int { return inc.total * 2 }
+}\n",
+    )
+    .unwrap();
+    let load = |body: &str| {
+        let root = dir.join("root.ideal");
+        std::fs::write(
+            &root,
+            format!(
+                "import {{ Counter }} from \"./counter.ideal\"
+model Root {{
+  instance a = Counter
+  instance b = Counter
+  var total: one Nat
+  init {{ total = 0 }}
+  {body}
+  scope Int = 0..3
+}}\n"
+            ),
+        )
+        .unwrap();
+        idealis_check::project::load_model_source(root.to_str().unwrap()).map(|(model, _)| model)
+    };
+    let results = |model: &idealis_model::Model| -> Vec<_> {
+        (model.actions.iter())
+            .map(|action| {
+                let result = action.result.as_ref().map(|result| result.value.clone());
+                (action.name.clone(), action.assignments.clone(), result)
+            })
+            .collect()
+    };
+    let both = |total: &str, sum: &str| {
+        let body = format!(
+            "behavior both(k: Nat) includes a.inc(k), b.inc(1) -> sum: Int {{
+    update {{ total = {total} }}
+    return {sum}
+  }}
+  behavior double() includes a.twice() -> size: Int {{ return a.twice.size }}"
+        );
+        results(&load(&body).unwrap_or_else(|error| panic!("{error}")))
+    };
+    assert_eq!(
+        both("a.inc.total", "a.inc.total - b.inc.total"),
+        both("a.n'", "a.n' - b.n'")
+    );
+    let error = |body: &str| load(body).expect_err("an error");
+    let message = error("behavior only() includes a.inc(1) -> sum: Int { return b.inc.total }");
+    assert!(
+        message.contains("b.inc.total is what b.inc returns: the update and return of a behavior that includes b.inc read it"),
+        "{message}"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// #404: a wrapper that returns what the wrapped behavior returns, in every
+/// checker and read back from the IR.
+#[test]
+fn every_checker_judges_a_wrapped_result() {
+    let source = SHOP.replace(
+        "  invariant Coins",
+        "  var refused: one Nat
+  init { refused = 0 }
+  behavior ask(item: Item) includes offer(item) -> sold: Bool {
+    guard { refused < 2 }
+    update { refused = if { offer.bought } then refused else refused + 1 }
+    return offer.bought and gold' >= 0
+  }
+  transition Sold on ask { sold iff item in after(owned) }
+  transition Counted on ask { sold iff after(refused) = refused }
+  transition AlwaysSold expect violated on ask { sold }
+  invariant Coins",
+    );
+    // With two coins an offer can be refused.
+    let source = source.replace("gold = 3,", "gold = 2,");
+    let model = idealis_model::parse(&source).unwrap_or_else(|error| panic!("{error}"));
+    let ir = ir::to_ir(&model).unwrap();
+    let again = ir::to_ir(&ir::from_ir(&ir).unwrap()).unwrap();
+    assert_eq!(
+        serde_json::to_value(&again).unwrap(),
+        serde_json::to_value(&ir).unwrap()
+    );
+    let dir = std::env::temp_dir().join(format!("idealis-result-ask-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("shop.ideal"), &source).unwrap();
+    std::fs::write(dir.join("shop.json"), serde_json::to_string(&ir).unwrap()).unwrap();
+    for file in ["shop.ideal", "shop.json"] {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_idealis-check"))
+            .args([dir.join(file).to_str().unwrap(), "--checker", "all"])
+            .output()
+            .unwrap();
+        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+        for (question, verdict) in [
+            ("Sold", "holds"),
+            ("Counted", "holds"),
+            ("AlwaysSold", "violated"),
+        ] {
+            let entry = (report.as_array().unwrap().iter())
+                .find(|entry| entry["question"] == question)
+                .unwrap();
+            let answers = entry["answers"].as_array().unwrap();
+            assert!(answers.len() >= 3, "{file} {entry}");
+            for answer in answers {
+                assert_eq!(answer["verdict"], verdict, "{file} {question} {answer}");
+            }
+        }
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// #402: the implementation's results tell every mutant of a result apart.
 #[test]
 fn conformance_kills_the_mutants_of_a_result() {

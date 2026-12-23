@@ -281,7 +281,7 @@ fn a_transition_reads_the_result_of_its_behavior() {
 
 #[test]
 fn a_result_is_read_only_on_its_behavior() {
-    let hint = "it is the result of buy, which only a transition on buy reads";
+    let hint = "it is the result of buy, which a transition on buy reads";
     for body in [
         "transition T { bought }",
         "transition T on sell { bought }",

@@ -1031,7 +1031,8 @@ behavior owns(item: Item) -> yes: Bool { return item not in owned }
   `actions` and `path` name the alternatives themselves. A result that only the detailed behavior has is ignored.
 - A detailed behavior of another name cannot take a step that only an
   answering abstract behavior takes. Wrap it in one of the abstract name:
-  `behavior buy(item: Item) includes purchase(item) -> bought: Bool { … }`.
+  `behavior buy(item: Item) includes purchase(item) -> bought: Bool { return purchase.ok }`
+  returns what `purchase` returns as `ok` (#404).
 - In a `refined` report, `uncompared` lists the abstract behaviors with a result that no detailed
   step was compared with. The detailed model may lack them, misspell them or
   never enable them.

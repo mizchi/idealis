@@ -1132,3 +1132,37 @@ fn an_alternative_keeps_its_behavior() {
         "{error}"
     );
 }
+
+/// Expanding includes puts an argument, an included value (#312) or a result
+/// (#404) inside a binder. Where both bind one name, the inner binder takes
+/// another, since the IR refuses a binder that shadows one.
+#[test]
+fn an_expansion_leaves_no_binder_inside_another_of_its_name() {
+    let source = "model M {
+  enum Item = Bow | Sword
+  var owned: set Item
+  var full: one Bool
+  var n: one Int
+  init { no owned, full = false, n = 0 }
+  behavior put(k: Int) { guard { all x: Item | x in owned implies k <= 2 } update { n = k } }
+  behavior count() includes put(#select(x: Item | x in owned)) { }
+  behavior take(item: Item) -> new: Bool {
+    update { owned = select(x: Item | x in owned or x = item) }
+    return bool { all x: owned | x != item }
+  }
+  behavior grab(item: Item) includes take(item) -> any: Bool {
+    update { full = (all x: Item | x in owned') }
+    return bool { some x: Item | x = item and take.new }
+  }
+  behavior many(k: Int) -> more: Bool { return bool { some x: owned | k > 0 } }
+  behavior ask() includes many(#select(x: Item | x in owned)) -> yes: Bool {
+    return bool { all x: Item | x in owned or many.more }
+  }
+  reachable Full { full = true }
+  reachable Counted { n = 2 }
+  transition New on grab { any iff item not in owned }
+  scope Int = 0..3
+}";
+    let model = idealis_model::parse(source).unwrap();
+    round_trip("binders of an expansion", &model);
+}

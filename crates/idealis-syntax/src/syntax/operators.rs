@@ -27,14 +27,23 @@ pub(super) struct Names {
 impl Names {
     pub fn of(expression: &Expr) -> Self {
         let mut names = Self::default();
-        names.expr(expression, &mut Vec::new());
+        names.read(expression);
         names
     }
 
     pub fn of_formula(formula: &Formula) -> Self {
         let mut names = Self::default();
-        names.formula(formula, &mut Vec::new());
+        names.read_formula(formula);
         names
+    }
+
+    /// Adds those of another expression.
+    pub fn read(&mut self, expression: &Expr) {
+        self.expr(expression, &mut Vec::new());
+    }
+
+    pub fn read_formula(&mut self, formula: &Formula) {
+        self.formula(formula, &mut Vec::new());
     }
 
     fn bind(

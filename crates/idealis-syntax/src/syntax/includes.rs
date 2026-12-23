@@ -18,10 +18,17 @@
 //! it (#311), provided each passes the parameters the property reads under
 //! their own names.
 //!
+//! `a.r` in the update or `return` of a behavior that includes `a` is the
+//! result `r` of `a` (#404). The type checker reads it by its declared type
+//! as one name, `a.r`, and `results` puts the value of `a`'s `return` there.
+//!
 //! `not step a, b`, the lowered form of `instance fc = C steps …` (issue
 //! #270), removes behaviors from the steps the same way without an including
 //! behavior: they run only through `includes`.
-use super::{Action, Alternative, Error, Expr, FairnessKind, Formula, Include, Int, Model, Phase};
+use super::operators::Names;
+use super::{
+    Action, Alternative, Error, Expr, FairnessKind, Formula, Include, Int, Model, Phase, walk,
+};
 use crate::UpdateBranch;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -44,6 +51,248 @@ type Failure = (Error, Option<usize>);
 /// parameters of the behavior that includes it.
 type Inclusion = (String, BTreeMap<String, Expr>);
 
+/// The includes and the alternatives of each behavior that has them.
+#[derive(Clone, Copy)]
+pub(super) struct Clauses<'a> {
+    pub includes: &'a BTreeMap<String, Vec<Include>>,
+    pub alternatives: &'a BTreeMap<String, Vec<Alternative>>,
+}
+
+impl<'a> Clauses<'a> {
+    fn header(self, name: &str) -> &'a [Include] {
+        self.includes.get(name).map_or(&[], Vec::as_slice)
+    }
+    fn alternatives(self, name: &str) -> &'a [Alternative] {
+        self.alternatives.get(name).map_or(&[], Vec::as_slice)
+    }
+    /// The behaviors with clauses.
+    fn behaviors(self) -> impl Iterator<Item = &'a String> {
+        self.includes.keys().chain(self.alternatives.keys())
+    }
+    /// The includes that every step of a behavior has: those after its
+    /// parameters, and those of an alternative that is the only one.
+    fn in_every_step(self, name: &str) -> impl Iterator<Item = &'a Include> {
+        let only = match self.alternatives(name) {
+            [alternative] => alternative.includes.as_slice(),
+            _ => &[],
+        };
+        self.header(name).iter().chain(only)
+    }
+    /// How the update and `return` of a behavior may read the result of each
+    /// behavior it includes (#404).
+    pub fn readings(self, name: &str) -> BTreeMap<String, Reading> {
+        let mut readings = BTreeMap::new();
+        for include in self.in_every_step(name) {
+            readings
+                .entry(include.behavior.clone())
+                .and_modify(|reading| *reading = Reading::Several)
+                .or_insert(Reading::One);
+        }
+        let alternatives = self.alternatives(name);
+        if alternatives.len() > 1 {
+            for include in alternatives.iter().flat_map(|one| &one.includes) {
+                readings
+                    .entry(include.behavior.clone())
+                    .and_modify(|reading| {
+                        if *reading == Reading::One {
+                            *reading = Reading::Several;
+                        }
+                    })
+                    .or_insert(Reading::Alternative);
+            }
+        }
+        readings
+    }
+}
+
+/// The value of each `a.r` that a behavior may read, by behavior (#404).
+pub(super) type Results = BTreeMap<String, BTreeMap<String, Expr>>;
+
+/// Whether the update and `return` of a behavior may read the result of a
+/// behavior it includes (#404).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Reading {
+    One,
+    /// Included more than once: either result could be meant.
+    Several,
+    /// Included by one of several alternatives, which share the update and
+    /// the `return`.
+    Alternative,
+}
+
+/// The behaviors that include others, each after those it includes. Every
+/// include names a behavior that can be included, with its arguments.
+struct Order<'a> {
+    actions: BTreeMap<&'a str, &'a Action>,
+    clauses: Clauses<'a>,
+    visiting: Vec<&'a str>,
+    done: Vec<&'a str>,
+}
+
+impl<'a> Order<'a> {
+    fn of(actions: &'a [Action], clauses: Clauses<'a>) -> Result<Vec<&'a str>, Failure> {
+        let mut order = Self {
+            actions: (actions.iter())
+                .map(|action| (action.name.as_str(), action))
+                .collect(),
+            clauses,
+            visiting: Vec::new(),
+            done: Vec::new(),
+        };
+        for name in clauses.behaviors() {
+            order.visit(name)?;
+        }
+        Ok(order.done)
+    }
+
+    fn visit(&mut self, name: &'a str) -> Result<(), Failure> {
+        let header = self.clauses.header(name);
+        let alternatives = self.clauses.alternatives(name);
+        if (header.is_empty() && alternatives.is_empty()) || self.done.contains(&name) {
+            return Ok(());
+        }
+        self.visiting.push(name);
+        for include in (header.iter()).chain(alternatives.iter().flat_map(|one| &one.includes)) {
+            self.include(name, include)?;
+        }
+        self.visiting.pop();
+        self.done.push(name);
+        Ok(())
+    }
+
+    fn include(&mut self, name: &str, include: &'a Include) -> Result<(), Failure> {
+        let at = |message: String| Err((Error::kind(message), Some(include.offset)));
+        let target = include.behavior.as_str();
+        let Some(included) = self.actions.get(target) else {
+            return at(format!("{name} includes unknown behavior {target}"));
+        };
+        let params = included.params.len();
+        if self.visiting.contains(&target) {
+            return at(format!("{target} includes itself"));
+        }
+        if self.clauses.alternatives(target).len() > 1 {
+            return at(format!(
+                "{name} includes {target}, which has alternatives; include the behavior of one alternative"
+            ));
+        }
+        self.visit(target)?;
+        if params != include.arguments.len() {
+            return at(format!(
+                "{name}: {target} takes {params} argument{}, got {}",
+                if params == 1 { "" } else { "s" },
+                include.arguments.len()
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// The arguments of an include by the parameter each stands for.
+fn arguments(target: &Action, include: &Include) -> BTreeMap<String, Expr> {
+    (target.params.iter())
+        .map(|(param, _)| param.clone())
+        .zip(include.arguments.iter().cloned())
+        .collect()
+}
+
+/// New names for the binders of `inside` that have a name in `taken`, so
+/// that no binder stands inside another of the same name, which a model
+/// read back from the IR may not have, and none captures a name of the
+/// expression put inside it.
+fn apart(inside: &Names, taken: &BTreeSet<String>) -> BTreeMap<String, String> {
+    let mut fresh = (0..)
+        .map(|index| format!("_rmodel_bound_{index}"))
+        .filter(|name| {
+            !taken.contains(name) && !inside.binders.contains(name) && !inside.free.contains(name)
+        });
+    inside
+        .binders
+        .intersection(taken)
+        .map(|name| (name.clone(), fresh.next().expect("infinitely many names")))
+        .collect()
+}
+
+/// Puts the value of each result that a `return` reads as `a.r` in its place
+/// (#404), and gives those that an update may read. `known` holds what the
+/// guards of each behavior show to be one value; a behavior also has the
+/// guards of those it includes.
+pub(super) fn results(
+    actions: &mut [Action],
+    clauses: Clauses,
+    known: &mut BTreeMap<String, Vec<Expr>>,
+) -> Result<Results, Failure> {
+    let mut results = Results::new();
+    let order: Vec<String> = Order::of(actions, clauses)?
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    let places: BTreeMap<String, usize> = (actions.iter().enumerate())
+        .map(|(place, action)| (action.name.clone(), place))
+        .collect();
+    for name in order {
+        let own = &actions[places[&name]];
+        let mut around = Names::default();
+        for (_, value) in &own.assignments {
+            around.read(value);
+        }
+        if let Some(result) = &own.result {
+            around.read(&result.value);
+        }
+        let nothing = BTreeMap::new();
+        let mut read = BTreeMap::new();
+        let mut shown = Vec::new();
+        for include in clauses.in_every_step(&name) {
+            let target = &actions[places[&include.behavior]];
+            // An argument and a result may stand inside a binder of this
+            // behavior, and an argument inside one of the result.
+            let mut substitution = arguments(target, include);
+            let mut taken = around.binders.clone();
+            taken.extend(own.params.iter().map(|(param, _)| param.clone()));
+            for argument in substitution.values_mut() {
+                let rename = Rename {
+                    binders: &apart(&Names::of(argument), &around.binders),
+                    ..Rename::of(&nothing)
+                };
+                *argument = rename.copy(argument);
+                let names = Names::of(argument);
+                taken.extend(names.free);
+                taken.extend(names.binders);
+            }
+            let facts = known.get(&target.name).into_iter().flatten();
+            let mut inside = Names::default();
+            for value in facts.clone().chain(target.result.iter().map(|r| &r.value)) {
+                inside.read(value);
+            }
+            let rename = Rename {
+                binders: &apart(&inside, &taken),
+                ..Rename::of(&substitution)
+            };
+            shown.extend(facts.map(|fact| rename.copy(fact)));
+            if let Some(result) = &target.result {
+                read.insert(
+                    format!("{}.{}", target.name, result.name),
+                    rename.copy(&result.value),
+                );
+            }
+        }
+        known.entry(name.clone()).or_default().extend(shown);
+        if let Some(result) = &mut actions[places[&name]].result {
+            result.value = Rename::of(&read).copy(&result.value);
+            // A value that reads a result twice doubles at each level.
+            super::inspect_expression(&result.value, &mut 0, 0, &mut BTreeSet::new()).map_err(
+                |_| {
+                    let message = format!(
+                        "{name}: reading included results exceeds the declaration size limit"
+                    );
+                    (Error::kind(message), None)
+                },
+            )?;
+        }
+        results.insert(name, read);
+    }
+    Ok(results)
+}
+
 #[derive(Clone)]
 struct Expanded {
     action: Action,
@@ -57,26 +306,42 @@ struct Expanded {
 
 struct Expander<'a> {
     originals: BTreeMap<String, &'a Action>,
-    includes: &'a BTreeMap<String, Vec<Include>>,
-    alternatives: &'a BTreeMap<String, Vec<Alternative>>,
+    clauses: Clauses<'a>,
+    results: &'a Results,
     /// The guard bindings of each behavior (#282), which an included
     /// behavior may not bind.
     guard_names: &'a BTreeMap<String, Vec<String>>,
     branches: &'a BTreeMap<String, Vec<UpdateBranch>>,
     done: BTreeMap<String, Expanded>,
     split: BTreeMap<String, Vec<Expanded>>,
-    visiting: Vec<String>,
 }
 
+/// `value` with the results it reads as `a.r` in their places (#404), and
+/// their names.
+pub(super) fn with_results(value: &Expr, results: &BTreeMap<String, Expr>) -> (Expr, Vec<String>) {
+    let free = Names::of(value).free;
+    let read = (results.keys())
+        .filter(|name| free.contains(*name))
+        .cloned()
+        .collect();
+    (Rename::of(results).copy(value), read)
+}
+
+/// Expands the includes that `results` checked while the model was type
+/// checked.
 pub(super) fn expand(
     model: &mut Model,
-    includes: &BTreeMap<String, Vec<Include>>,
-    alternatives: &BTreeMap<String, Vec<Alternative>>,
+    clauses: Clauses,
+    results: &Results,
     guard_names: &BTreeMap<String, Vec<String>>,
     not_steps: &[(String, usize)],
     update_branches: &mut BTreeMap<String, Vec<UpdateBranch>>,
     declared: &mut BTreeMap<String, usize>,
 ) -> Result<Expansion, Failure> {
+    let Clauses {
+        includes,
+        alternatives,
+    } = clauses;
     if includes.is_empty() && alternatives.is_empty() && not_steps.is_empty() {
         return Ok(Expansion::default());
     }
@@ -95,15 +360,14 @@ pub(super) fn expand(
             .iter()
             .map(|action| (action.name.clone(), action))
             .collect(),
-        includes,
-        alternatives,
+        clauses,
+        results,
         guard_names,
         branches: update_branches,
         done: BTreeMap::new(),
         split: BTreeMap::new(),
-        visiting: Vec::new(),
     };
-    for name in includes.keys().chain(alternatives.keys()) {
+    for name in clauses.behaviors() {
         expander.expand(name)?;
     }
     let mut expansion = Expansion {
@@ -248,7 +512,7 @@ pub(super) fn expand(
         {
             continue;
         }
-        let read = super::operators::Names::of_formula(&check.formula).free;
+        let read = Names::of_formula(&check.formula).free;
         let mut actions = Vec::new();
         for name in &check.actions {
             if !expansion.included.contains(name) {
@@ -347,11 +611,7 @@ impl Expander<'_> {
         if self.done.contains_key(name) || self.split.contains_key(name) {
             return Ok(());
         }
-        let Some(&own) = self.originals.get(name) else {
-            // Reported at the include that names it.
-            return Ok(());
-        };
-        self.visiting.push(name.to_owned());
+        let own = self.originals[name];
         let mut shared = Expanded {
             action: Action {
                 name: own.name.clone(),
@@ -366,22 +626,18 @@ impl Expander<'_> {
             branches: Vec::new(),
             contains: Vec::new(),
         };
-        for include in self.includes.get(name).into_iter().flatten() {
+        for include in self.clauses.header(name) {
             self.include(name, include, &mut shared)?;
         }
         shared.action.guards.extend(own.guards.iter().cloned());
-        let Some(alternatives) = self.alternatives.get(name) else {
-            let offset = self
-                .includes
-                .get(name)
-                .and_then(|list| list.first())
-                .map(|include| include.offset);
+        let alternatives = self.clauses.alternatives(name);
+        if alternatives.is_empty() {
+            let offset = (self.clauses.header(name).first()).map(|include| include.offset);
             let expanded = self.finish(name, own, shared, offset)?;
-            self.visiting.pop();
             self.done.insert(name.to_owned(), expanded);
             return Ok(());
-        };
-        if let [alternative] = alternatives.as_slice() {
+        }
+        if let [alternative] = alternatives {
             // One alternative is one step under the behavior's own name:
             // its condition is a guard that comes before its includes.
             let mut expanded = shared;
@@ -393,7 +649,6 @@ impl Expander<'_> {
                 self.include(name, include, &mut expanded)?;
             }
             let expanded = self.finish(name, own, expanded, Some(alternative.offset))?;
-            self.visiting.pop();
             self.done.insert(name.to_owned(), expanded);
             return Ok(());
         }
@@ -433,7 +688,6 @@ impl Expander<'_> {
             };
             list.push(expanded);
         }
-        self.visiting.pop();
         self.split.insert(name.to_owned(), list);
         Ok(())
     }
@@ -446,17 +700,43 @@ impl Expander<'_> {
         mut expanded: Expanded,
         offset: Option<usize>,
     ) -> Result<Expanded, Failure> {
-        let after: BTreeMap<String, Expr> = expanded.action.assignments.iter().cloned().collect();
-        let primes = Rename {
-            substitution: &BTreeMap::new(),
-            reserved: &BTreeMap::new(),
-            after: Some(&after),
-        };
+        let nothing = BTreeMap::new();
+        let results = self.results.get(name).unwrap_or(&nothing);
+        let mut around = Names::default();
+        for value in (own.assignments.iter().map(|(_, value)| value)).chain(results.values()) {
+            around.read(value);
+        }
+        let after: BTreeMap<String, Expr> = (expanded.action.assignments.iter())
+            .map(|(var, value)| {
+                let rename = Rename {
+                    binders: &apart(&Names::of(value), &around.binders),
+                    ..Rename::of(&nothing)
+                };
+                (var.clone(), rename.copy(value))
+            })
+            .collect();
         // Each `x'` copies an included value, so the source size does not
         // bound the result.
         let mut nodes = 0;
         let mut names = BTreeSet::new();
         for (var, value) in &own.assignments {
+            let mut read = BTreeMap::new();
+            let free = Names::of(value).free;
+            for (result, value) in results.iter().filter(|(result, _)| free.contains(*result)) {
+                let value = result_in_update(value, &after, own).map_err(|state| {
+                    (
+                        Error::kind(format!(
+                            "{name}: {var} reads {result}, which reads {state} after the step, but {name} assigns {state} in the same update"
+                        )),
+                        offset,
+                    )
+                })?;
+                read.insert(result.clone(), value);
+            }
+            let primes = Rename {
+                after: Some(&after),
+                ..Rename::of(&read)
+            };
             let mut value = value.clone();
             primes.expr(&mut value).map_err(|capture| match capture {
                 Capture::Unassigned(read) => (Error::kind(unassigned(name, &read)), offset),
@@ -497,44 +777,26 @@ impl Expander<'_> {
     ) -> Result<(), Failure> {
         let at = |message: String| (Error::kind(message), Some(include.offset));
         let target = include.behavior.as_str();
-        if !self.originals.contains_key(target) {
-            return Err(at(format!("{name} includes unknown behavior {target}")));
-        }
-        if self.visiting.iter().any(|open| open == target) {
-            return Err(at(format!("{target} includes itself")));
-        }
-        if self
-            .alternatives
-            .get(target)
-            .is_some_and(|list| list.len() > 1)
-        {
-            return Err(at(format!(
-                "{name} includes {target}, which has alternatives; include the behavior of one alternative"
-            )));
-        }
         self.expand(target)?;
         let included = &self.done[target];
-        let params = &included.action.params;
-        if params.len() != include.arguments.len() {
-            return Err(at(format!(
-                "{name}: {target} takes {} argument{}, got {}",
-                params.len(),
-                if params.len() == 1 { "" } else { "s" },
-                include.arguments.len()
-            )));
-        }
-        let substitution: BTreeMap<String, Expr> = params
-            .iter()
-            .map(|(param, _)| param.clone())
-            .zip(include.arguments.iter().cloned())
-            .collect();
+        let substitution = arguments(&included.action, include);
         // A name the included behavior binds may be neither a parameter of
         // the including one nor read by an argument: it would capture it.
         let mut reserved: BTreeMap<String, String> = BTreeMap::new();
+        let mut taken = BTreeSet::new();
         for (index, argument) in include.arguments.iter().enumerate() {
-            for free in super::operators::Names::of(argument).free {
+            let names = Names::of(argument);
+            for free in names.free {
                 reserved.insert(free, format!("which argument {} reads", index + 1));
             }
+            taken.extend(names.binders);
+        }
+        let mut inside = Names::default();
+        for guard in &included.action.guards {
+            inside.read_formula(guard);
+        }
+        for (_, value) in &included.action.assignments {
+            inside.read(value);
         }
         for binding in self.guard_names.get(name).into_iter().flatten() {
             reserved.insert(binding.clone(), format!("a binding of {name}'s guard"));
@@ -543,9 +805,9 @@ impl Expander<'_> {
             reserved.insert(param.clone(), format!("a parameter of {name}"));
         }
         let rename = Rename {
-            substitution: &substitution,
             reserved: &reserved,
-            after: None,
+            binders: &apart(&inside, &taken),
+            ..Rename::of(&substitution)
         };
         let bound = |capture: Capture| match capture {
             Capture::Binder(binder, reason) => at(format!(
@@ -589,11 +851,7 @@ impl Expander<'_> {
             into.writers.insert(var.clone(), writer);
         }
         into.branches.extend(included.branches.iter().cloned());
-        let compose = Rename {
-            substitution: &substitution,
-            reserved: &BTreeMap::new(),
-            after: None,
-        };
+        let compose = Rename::of(&substitution);
         let mut contains = vec![(target.to_owned(), substitution.clone())];
         for (behavior, arguments) in &included.contains {
             let mut arguments = arguments.clone();
@@ -614,6 +872,9 @@ struct Rename<'a> {
     substitution: &'a BTreeMap<String, Expr>,
     /// Names a binder may not take, with the reason.
     reserved: &'a BTreeMap<String, String>,
+    /// Binders that take another name, and it. No name outside their scopes
+    /// is one of them, as no binder shadows another name.
+    binders: &'a BTreeMap<String, String>,
     /// The values the included updates assign (#312), for `x'` in the
     /// including behavior's own update; `None` where no `x'` may appear.
     after: Option<&'a BTreeMap<String, Expr>>,
@@ -626,12 +887,37 @@ enum Capture {
     Unassigned(String),
 }
 
-impl Rename<'_> {
-    fn binder(&self, name: &str) -> Result<(), Capture> {
-        match self.reserved.get(name) {
-            Some(reason) => Err(Capture::Binder(name.to_owned(), reason.clone())),
-            None => Ok(()),
+/// No names.
+static NONE: BTreeMap<String, String> = BTreeMap::new();
+
+impl<'a> Rename<'a> {
+    fn of(substitution: &'a BTreeMap<String, Expr>) -> Self {
+        Self {
+            substitution,
+            reserved: &NONE,
+            binders: &NONE,
+            after: None,
         }
+    }
+
+    /// `expr` on a copy, where nothing can fail: no name is reserved, and
+    /// every `x'` stays or has a value.
+    fn copy(&self, value: &Expr) -> Expr {
+        let mut value = value.clone();
+        match self.expr(&mut value) {
+            Ok(()) => value,
+            Err(_) => unreachable!("no reserved name and no x' without a value"),
+        }
+    }
+
+    fn binder(&self, name: &mut String) -> Result<(), Capture> {
+        if let Some(reason) = self.reserved.get(name) {
+            return Err(Capture::Binder(name.clone(), reason.clone()));
+        }
+        if let Some(fresh) = self.binders.get(name) {
+            name.clone_from(fresh);
+        }
+        Ok(())
     }
 
     fn formula(&self, formula: &mut Formula) -> Result<(), Capture> {
@@ -675,7 +961,9 @@ impl Rename<'_> {
     fn expr(&self, expression: &mut Expr) -> Result<(), Capture> {
         match expression {
             Expr::Name(name) => {
-                if let Some(value) = self.substitution.get(name) {
+                if let Some(fresh) = self.binders.get(name) {
+                    name.clone_from(fresh);
+                } else if let Some(value) = self.substitution.get(name) {
                     *expression = value.clone();
                 }
                 Ok(())
@@ -711,8 +999,8 @@ impl Rename<'_> {
                 self.expr(body)
             }
             Expr::Fold(fold) => {
-                self.binder(&fold.element)?;
-                self.binder(&fold.accumulator)?;
+                self.binder(&mut fold.element)?;
+                self.binder(&mut fold.accumulator)?;
                 self.expr(&mut fold.domain)?;
                 self.expr(&mut fold.init)?;
                 self.expr(&mut fold.body)
@@ -768,6 +1056,39 @@ impl Rename<'_> {
     }
 }
 
+/// The value of a result in an update (#404): `x'` in it is what the included
+/// updates assign to `x`, and the value it has where no update assigns it.
+/// The error is a variable that the update of `own` assigns itself.
+fn result_in_update(
+    value: &Expr,
+    after: &BTreeMap<String, Expr>,
+    own: &Action,
+) -> Result<Expr, String> {
+    let mut after = after.clone();
+    let mut changed = None;
+    walk::expressions(&mut value.clone(), &mut |expression| {
+        if let Expr::At(Phase::After, inner) = expression
+            && let Expr::Name(var) = inner.as_ref()
+            && !after.contains_key(var)
+        {
+            if own.assignments.iter().any(|(other, _)| other == var) {
+                changed = Some(var.clone());
+            }
+            after.insert(var.clone(), Expr::Name(var.clone()));
+        }
+        true
+    });
+    if let Some(var) = changed {
+        return Err(var);
+    }
+    let nothing = BTreeMap::new();
+    let rename = Rename {
+        after: Some(&after),
+        ..Rename::of(&nothing)
+    };
+    Ok(rename.copy(value))
+}
+
 fn unassigned(behavior: &str, var: &str) -> String {
     format!("{behavior}: {var}' reads {var} after the step, but no included behavior assigns it")
 }
@@ -776,10 +1097,10 @@ fn unassigned(behavior: &str, var: &str) -> String {
 /// replaces it, with the value an included update assigns.
 /// The error names the behavior, to locate it.
 pub(super) fn reject_primes(model: &Model) -> Result<(), (Error, String)> {
+    let none = BTreeMap::new();
     let rename = Rename {
-        substitution: &BTreeMap::new(),
-        reserved: &BTreeMap::new(),
-        after: Some(&BTreeMap::new()),
+        after: Some(&none),
+        ..Rename::of(&none)
     };
     for action in &model.actions {
         for (_, value) in &action.assignments {

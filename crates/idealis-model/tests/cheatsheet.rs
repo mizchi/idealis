@@ -5,6 +5,7 @@ use idealis_model::reference::Outcome::{self, Holds, Reachable, Violated};
 const GUIDE: &str = include_str!("../CHEATSHEET.md");
 const EXPECTED: &[(&str, &[(&str, Outcome)])] = &[
     ("Shop", &[("PaidWhenBought", Holds)]),
+    ("Mall", &[("PaidWhenBought", Holds)]),
     (
         "Locking",
         &[("OnlyAuthorized", Holds), ("Held", Reachable { depth: 1 })],
