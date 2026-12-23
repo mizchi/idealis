@@ -150,7 +150,7 @@ impl<'a> Arithmetic<'a> {
                     .chain(&check.trigger)
                     .chain(check.until.as_ref().map(|until| &until.hold))
             }))
-            .chain(self.model.transitions.iter().map(|check| &check.formula))
+            .chain((self.model.transitions.iter()).flat_map(|check| &check.formulas))
         {
             self.formula(formula)?;
         }

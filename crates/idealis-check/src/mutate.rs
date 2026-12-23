@@ -113,13 +113,16 @@ pub fn mutants(model: &Model) -> Vec<(String, Model)> {
         dropped.actions.remove(index);
         out.push((format!("action-drop:{name}"), dropped));
     }
-    for (behavior, result) in results(model) {
+    for Returned {
+        name,
+        result,
+        actions,
+    } in results(model)
+    {
         let mut changed = |id: String, value: Expr| {
             let mut mutant = model.clone();
-            for action in &mut mutant.actions {
-                if action.behavior == *behavior
-                    && let Some(other) = &mut action.result
-                {
+            for index in &actions {
+                if let Some(other) = &mut mutant.actions[*index].result {
                     other.value = value.clone();
                 }
             }
@@ -130,7 +133,7 @@ pub fn mutants(model: &Model) -> Vec<(String, Model)> {
             if !flip_expr(&mut value, &mut nth.clone()) {
                 break;
             }
-            changed(format!("compare:{behavior}.return.{nth}"), value);
+            changed(format!("compare:{name}.return.{nth}"), value);
         }
         let one = matches!(
             result.shape,
@@ -147,12 +150,17 @@ pub fn mutants(model: &Model) -> Vec<(String, Model)> {
                 Box::new(result.value.clone()),
                 Box::new(Expr::None),
             );
-            changed(format!("return-drop:{behavior}"), never);
+            changed(format!("return-drop:{name}"), never);
         }
-        for var in assigned(model, behavior) {
+        // The variables that a step with this value assigns. The others have
+        // one value before and after it.
+        let assigned: BTreeSet<&String> = (actions.iter())
+            .flat_map(|index| model.actions[*index].assignments.iter().map(|(var, _)| var))
+            .collect();
+        for var in assigned {
             let mut value = result.value.clone();
             if exchange_states(&mut value, var) {
-                changed(format!("return-state:{behavior}.{var}"), value);
+                changed(format!("return-state:{name}.{var}"), value);
             }
         }
     }
@@ -169,21 +177,49 @@ pub fn mutants(model: &Model) -> Vec<(String, Model)> {
     out
 }
 
-/// The result of each behavior (#395), once for all its alternatives.
-fn results(model: &Model) -> Vec<(&String, &ActionResult)> {
-    let mut seen = BTreeSet::new();
-    (model.actions.iter())
-        .filter_map(|action| Some((&action.behavior, action.result.as_ref()?)))
-        .filter(|(behavior, _)| seen.insert(*behavior))
-        .collect()
+/// A value that a behavior returns (#395), with the actions that return it.
+struct Returned<'m> {
+    /// The behavior, or the one action whose value it is.
+    name: &'m String,
+    result: &'m ActionResult,
+    actions: Vec<usize>,
 }
 
-/// The variables that a behavior, or an alternative of it, assigns. The
-/// others have one value before and after the step.
-fn assigned<'m>(model: &'m Model, behavior: &str) -> BTreeSet<&'m String> {
-    (model.actions.iter())
-        .filter(|action| action.behavior == behavior)
-        .flat_map(|action| action.assignments.iter().map(|(var, _)| var))
+/// The value of each behavior, once for all its alternatives, or the value
+/// of each alternative where they return different ones (#409).
+fn results(model: &Model) -> Vec<Returned<'_>> {
+    let mut all: Vec<Returned> = Vec::new();
+    for (index, action) in model.actions.iter().enumerate() {
+        let Some(result) = &action.result else {
+            continue;
+        };
+        if let Some(one) = all.iter_mut().find(|one| *one.name == action.behavior) {
+            one.actions.push(index);
+        } else {
+            all.push(Returned {
+                name: &action.behavior,
+                result,
+                actions: vec![index],
+            });
+        }
+    }
+    let result = |index: &usize| model.actions[*index].result.as_ref();
+    all.into_iter()
+        .flat_map(|one| {
+            let same = |index| result(index).is_some_and(|other| other.same_value(one.result));
+            if one.actions.iter().all(same) {
+                return vec![one];
+            }
+            (one.actions.iter())
+                .filter_map(|index| {
+                    Some(Returned {
+                        name: &model.actions[*index].name,
+                        result: result(index)?,
+                        actions: vec![*index],
+                    })
+                })
+                .collect()
+        })
         .collect()
 }
 
@@ -365,17 +401,23 @@ fn unread_result(original: &Model, candidate: &Model) -> Option<String> {
         action.and_then(|action| action.result.clone())
     };
     original.transitions.iter().find_map(|check| {
-        let mut named = check.named.clone()?;
+        // Formulas of its own for each action read the result all the same.
+        if check.named.is_none() && check.formulas.len() == 1 {
+            return None;
+        }
+        let mut named = check.named.clone();
         check.actions.iter().find_map(|action| {
             let written = result(original, action)?;
             if result(candidate, action).is_none_or(|changed| changed == written) {
                 return None;
             }
             let mut reads = false;
-            walk::formula_expressions(&mut named, &mut |expr| {
-                reads |= matches!(expr, Expr::Name(name) if *name == written.name);
-                true
-            });
+            if let Some(named) = &mut named {
+                walk::formula_expressions(named, &mut |expr| {
+                    reads |= matches!(expr, Expr::Name(name) if *name == written.name);
+                    true
+                });
+            }
             (!reads).then(|| {
                 format!(
                     "{}: cannot put another value in place of {}",

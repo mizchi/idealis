@@ -4,8 +4,9 @@
 A model is its actions, what its behaviors return, its initial formulas,
 and the rest (variables, properties, questions, expectations), which
 `mutants` copies untouched. The Rust code keeps a result in every
-alternative of its behavior and changes them together, so it is held once
-here.
+alternative of its behavior. A value that all of them return changes in all
+of them, so it is held once here; values that differ (#409) are a result
+each.
 Assignments keep only the assigned variable, as `update-drop` reads only
 that; an id names the action by its index, where the Rust id uses the
 name. Validation keeps the names unique and keeps any of them from being

@@ -903,7 +903,20 @@ model Mall {
 
 - 読めるのは、取り込む操作の `update` と `return`。`guard`・`when` の条件・`includes` の実引数では読めない。
 - 結果の `x'` は、`return` で読むと手の後の値、`update` で読むと取り込んだ操作が代入した値になる。
-- 同じ操作を2回取り込むと読めない。`when … or when …` のある操作では、引数の後の `includes` に書いた操作の結果だけを読める。
+- 同じ操作を2回取り込むと読めない。
+- `when … or when …` のある操作では、共通の `update` と `return` は、引数の後の `includes` に書いた操作の結果だけを読める。選択肢が取り込む操作の結果は、その選択肢の `return` で返す。
+
+選択肢ごとに違う値を返すときは、`includes` の後に `{ return 値 }` を書く（#409）。[売り場の例](../../fixtures/results/counter.ideal)
+
+```text
+behavior buy(item: Item) -> bought: Bool {
+  when { item not in owned } includes pay(item) { return pay.ok }
+  or when { gold < 3 } includes refuse(item) { return refuse.count > 1 }
+}
+```
+
+- すべての選択肢に書き、本体の最後の `return` は書かない。波かっこの中に書けるのは `return` だけ。
+- `transition … on buy` の `bought` は、`buy_pay` の手なら `pay.ok`、`buy_refuse` の手なら `refuse.count > 1` の値になる。どちらの条件も成り立つ状態では、同じ引数の `buy` が両方の値を返しうる。
 
 実装の側では、結果のある操作のメソッドが値を返す。Rust と MoonBit は `Option`（断ったら `None`）、Go は値と受理したかどうかの2つ、TypeScript の `apply` は断ったら `false`、受理したら `{ kind: "offer", result: true }` を返す。
 
@@ -971,13 +984,14 @@ behavior traceStep() {
 }
 ```
 
-| 書くもの                             | 意味                                                                                                                                                                                                                                                                                           |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `when { c } includes a(…), b(…)`     | 選択肢1つ。共通の `guard`、条件 `c`、取り込んだ操作のガードがすべて成り立つときに実行でき、取り込んだ更新と共通の `update` を同時に行う。選択肢が1つなら `behavior` の名前のまま1つの操作                                                                                                      |
-| 検査済みモデル                       | 選択肢ごとに1つの操作 `traceStep_read`、`traceStep_decide` になる（名前は `behavior` の名前と取り込んだ操作の名前。同じ操作を取り込む選択肢は `t_read_1`、`t_read_2` と番号を付ける。インスタンス `fc` の中の `flip` の選択肢は `fc_flip_fc_flipX`）。反例や `deadlock` の手にはこの名前が出る |
-| `fairness weak traceStep`            | 選択肢の和の公平性 `weak (traceStep_read \| traceStep_decide)`。引数ごとの `weak traceStep(*)` はエラー                                                                                                                                                                                        |
-| `transition 名前 on traceStep { … }` | どの選択肢の手でも成り立つことを検査する                                                                                                                                                                                                                                                       |
-| 選択肢を持つ操作を `includes` する   | 選択肢が2つ以上ならエラー。選択肢の操作を直接取り込む。`witness-step`・`branches` などにも選択肢の操作の名前を渡す                                                                                                                                                                             |
+| 書くもの                                       | 意味                                                                                                                                                                                                                                                                                           |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `when { c } includes a(…), b(…)`               | 選択肢1つ。共通の `guard`、条件 `c`、取り込んだ操作のガードがすべて成り立つときに実行でき、取り込んだ更新と共通の `update` を同時に行う。選択肢が1つなら `behavior` の名前のまま1つの操作                                                                                                      |
+| 検査済みモデル                                 | 選択肢ごとに1つの操作 `traceStep_read`、`traceStep_decide` になる（名前は `behavior` の名前と取り込んだ操作の名前。同じ操作を取り込む選択肢は `t_read_1`、`t_read_2` と番号を付ける。インスタンス `fc` の中の `flip` の選択肢は `fc_flip_fc_flipX`）。反例や `deadlock` の手にはこの名前が出る |
+| `when { c } includes pay(i) { return pay.ok }` | その選択肢の手が返す値（#409）。値の書き方は本体の最後の `return` と同じで、引数の後の `includes` とその選択肢が取り込んだ操作の結果を読める。`-> 名前: 型` の宣言は1つ。書くならすべての選択肢に書き、本体の最後の `return` は書かない。[売り場の例](../../fixtures/results/counter.ideal)    |
+| `fairness weak traceStep`                      | 選択肢の和の公平性 `weak (traceStep_read \| traceStep_decide)`。引数ごとの `weak traceStep(*)` はエラー                                                                                                                                                                                        |
+| `transition 名前 on traceStep { … }`           | どの選択肢の手でも成り立つことを検査する                                                                                                                                                                                                                                                       |
+| 選択肢を持つ操作を `includes` する             | 選択肢が2つ以上ならエラー。選択肢の操作を直接取り込む。`witness-step`・`branches` などにも選択肢の操作の名前を渡す                                                                                                                                                                             |
 
 ### ガードの先頭で式に名前を付ける
 

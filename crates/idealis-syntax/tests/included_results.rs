@@ -239,7 +239,7 @@ fn alternatives_share_the_result_of_a_header_include() {
     when { gold > 0 } includes purchase(item) or when { gold = 0 } includes skip()
     return purchase.ok
   }",
-        "purchase.ok: an alternative includes purchase, and all alternatives share the update and return; write includes purchase(…) after the parameters",
+        "purchase.ok: an alternative includes purchase, and all alternatives share the update and the return after them; return it in the alternative: includes purchase(…) { return purchase.ok }",
     );
 }
 

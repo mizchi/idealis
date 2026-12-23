@@ -281,8 +281,8 @@ pub struct RelationIr {
 pub struct ActionIr {
     pub name: String,
     /// The behavior that has this action as an alternative (#275), unless
-    /// the action is the behavior. The alternatives of one behavior return
-    /// one result.
+    /// the action is the behavior. The alternatives of one behavior have
+    /// one result, of which each may return a value of its own (#409).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub behavior: Option<String>,
     #[serde(default)]
@@ -351,10 +351,18 @@ pub struct TransitionIr {
     /// The actions of a check on a behavior with alternatives (#275).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub actions: Vec<String>,
-    pub formula: F,
-    /// `formula` with the behavior's result by its `name` where the source
-    /// reads it (#400). A reader that answers the property uses `formula`;
-    /// one that changes a behavior's `result` puts the new value here (#402).
+    /// What a step of these actions has to satisfy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub formula: Option<F>,
+    /// In place of `formula`, one for each of `actions`, in their order:
+    /// the property reads the result, and the alternatives return different
+    /// values (#409).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub formulas: Vec<F>,
+    /// The formula with the behavior's result by its `name` where the source
+    /// reads it (#400). A reader that answers the property uses `formula` or
+    /// `formulas`; one that changes a behavior's `result` puts the new value
+    /// here (#402).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub named: Option<F>,
 }
@@ -1466,11 +1474,16 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
                     [action] => (Some(action.clone()), Vec::new()),
                     actions => (None, actions.to_vec()),
                 };
+                let mut formulas = (check.formulas.iter())
+                    .map(formula)
+                    .collect::<Result<Vec<_>, String>>()?;
+                let one = (formulas.len() == 1).then(|| formulas.remove(0));
                 Ok(TransitionIr {
                     name: check.name.clone(),
                     action,
                     actions,
-                    formula: formula(&check.formula)?,
+                    formula: one,
+                    formulas,
                     named: check.named.as_ref().map(formula).transpose()?,
                 })
             })
@@ -1792,10 +1805,20 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
                     ));
                 }
                 transition_actions(ir, check)?;
+                let formulas = match (&check.formula, check.formulas.as_slice()) {
+                    (Some(formula), []) => std::slice::from_ref(formula),
+                    (None, formulas) if formulas.len() > 1 => formulas,
+                    _ => {
+                        return Err(format!(
+                            "transition {}: give one formula, or formulas for its actions",
+                            check.name
+                        ));
+                    }
+                };
                 Ok(idealis_model::TransitionCheck {
                     name: check.name.clone(),
                     actions: check.action.iter().chain(&check.actions).cloned().collect(),
-                    formula: formula_back(&check.formula),
+                    formulas: formulas.iter().map(formula_back).collect(),
                     named: check.named.as_ref().map(formula_back),
                 })
             })
@@ -1855,7 +1878,7 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
         }
         let written = idealis_model::validate_checked(written).map_err(|e| e.to_string())?;
         for (derived, written) in checked.transitions.iter().zip(&written.transitions) {
-            if derived.formula != written.formula {
+            if derived.formulas != written.formulas {
                 return Err(format!(
                     "transition {}: formula is not named with the result's value",
                     derived.name

@@ -1,0 +1,33 @@
+// A shop whose counter includes one of two behaviors and returns what that
+// one returns (#409). counter-expanded.ideal has the two steps by hand.
+model Counter {
+  enum Item = Bow | Sword
+  var gold: one Nat
+  var owned: set Item
+  var refused: one Nat
+  init { gold in 2..3, no owned, refused = 0 }
+  behavior pay(item: Item) -> ok: Bool {
+    guard { item not in owned }
+    update { if { gold >= 2 } then { gold = gold - 2, owned = owned + item } }
+    return gold >= 2
+  }
+  behavior refuse(item: Item) -> count: Int {
+    guard { refused < 2 }
+    update { refused = refused + 1 }
+    return refused'
+  }
+  behavior buy(item: Item) -> bought: Bool {
+    when { item not in owned } includes pay(item) { return pay.ok }
+    or when { gold < 3 } includes refuse(item) { return refuse.count > 1 }
+  }
+  transition Bought on buy {
+    bought implies item in after(owned) - owned or after(refused) = 2
+  }
+  transition Paid expect violated on buy { bought iff after(gold) < gold }
+  transition Always expect violated on buy { bought }
+  transition Never expect violated on buy { not bought }
+  transition Kept on buy { not bought implies after(owned) = owned }
+  transition Spent on buy { after(gold) <= gold }
+  reachable Refused { refused = 2 }
+  scope Int = 0..3
+}

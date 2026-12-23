@@ -234,7 +234,7 @@ fn return_stays_a_name() {
 
 /// The formula of the first transition, printed for comparison.
 fn judged(body: &str) -> String {
-    format!("{:?}", model(body).transitions[0].formula)
+    format!("{:?}", model(body).transitions[0].formulas)
 }
 
 const BUY: &str = "behavior buy(item: Item) -> bought: Bool {
@@ -410,13 +410,13 @@ fn a_changed_result_changes_the_transition_that_reads_it() {
         ));
         let check = &model.transitions[0];
         let named = check.named.clone().unwrap_or_else(|| panic!("{body}"));
-        assert_ne!(named, check.formula, "{body}");
+        assert_ne!(named, check.formulas[0], "{body}");
         let again = idealis_syntax::validate(model.clone()).unwrap();
-        assert_eq!(again.transitions[0].formula, check.formula, "{body}");
+        assert_eq!(again.transitions[0].formulas, check.formulas, "{body}");
         assert_eq!(again.transitions[0].named.as_ref(), Some(&named));
 
         // Only the result of the behavior the transition names is judged.
-        let (on, formula) = (check.actions[0].clone(), check.formula.clone());
+        let (on, formula) = (check.actions[0].clone(), check.formulas.clone());
         for (name, other) in [
             ("buy", Expr::Name("false".into())),
             (
@@ -435,7 +435,7 @@ fn a_changed_result_changes_the_transition_that_reads_it() {
             action.unwrap().result.as_mut().unwrap().value = other;
             let changed = idealis_syntax::validate(changed).unwrap();
             assert_eq!(
-                changed.transitions[0].formula != formula,
+                changed.transitions[0].formulas != formula,
                 name == on,
                 "{name}: {body}"
             );
@@ -494,7 +494,7 @@ fn alternatives_with_other_guards_share_the_result() {
         result(&again, "act_keep").value,
         result(&again, "act_spend").value
     );
-    assert_eq!(again.transitions[0].formula, model.transitions[0].formula);
+    assert_eq!(again.transitions[0].formulas, model.transitions[0].formulas);
     assert!(again.transitions[0].named.is_some());
 }
 
@@ -512,5 +512,5 @@ fn a_config_keeps_the_name_of_a_result() {
     let model = parse(source).unwrap().configured("small").unwrap();
     let check = &model.transitions[0];
     assert!(format!("{:?}", check.named).contains("\"left\""));
-    assert!(!format!("{:?}", check.formula).contains("\"left\""));
+    assert!(!format!("{:?}", check.formulas).contains("\"left\""));
 }

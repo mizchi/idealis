@@ -1529,10 +1529,8 @@ fn large_quantifier(model: &Model, universe: &Universe<'_>) -> Option<(String, u
     formulas.extend(model.init.iter().map(|f| ("init".to_owned(), f)));
     formulas.extend(model.checks.iter().map(|c| (c.name.clone(), &c.formula)));
     formulas.extend(
-        model
-            .transitions
-            .iter()
-            .map(|t| (t.name.clone(), &t.formula)),
+        (model.transitions.iter())
+            .flat_map(|t| t.formulas.iter().map(|formula| (t.name.clone(), formula))),
     );
     for temporal in &model.temporal {
         formulas.push((temporal.name.clone(), &temporal.formula));
@@ -2524,7 +2522,7 @@ pub fn transition_witness_with_budget(
     queried.transitions.push(idealis_syntax::TransitionCheck {
         name: name.clone(),
         actions: vec![action.to_owned()],
-        formula: Formula::Not(Box::new(formula)),
+        formulas: vec![Formula::Not(Box::new(formula))],
         named: None,
     });
     let mut result = witness_with_budget(&queried, &name, budget)?;
@@ -3032,13 +3030,13 @@ fn explore_within<'model>(
                             .zip(&mut transition_found)
                             .zip(&mut failed[model.checks.len()..])
                         {
-                            if failed.is_some()
-                                || !check.judges(&action.name)
-                                || !found.is_none_or(|known| depth + 1 < known)
-                            {
+                            let Some(formula) = check.formula_on(&action.name) else {
+                                continue;
+                            };
+                            if failed.is_some() || !found.is_none_or(|known| depth + 1 < known) {
                                 continue;
                             }
-                            let holds = universe.formula(&check.formula, &step);
+                            let holds = universe.formula(formula, &step);
                             if let Some(message) = universe.take_fault() {
                                 *failed = Some((depth + 1, message));
                                 continue;
@@ -3755,9 +3753,13 @@ impl<'a> Runtime<'a> {
             .transitions
             .iter()
             .find(|check| {
-                (check.actions.is_empty() || action.is_some_and(|action| check.judges(action)))
-                    && among(&check.name)
-                    && !self.universe.formula(&check.formula, &scene)
+                let formula = match action {
+                    Some(action) => check.formula_on(action),
+                    None => (check.actions.is_empty()).then(|| &check.formulas[0]),
+                };
+                formula.is_some_and(|formula| {
+                    among(&check.name) && !self.universe.formula(formula, &scene)
+                })
             })
             .map(|check| check.name.as_str())
     }

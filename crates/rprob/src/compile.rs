@@ -3917,8 +3917,8 @@ fn lower_impl<'a, const TRACE: bool>(
             .transitions
             .iter()
             .enumerate()
-            .filter(|(_, check)| check.actions.contains(&action.name))
-            .map(|(index, check)| (index, &check.formula))
+            .filter(|(_, check)| !check.actions.is_empty())
+            .filter_map(|(index, check)| Some((index, check.formula_on(&action.name)?)))
             .collect();
         if search_arguments {
             actions.push(ActionGroup {
@@ -3969,7 +3969,12 @@ fn lower_impl<'a, const TRACE: bool>(
         .iter()
         .enumerate()
         .filter(|(_, check)| check.actions.is_empty())
-        .map(|(index, check)| Ok((index, compiler.predicate(&check.formula, &scope, false)?)))
+        .map(|(index, check)| {
+            Ok((
+                index,
+                compiler.predicate(&check.formulas[0], &scope, false)?,
+            ))
+        })
         .collect::<Result<_, Unsupported>>()?;
     let (state_definitions, init) = compiler.definitions(true, &state, initial_budget)?;
     let initial = initial_search(

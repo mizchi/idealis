@@ -604,12 +604,12 @@ fn alloy_transition(
     declared: Option<&str>,
     action_steps: &[String],
 ) -> String {
-    let implication = |step: String, scope: &AlloyScope| {
+    let implication = |step: String, formula: &Formula, scope: &AlloyScope| {
         let valid_step = match declared {
             Some(valid) => format!("({valid} and (after {{ {valid} }}) and {step})"),
             None => step,
         };
-        let property = alloy_formula(model, &check.formula, scope);
+        let property = alloy_formula(model, formula, scope);
         format!("({valid_step} implies {property})")
     };
     let actions: Vec<&Action> = check
@@ -626,14 +626,19 @@ fn alloy_transition(
     if let Some(action) = actions.first() {
         // A pair may be produced by several calls. Each matching call must
         // satisfy the property. The alternatives of one behavior (#275)
-        // share its parameters.
+        // share its parameters, but each may have a formula (#409).
         let calls: Vec<String> = actions.iter().map(|action| alloy_call(action)).collect();
-        let call = if let [call] = calls.as_slice() {
-            call.clone()
-        } else {
-            format!("({})", calls.join(" or "))
+        let scope = alloy_action_scope(action);
+        let body = match (check.formulas.as_slice(), calls.as_slice()) {
+            ([formula], [call]) => implication(call.clone(), formula, &scope),
+            ([formula], calls) => implication(format!("({})", calls.join(" or ")), formula, &scope),
+            (formulas, calls) => {
+                let each: Vec<String> = (formulas.iter().zip(calls))
+                    .map(|(formula, call)| implication(call.clone(), formula, &scope))
+                    .collect();
+                format!("({})", each.join(" and "))
+            }
         };
-        let body = implication(call, &alloy_action_scope(action));
         let parameters = alloy_parameters(action);
         if parameters.is_empty() {
             body
@@ -646,6 +651,7 @@ fn alloy_transition(
         // Exclude synthetic waiting while keeping explicit no-op actions.
         implication(
             format!("({})", action_steps.join(" or ")),
+            &check.formulas[0],
             &AlloyScope::default(),
         )
     }
@@ -934,7 +940,7 @@ fn alloy_unlowered_integers(model: &Model) -> Option<&'static str> {
         .iter()
         .chain(&model.init)
         .chain(model.checks.iter().map(|check| &check.formula))
-        .chain(model.transitions.iter().map(|check| &check.formula))
+        .chain(model.transitions.iter().flat_map(|check| &check.formulas))
         .chain(model.temporal.iter().flat_map(temporal_conditions))
         .chain(model.actions.iter().flat_map(|action| &action.guards))
         .find_map(formula)
@@ -1550,7 +1556,7 @@ fn tla_listed_sorts<'a>(
         .iter()
         .chain(&model.init)
         .chain(model.checks.iter().map(|check| &check.formula))
-        .chain(model.transitions.iter().map(|check| &check.formula))
+        .chain(model.transitions.iter().flat_map(|check| &check.formulas))
     {
         formula(model, value, &mut sorts);
     }
@@ -2668,7 +2674,7 @@ impl Tla<'_> {
             Target::Scope => (SCOPE, "TRUE".to_owned()),
             Target::Transition(check) => {
                 let state = variables.join(", ");
-                let mut condition = format!("({valid}) /\\ ({valid})'");
+                let condition = format!("({valid}) /\\ ({valid})'");
                 let actions: Vec<&Action> = check
                     .actions
                     .iter()
@@ -2682,26 +2688,22 @@ impl Tla<'_> {
                     .collect();
                 // The alternatives of one behavior (#275) share its parameters.
                 let action = actions.first().copied();
+                let mut steps: Vec<String> = Vec::new();
                 let scope = if let Some(action) = action {
                     let params: Vec<_> = action
                         .params
                         .iter()
                         .map(|(param, _)| format!("p_{param}"))
                         .collect();
-                    let steps: Vec<String> = actions
-                        .iter()
-                        .map(|action| {
-                            if params.is_empty() {
-                                format!("a_{}", action.name)
-                            } else {
-                                format!("a_{}({})", action.name, params.join(", "))
-                            }
-                        })
-                        .collect();
-                    if let [step] = steps.as_slice() {
-                        condition.push_str(&format!(" /\\ {step}"));
-                    } else {
-                        condition.push_str(&format!(" /\\ ({})", steps.join(" \\/ ")));
+                    steps.extend(actions.iter().map(|action| {
+                        if params.is_empty() {
+                            format!("a_{}", action.name)
+                        } else {
+                            format!("a_{}({})", action.name, params.join(", "))
+                        }
+                    }));
+                    if check.formulas.len() == 1 && steps.len() > 1 {
+                        steps = vec![format!("({})", steps.join(" \\/ "))];
                     }
                     action
                         .params
@@ -2712,8 +2714,19 @@ impl Tla<'_> {
                 } else {
                     BTreeMap::new()
                 };
-                let formula = self.formula(&check.formula, &scope);
-                let mut assertion = format!("({condition} => {formula})");
+                // One formula, or one for each step (#409).
+                let mut each = Vec::new();
+                for (index, formula) in check.formulas.iter().enumerate() {
+                    let formula = self.formula(formula, &scope);
+                    each.push(match steps.get(index) {
+                        Some(step) => format!("({condition} /\\ {step} => {formula})"),
+                        None => format!("({condition} => {formula})"),
+                    });
+                }
+                let mut assertion = match each.as_slice() {
+                    [one] => one.clone(),
+                    each => format!("({})", each.join(" /\\ ")),
+                };
                 if let Some(action) = action {
                     for (param, sort) in action.params.iter().rev() {
                         assertion = format!("(\\A p_{param} \\in s_{sort} : {assertion})");
@@ -4002,7 +4015,7 @@ fn chosen_sorts(model: &Model) -> std::collections::BTreeSet<&str> {
         .iter()
         .chain(&model.init)
         .chain(model.checks.iter().map(|check| &check.formula))
-        .chain(model.transitions.iter().map(|check| &check.formula))
+        .chain(model.transitions.iter().flat_map(|check| &check.formulas))
         .chain(model.temporal.iter().flat_map(temporal_conditions))
         .chain(model.actions.iter().flat_map(|action| &action.guards))
     {
@@ -4138,8 +4151,8 @@ fn collection_features(model: &Model, transitions_only: bool) -> CollectionFeatu
     }
     let mut features = CollectionFeatures::default();
     if transitions_only {
-        for check in &model.transitions {
-            formula(&check.formula, &mut features);
+        for judged in model.transitions.iter().flat_map(|check| &check.formulas) {
+            formula(judged, &mut features);
         }
     } else {
         for condition in model

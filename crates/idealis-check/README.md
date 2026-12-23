@@ -92,6 +92,9 @@ decoded model is type-checked. An assigned value that reads `x'` of an
 included update has the assigned value in its place as `value`, and `x'` by
 name as `named` (#410). A reader that runs the step uses `value`; the type
 checker reads `named` and refuses an IR where the two disagree.
+A transition has one `formula` for the steps it judges. Where it reads a
+result and the alternatives of the behavior return different values, it has
+`formulas` instead, one for each of its `actions`, in their order (#409).
 A frozen early Pkl IR exercises compatibility
 with a checked source model and a replayed witness.
 [Compatibility fixture](../../fixtures/rcheck/ir-compat/README.md)
@@ -312,7 +315,7 @@ idealis-check mutate model.ideal --config small --min-score 0.8
 
 Comparisons are numbered in preorder, and those inside an expression count too: an `if` condition, a `select` predicate, or a quantifier's domain, after the comparison that holds them (#370). When a guard clause is a single `=`, `!=`, `in` or `not in` under any `not` (a bare Bool `open` is `open = true`), flipping it negates the clause, so `compare:…#<i>.0` is not made and `guard-negate` stands for it; its inner comparisons keep their numbers. The guard `d in S` that a parameter `d: S` adds is not the behavior's own guard and has no mutants; the clauses keep their positions as ids.
 
-What a behavior returns (#395) is part of the model, so its mutants are judged like the others (#402). A `transition` that reads the result by name judges the value the mutant returns; the property itself stays as written, and an expression in it that merely looks like the returned one keeps its value. A result that no property reads survives as `none` or with a flipped comparison: the properties do not pin it down. The alternatives of a behavior return one value, so a mutant changes it in all of them, and `<action>` is the behavior's name. `return-state` is made for the variables the behavior assigns, since the others have one value before and after the step. A result such as `return item` has no mutant. Where a property visits a returned range with `fold`, another value cannot take its place, and the mutants of that result are `unknown`.
+What a behavior returns (#395) is part of the model, so its mutants are judged like the others (#402). A `transition` that reads the result by name judges the value the mutant returns; the property itself stays as written, and an expression in it that merely looks like the returned one keeps its value. A result that no property reads survives as `none` or with a flipped comparison: the properties do not pin it down. Where all alternatives of a behavior return one value, a mutant changes it in all of them, and `<action>` is the behavior's name. Where they return their own (#409), a mutant changes one, and `<action>` is that alternative's. `return-state` is made for the variables the behavior assigns, since the others have one value before and after the step. A result such as `return item` has no mutant. Where a property visits a returned range with `fold`, another value cannot take its place, and the mutants of that result are `unknown`.
 
 `--list` prints the ids alone, without judging them.
 

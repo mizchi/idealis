@@ -189,8 +189,7 @@ fn candidates<'m>(
             Ok(model
                 .transitions
                 .iter()
-                .filter(|check| check.judges(step.action))
-                .map(|check| (check.name.as_str(), &check.formula))
+                .filter_map(|check| Some((check.name.as_str(), check.formula_on(step.action)?)))
                 .collect())
         }
         (_, None, None) if model.temporal.iter().any(|check| check.name == target) => Err(
@@ -342,20 +341,25 @@ fn bind(
 /// The relations a named invariant or transition reads before and after a
 /// step: the relations an example of it must give.
 pub fn property_reads(model: &Model, name: &str) -> Option<(BTreeSet<String>, BTreeSet<String>)> {
-    let formula = model
+    let formulas = model
         .checks
         .iter()
         .find(|check| check.name == name && check.kind == CheckKind::Invariant)
-        .map(|check| &check.formula)
+        .map(|check| std::slice::from_ref(&check.formula))
         .or_else(|| {
             model
                 .transitions
                 .iter()
                 .find(|check| check.name == name)
-                .map(|check| &check.formula)
+                .map(|check| check.formulas.as_slice())
         })?;
-    let reads = reads(model, formula);
-    Some((reads.before, reads.after))
+    let mut read = (BTreeSet::new(), BTreeSet::new());
+    for formula in formulas {
+        let reads = reads(model, formula);
+        read.0.extend(reads.before);
+        read.1.extend(reads.after);
+    }
+    Some(read)
 }
 
 /// The relations a formula reads, by phase. Bare names read the state

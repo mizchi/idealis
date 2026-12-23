@@ -540,7 +540,7 @@ model Root {
     // `total` is the result, as a parameter's name is the parameter; the
     // root's variable of that name is read in a transition on no behavior.
     for check in &model.transitions {
-        assert!(!format!("{:?}", check.formula).contains("total"));
+        assert!(!format!("{:?}", check.formulas).contains("total"));
     }
     // #402: a mutant changes the instance's result in both properties.
     let report = idealis_check::mutate::mutate(
@@ -708,8 +708,8 @@ fn conformance_kills_the_mutants_of_a_result() {
 }
 
 /// #402: a reader of the IR answers a property with `formula`, and `mutate`
-/// with `named`, so the two have to agree; so do the alternatives that
-/// return one behavior's result.
+/// with `named`, so the two have to agree; so do the alternatives on what
+/// the behavior declares.
 #[test]
 fn an_ir_whose_results_disagree_is_refused() {
     let source = "model M {
@@ -747,17 +747,20 @@ fn an_ir_whose_results_disagree_is_refused() {
         assert!(error.contains(message), "{error}");
     };
     let before = json!({"op": "name", "name": "gold"});
+    for changed in [vec![spend], vec![keep, spend]] {
+        refused(
+            &|ir| {
+                for action in &changed {
+                    ir["actions"][*action]["result"]["value"] = before.clone();
+                }
+            },
+            "transition Left: formula is not named with the result's value",
+        );
+    }
+    // Each may return a value of its own (#409), of the one result.
     refused(
-        &|ir| ir["actions"][spend]["result"]["value"] = before.clone(),
-        "act_spend: act has another result in another alternative",
-    );
-    refused(
-        &|ir| {
-            for action in [keep, spend] {
-                ir["actions"][action]["result"]["value"] = before.clone();
-            }
-        },
-        "transition Left: formula is not named with the result's value",
+        &|ir| ir["actions"][spend]["result"]["name"] = json!("right"),
+        "act_spend: act declares another result in another alternative",
     );
     refused(
         &|ir| ir["actions"][keep]["behavior"] = json!("act_spend"),
@@ -772,7 +775,7 @@ fn an_ir_whose_results_disagree_is_refused() {
                     .unwrap()
                     .remove("result");
             },
-            "act has another result in another alternative",
+            "act declares another result in another alternative",
         );
     }
 }

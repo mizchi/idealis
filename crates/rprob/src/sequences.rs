@@ -178,7 +178,7 @@ pub(crate) fn closed_literals(
         .iter()
         .chain(&model.init)
         .chain(model.checks.iter().map(|check| &check.formula))
-        .chain(model.transitions.iter().map(|check| &check.formula))
+        .chain(model.transitions.iter().flat_map(|check| &check.formulas))
         .chain(
             model
                 .temporal

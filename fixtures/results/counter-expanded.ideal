@@ -1,0 +1,36 @@
+// counter.ideal with one behavior, and one property, for each alternative.
+model Counter {
+  enum Item = Bow | Sword
+  var gold: one Nat
+  var owned: set Item
+  var refused: one Nat
+  init { gold in 2..3, no owned, refused = 0 }
+  behavior buyPay(item: Item) -> bought: Bool {
+    guard { item not in owned }
+    update { if { gold >= 2 } then { gold = gold - 2, owned = owned + item } }
+    return gold >= 2
+  }
+  behavior buyRefuse(item: Item) -> bought: Bool {
+    guard { gold < 3, refused < 2 }
+    update { refused = refused + 1 }
+    return refused' > 1
+  }
+  transition BoughtPay on buyPay {
+    bought implies item in after(owned) - owned or after(refused) = 2
+  }
+  transition BoughtRefuse on buyRefuse {
+    bought implies item in after(owned) - owned or after(refused) = 2
+  }
+  transition PaidPay on buyPay { bought iff after(gold) < gold }
+  transition PaidRefuse expect violated on buyRefuse { bought iff after(gold) < gold }
+  transition AlwaysPay expect violated on buyPay { bought }
+  transition AlwaysRefuse expect violated on buyRefuse { bought }
+  transition NeverPay expect violated on buyPay { not bought }
+  transition NeverRefuse expect violated on buyRefuse { not bought }
+  transition KeptPay on buyPay { not bought implies after(owned) = owned }
+  transition KeptRefuse on buyRefuse { not bought implies after(owned) = owned }
+  transition SpentPay on buyPay { after(gold) <= gold }
+  transition SpentRefuse on buyRefuse { after(gold) <= gold }
+  reachable Refused { refused = 2 }
+  scope Int = 0..3
+}

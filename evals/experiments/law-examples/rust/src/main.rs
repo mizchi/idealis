@@ -275,7 +275,11 @@ fn property<'m>(model: &'m Model, name: &str) -> Option<&'m Formula> {
                 .transitions
                 .iter()
                 .find(|check| check.name == name)
-                .map(|check| &check.formula)
+                // One formula, not one for each alternative (#409).
+                .and_then(|check| match check.formulas.as_slice() {
+                    [formula] => Some(formula),
+                    _ => None,
+                })
         })
 }
 
@@ -288,7 +292,7 @@ fn with_property(model: &Model, name: &str, formula: Formula) -> Model {
         .iter_mut()
         .find(|check| check.name == name)
     {
-        check.formula = formula;
+        check.formulas = vec![formula];
     }
     model
 }

@@ -396,6 +396,14 @@ pub struct ActionResult {
     pub value: Expr,
 }
 
+impl ActionResult {
+    /// Whether two values are written alike. What the guards around each
+    /// show about a set that `choose` reads is no part of the value.
+    pub fn same_value(&self, other: &Self) -> bool {
+        same_value(&self.value, &other.value)
+    }
+}
+
 impl Action {
     /// Keep the guard's evaluation order while separating the clauses that
     /// can run before action arguments are bound.
@@ -480,12 +488,16 @@ pub struct TransitionCheck {
     /// The actions whose steps the formula judges; every step when empty.
     /// `on b` for a behavior with alternatives (#275) names each of them.
     pub actions: Vec<String>,
-    pub formula: Formula,
+    /// What a checker judges: one formula for every step, or, where the
+    /// alternatives return different values and the property reads the
+    /// result (#409), one for each of `actions`, in their order.
+    pub formulas: Vec<Formula>,
     /// The formula with the behavior's result by name, when the source reads
     /// it (#400). Checking puts the returned value in its place and stores
-    /// that as `formula`, which is what a checker judges, so a model whose
-    /// result is changed judges the changed one (#402). Where the name
-    /// cannot stand for the value, this is `formula`, without the name.
+    /// that in `formulas`, so a model whose result is changed judges the
+    /// changed one (#402). Where the name cannot stand for the value, this
+    /// is the one formula, without the name, and `None` where each action
+    /// has its own.
     pub named: Option<Formula>,
 }
 
@@ -493,6 +505,17 @@ impl TransitionCheck {
     /// Whether a step of `action` is judged.
     pub fn judges(&self, action: &str) -> bool {
         self.actions.is_empty() || self.actions.iter().any(|name| name == action)
+    }
+
+    /// The formula that judges a step of `action`, if one does.
+    pub fn formula_on(&self, action: &str) -> Option<&Formula> {
+        match self.formulas.as_slice() {
+            [formula] => self.judges(action).then_some(formula),
+            formulas => {
+                let at = self.actions.iter().position(|name| name == action)?;
+                formulas.get(at)
+            }
+        }
     }
 }
 
@@ -1680,12 +1703,20 @@ struct Include {
     offset: usize,
 }
 
-/// `when { condition } includes a(…), …` in a behavior's body (#275): one
-/// alternative step, which shares the behavior's guard and update.
+/// `when { condition } includes a(…), … { return e }` in a behavior's body
+/// (#275): one alternative step, which shares the behavior's guard and
+/// update.
 struct Alternative {
     condition: Vec<Formula>,
     includes: Vec<Include>,
+    /// `{ return e }`, the value of its own steps (#409): every alternative
+    /// of a behavior has one, or none does.
+    returned: Option<Expr>,
+    /// What its steps show to be one value, once it is checked.
+    known: Vec<Expr>,
     offset: usize,
+    /// Where its `return` is.
+    return_offset: usize,
 }
 
 /// `let` bindings as parsed, with the source offset of each.
@@ -2762,7 +2793,7 @@ impl Parser {
                     model.transitions.push(TransitionCheck {
                         name,
                         actions,
-                        formula,
+                        formulas: vec![formula],
                         named: None,
                     });
                 }
@@ -3486,8 +3517,10 @@ impl Parser {
                     );
                 }
             }
+            let mut chosen = None;
             if self.peek() == "when" {
-                let alternatives = self.alternatives()?;
+                let alternatives = self.alternatives(&action.name, declared.as_ref())?;
+                chosen.clone_from(&alternatives[0].returned);
                 self.locations
                     .alternatives
                     .insert(action.name.clone(), alternatives);
@@ -3509,7 +3542,19 @@ impl Parser {
                 self.save_branches(&action.name, branches);
                 self.save_bindings(&action.name, definitions);
             }
-            action.result = self.returned(&action.name, declared)?;
+            action.result = match (declared, chosen) {
+                (Some((name, shape)), Some(value)) => {
+                    if self.peek() == "return" {
+                        return Err(Error::syntax(format!(
+                            "{}: each alternative returns its own value; remove the return after them",
+                            action.name
+                        )));
+                    }
+                    // The first alternative's, until each has its own action.
+                    Some(ActionResult { name, shape, value })
+                }
+                (declared, _) => self.returned(&action.name, declared)?,
+            };
             self.expect("}")?;
             return Ok(action);
         }
@@ -3565,9 +3610,7 @@ impl Parser {
     ) -> Result<Option<ActionResult>, Error> {
         let Some((name, shape)) = declared else {
             if self.peek() == "return" {
-                return Err(Error::syntax(format!(
-                    "{behavior} returns a value; declare it after the parameters: behavior {behavior}(…) -> name: Type"
-                )));
+                return Err(undeclared_result(behavior));
             }
             return Ok(None);
         };
@@ -3581,16 +3624,21 @@ impl Parser {
             )));
         }
         self.locations.returns.insert(behavior.to_owned(), offset);
-        self.in_update = true;
-        let value = self.value(false, None);
-        self.in_update = false;
-        let value = value?;
+        let value = self.returned_value()?;
         if matches!(self.peek(), "guard" | "when" | "update" | "return") {
             return Err(Error::syntax(format!(
                 "{behavior}: return comes last in a behavior"
             )));
         }
         Ok(Some(ActionResult { name, shape, value }))
+    }
+
+    /// The value after `return`, where `x'` is the state after the step.
+    fn returned_value(&mut self) -> Result<Expr, Error> {
+        self.in_update = true;
+        let value = self.value(false, None);
+        self.in_update = false;
+        value
     }
 
     /// The source offset of the next token, or `missing` at the end.
@@ -3651,9 +3699,14 @@ impl Parser {
         Ok(formulas)
     }
 
-    /// `when { c } includes a(…) or when { d } includes b(…) …` (#275).
-    fn alternatives(&mut self) -> Result<Vec<Alternative>, Error> {
-        let mut alternatives = Vec::new();
+    /// `when { c } includes a(…) or when { d } includes b(…) …` (#275), each
+    /// with a `return` of its own or none of them (#409).
+    fn alternatives(
+        &mut self,
+        behavior: &str,
+        declared: Option<&(String, Shape)>,
+    ) -> Result<Vec<Alternative>, Error> {
+        let mut alternatives: Vec<Alternative> = Vec::new();
         loop {
             let offset = self.offset("expected when")?;
             self.expect("when")?;
@@ -3663,10 +3716,28 @@ impl Parser {
                 &mut Vec::new(),
             )?;
             self.expect("includes")?;
+            let includes = self.include_list()?;
+            let mut return_offset = offset;
+            let returned = if self.take("{") {
+                return_offset = self.offset("unterminated behavior")?;
+                Some(self.alternative_return(behavior, declared)?)
+            } else {
+                None
+            };
+            if (alternatives.first())
+                .is_some_and(|one| one.returned.is_some() != returned.is_some())
+            {
+                return Err(Error::syntax(format!(
+                    "{behavior}: one alternative returns a value and another does not; end each with {{ return … }}, or write one return after them all"
+                )));
+            }
             alternatives.push(Alternative {
                 condition,
-                includes: self.include_list()?,
+                includes,
+                returned,
+                known: Vec::new(),
                 offset,
+                return_offset,
             });
             if !(self.peek() == "or" && self.peek_at(1) == "when") {
                 break;
@@ -3674,6 +3745,36 @@ impl Parser {
             self.position += 1;
         }
         Ok(alternatives)
+    }
+
+    /// `return e }` after the `{` of an alternative.
+    fn alternative_return(
+        &mut self,
+        behavior: &str,
+        declared: Option<&(String, Shape)>,
+    ) -> Result<Expr, Error> {
+        if matches!(self.peek(), "guard" | "update") {
+            let part = self.peek();
+            return Err(Error::syntax(format!(
+                "{behavior}: an alternative has only a return of its own; {}",
+                if part == "guard" {
+                    "write its conditions in when { … }"
+                } else {
+                    "write one update after the alternatives, or include a behavior with this update"
+                }
+            )));
+        }
+        if !self.take("return") {
+            return Err(Error::syntax(format!(
+                "{behavior}: an alternative with {{ … }} returns a value; write return in it"
+            )));
+        }
+        if declared.is_none() {
+            return Err(undeclared_result(behavior));
+        }
+        let value = self.returned_value()?;
+        self.expect("}")?;
+        Ok(value)
     }
 
     fn save_branches(&mut self, action: &str, mut branches: Vec<crate::UpdateBranch>) {
@@ -6230,8 +6331,11 @@ impl Checker<'_> {
                 "{behavior} is included more than once, so {behavior}.{read} may be the result of either"
             ),
             (_, includes::Reading::Alternative) => format!(
-                "{behavior}.{read}: an alternative includes {behavior}, and all alternatives share the update and return; write includes {behavior}(…) after the parameters"
+                "{behavior}.{read}: an alternative includes {behavior}, and all alternatives share the update and the return after them; return it in the alternative: includes {behavior}(…) {{ return {behavior}.{read} }}"
             ),
+            (_, includes::Reading::Another) => {
+                format!("{behavior}.{read}: another alternative includes {behavior}, not this one")
+            }
             (_, includes::Reading::One) => return Ok(Some(format!("{behavior}.{read}"))),
         };
         Err(Error::kind(problem))
@@ -6808,6 +6912,32 @@ impl Checker<'_> {
             ))),
             _ => Ok(()),
         }
+    }
+
+    /// `result` for a `return`, with the bindings of the guard in place.
+    /// Those of the update are unknown here.
+    fn returned(
+        &mut self,
+        behavior: &str,
+        result: &mut ActionResult,
+        bound: &Bound,
+        update: Option<&LocalDefinitions>,
+    ) -> Result<(), Error> {
+        let reads = operators::Names::of(&result.value).free;
+        self.result(behavior, result, bound).map_err(|error| {
+            // A field or a result right of `.` may have the name of one.
+            (update.iter().flat_map(|update| &update.definitions))
+                .find(|(name, _)| reads.contains(name))
+                .map_or(error, |(name, _)| {
+                    Error::kind(format!(
+                        "{behavior}: return reads {name}, a binding of {behavior}'s update; bind it in guard"
+                    ))
+                })
+        })?;
+        if self.guard_bindings.is_some() {
+            binding_value_nodes(&result.value, "return value")?;
+        }
+        Ok(())
     }
 
     fn integer(&self, expression: &Expr, bound: &Bound, what: &str) -> Result<(), Error> {
@@ -8985,6 +9115,18 @@ pub(crate) fn parse(
         &mut parser.locations.named,
     )
     .map_err(|(error, offset)| ParseDiagnostic { error, offset })?;
+    if configs.is_empty() && !alternatives.is_empty() {
+        // Their conditions and returns were no part of the model before.
+        // Each config checks the model with them, in its own scope.
+        crate::numeric::validate(&model, i64::MIN..=i64::MAX).map_err(|error| ParseDiagnostic {
+            error,
+            offset: None,
+        })?;
+        crate::numeric::validate_divisors(&model).map_err(|(name, error)| ParseDiagnostic {
+            offset: parser.locations.named.get(&name).copied(),
+            error,
+        })?;
+    }
     includes::reject_primes(&model).map_err(|(error, behavior)| ParseDiagnostic {
         error,
         offset: parser.locations.named.get(&behavior).copied(),
@@ -9629,7 +9771,7 @@ pub fn transition_predicate(
     let results = action
         .result
         .iter()
-        .map(|result| Ok((result.name.clone(), result_binding(result)?)))
+        .map(|result| Ok((result.name.clone(), result_binding(&result.value)?)))
         .collect::<Result<BTreeMap<_, _>, Error>>()?;
     let mut checker = Checker {
         model,
@@ -9866,7 +10008,7 @@ fn inspect_tree(model: &Model) -> Result<BTreeSet<String>, Error> {
                 .chain(&c.trigger)
                 .chain(c.until.as_ref().map(|until| &until.hold))
         }))
-        .chain(model.transitions.iter().map(|check| &check.formula))
+        .chain(model.transitions.iter().flat_map(|check| &check.formulas))
     {
         inspect_formula(f, &mut nodes, 0, &mut names)?;
     }
@@ -9999,6 +10141,12 @@ fn check_range_ends(model: &Model) -> Result<(), (&str, Error)> {
         }
     }
     Ok(())
+}
+
+fn undeclared_result(behavior: &str) -> Error {
+    Error::syntax(format!(
+        "{behavior} returns a value; declare it after the parameters: behavior {behavior}(…) -> name: Type"
+    ))
 }
 
 /// Checks a guard or `when` condition after its guard bindings were
@@ -10791,11 +10939,17 @@ fn check_in(
             written.domains.insert(param.clone(), domain.clone());
         }
         known.insert(action.name.clone(), checker.singletons.clone());
-        for alternative in locations
-            .alternatives
-            .get_mut(&action.name)
+        let clauses = includes::Clauses {
+            includes: &locations.includes,
+            alternatives: &locations.alternatives,
+        };
+        let readings = clauses.readings(&action.name);
+        let own_readings = clauses.own_readings(&action.name);
+        let definitions = locations.bindings.remove(&action.name);
+        for (alternative, readings) in (locations.alternatives.get_mut(&action.name))
             .into_iter()
             .flatten()
+            .zip(&own_readings)
         {
             locations.current.set(Some(alternative.offset));
             let mut checker = checker.clone();
@@ -10809,16 +10963,22 @@ fn check_in(
                 locations.current.set(Some(include.offset));
                 checker.include_arguments(&action.name, include, &bound, false)?;
             }
+            alternative.known.clone_from(&checker.singletons);
+            if let (Some(value), Some(result)) = (&mut alternative.returned, &written.result) {
+                locations.current.set(Some(alternative.return_offset));
+                checker.readings = Some(readings);
+                let mut own = result.clone();
+                own.value.clone_from(value);
+                checker.returned(&action.name, &mut own, &bound, definitions.as_ref())?;
+                *value = own.value;
+            }
+        }
+        if let Some([only]) = locations.alternatives.get(&action.name).map(Vec::as_slice) {
+            known.insert(action.name.clone(), only.known.clone());
         }
         locations.enter(&action.name);
-        let clauses = includes::Clauses {
-            includes: &locations.includes,
-            alternatives: &locations.alternatives,
-        };
-        let readings = clauses.readings(&action.name);
         checker.readings = Some(&readings);
         let remaining = Cell::new(0);
-        let definitions = locations.bindings.remove(&action.name);
         if let Some((name, offset)) = definitions
             .iter()
             .flat_map(|definitions| {
@@ -10837,25 +10997,14 @@ fn check_in(
             )));
         }
         if let Some(result) = &mut written.result {
-            let reads = operators::Names::of(&result.value).free;
-            let offset = locations.returns.get(&written.behavior).copied();
-            locations.current.set(offset.or(locations.current.get()));
-            checker.result(&action.name, result, &bound).map_err(|error| {
-                // A binding of the update is unknown here. A field or a
-                // result right of `.` may have its name.
-                (definitions.iter().flat_map(|update| &update.definitions))
-                    .find(|(name, _)| reads.contains(name))
-                    .map_or(error, |(name, _)| {
-                        let behavior = &action.name;
-                        Error::kind(format!(
-                            "{behavior}: return reads {name}, a binding of {behavior}'s update; bind it in guard"
-                        ))
-                    })
-            })?;
-            if !guard_locals.is_empty() {
-                binding_value_nodes(&result.value, "return value")?;
+            if let Some(first) = own_returns(&locations.alternatives, &action.name).first() {
+                result.value.clone_from(first.value);
+            } else {
+                let offset = locations.returns.get(&written.behavior).copied();
+                locations.current.set(offset.or(locations.current.get()));
+                checker.returned(&action.name, result, &bound, definitions.as_ref())?;
+                locations.enter(&action.name);
             }
-            locations.enter(&action.name);
         }
         // A conditional in a guard binding is a branch of the update that
         // reads it, as one in an update binding is; aliases may cross from
@@ -10987,19 +11136,25 @@ fn check_in(
     }
     alternatives_agree(&target.actions)?;
     // The results `a.r` that each `return` reads, before their values are there.
-    let returned: BTreeMap<String, Vec<String>> = (target.actions.iter())
-        .filter_map(|action| {
-            let free = operators::Names::of(&action.result.as_ref()?.value).free;
-            let read = free.into_iter().filter(|name| name.contains('.')).collect();
-            Some((action.name.clone(), read))
+    let read = |value: &Expr| -> Vec<String> {
+        let free = operators::Names::of(value).free;
+        free.into_iter().filter(|name| name.contains('.')).collect()
+    };
+    let returned: BTreeMap<String, Vec<Vec<String>>> = (target.actions.iter())
+        .map(|action| {
+            let own = own_returns(&locations.alternatives, &action.name);
+            let reads = if own.is_empty() {
+                action.result.iter().map(|one| read(&one.value)).collect()
+            } else {
+                own.iter().map(|one| read(one.value)).collect()
+            };
+            (action.name.clone(), reads)
         })
         .collect();
     locations.results = includes::results(
         &mut target.actions,
-        includes::Clauses {
-            includes: &locations.includes,
-            alternatives: &locations.alternatives,
-        },
+        &locations.includes,
+        &mut locations.alternatives,
         &mut known,
     )
     .map_err(|(error, offset)| {
@@ -11017,10 +11172,10 @@ fn check_in(
     };
     for check in &mut target.transitions {
         locations.enter(&check.name);
-        // The alternatives of one behavior (#275) share its parameters.
+        // The alternatives of one behavior (#275) share its parameters. Each
+        // may have a value and guards of its own (#409).
         let mut bound = Bound::new();
-        let mut results = BTreeMap::new();
-        let mut singletons: Option<Vec<Expr>> = None;
+        let mut steps: Vec<Judged> = Vec::new();
         for name in &check.actions {
             let action = target
                 .actions
@@ -11028,44 +11183,98 @@ fn check_in(
                 .find(|action| &action.name == name)
                 .ok_or_else(|| Error::kind(format!("{}: unknown action {name}", check.name)))?;
             bound = action.params.iter().cloned().collect();
-            let shown = &known[name];
-            match &mut singletons {
-                Some(common) => common.retain(|value| shown.contains(value)),
-                None => singletons = Some(shown.clone()),
+            let own = own_returns(&locations.alternatives, name);
+            if own.is_empty() {
+                let result = action.result.as_ref();
+                steps.push((&known[name], result.map(|one| (&one.name, &one.value))));
             }
-            if let Some(result) = &action.result
-                && (source || check.named.is_some())
-            {
-                let value = result_binding(result)?;
-                let other = results.insert(result.name.clone(), value);
-                if other.is_some_and(|other| !same_value(&other.expression, &result.value)) {
-                    return Err(Error::kind(format!(
-                        "{}: its behaviors return different values as {}",
-                        check.name, result.name
-                    )));
-                }
-            }
+            let result = action.result.as_ref();
+            steps.extend(own.iter().map(|one| {
+                let name = result.map(|result| &result.name);
+                (one.known, name.map(|name| (name, one.value)))
+            }));
         }
-        let checker = Checker {
-            singletons: singletons.unwrap_or_default(),
-            ..transition_checker.clone()
-        };
         let definitions = locations.bindings.remove(&check.name);
         if let Some(named) = &check.named {
-            check.formula = named.clone();
+            check.formulas = vec![named.clone()];
         }
-        let written =
-            (source && !results.is_empty()).then(|| (check.formula.clone(), definitions.clone()));
-        checker.transition_formula(
-            &mut check.formula,
-            definitions,
-            &bound,
-            &results,
-            &locations.current,
-        )?;
-        if let Some((formula, definitions)) = written {
-            check.named =
-                checker.named_results(&check.formula, formula, definitions, &bound, &results);
+        let read = source || check.named.is_some();
+        // A property that does not read the result is one formula, judged
+        // where every one of them applies.
+        let several = read
+            && steps
+                .iter()
+                .any(|(_, result)| !same_result(steps[0].1, *result))
+            && names_result(&check.formulas[0], definitions.as_ref(), steps[0].1);
+        if !several && check.formulas.len() == 1 {
+            let (mut singletons, result) = match steps.first() {
+                Some((known, result)) => ((*known).clone(), *result),
+                None => (Vec::new(), None),
+            };
+            for (known, _) in &steps {
+                singletons.retain(|value| known.contains(value));
+            }
+            let checker = Checker {
+                singletons,
+                ..transition_checker.clone()
+            };
+            let mut results = BTreeMap::new();
+            if let Some((name, value)) = result.filter(|_| read) {
+                results.insert(name.clone(), result_binding(value)?);
+            }
+            let formula = &mut check.formulas[0];
+            let written =
+                (source && !results.is_empty()).then(|| (formula.clone(), definitions.clone()));
+            checker.transition_formula(
+                formula,
+                definitions,
+                &bound,
+                &results,
+                &locations.current,
+            )?;
+            if let Some((source, definitions)) = written {
+                check.named = checker.named_results(formula, source, definitions, &bound, &results);
+            }
+            continue;
+        }
+        if check.formulas.len() == 1 {
+            check.formulas = vec![check.formulas[0].clone(); steps.len()];
+        }
+        if check.formulas.len() != steps.len() {
+            return Err(Error::kind(format!(
+                "{}: {} formulas for {} actions",
+                check.name,
+                check.formulas.len(),
+                steps.len()
+            )));
+        }
+        let mut names = Vec::new();
+        for (formula, (known, result)) in check.formulas.iter_mut().zip(&steps) {
+            let checker = Checker {
+                singletons: (*known).clone(),
+                ..transition_checker.clone()
+            };
+            let mut results = BTreeMap::new();
+            if let Some((name, value)) = result.filter(|_| several) {
+                results.insert(name.clone(), result_binding(value)?);
+            }
+            let written = source.then(|| formula.clone());
+            checker.transition_formula(
+                formula,
+                definitions.clone(),
+                &bound,
+                &results,
+                &locations.current,
+            )?;
+            if let Some(source) = written {
+                let definitions = definitions.clone();
+                names.push(checker.named_results(formula, source, definitions, &bound, &results));
+            }
+        }
+        // The name stands for each value in the same places, or in none.
+        if source {
+            let one = names.windows(2).all(|pair| pair[0] == pair[1]);
+            check.named = names.swap_remove(0).filter(|_| one);
         }
     }
     locations.current.set(None);
@@ -11078,7 +11287,7 @@ fn check_in(
 fn results_in_place(
     checker: &Checker,
     actions: &[Action],
-    returned: &BTreeMap<String, Vec<String>>,
+    returned: &BTreeMap<String, Vec<Vec<String>>>,
     known: &BTreeMap<String, Vec<Expr>>,
     locations: &Locations,
 ) -> Result<(), Error> {
@@ -11101,12 +11310,27 @@ fn results_in_place(
             singletons: known[&action.name].clone(),
             ..checker.clone()
         };
-        if let Some(result) = &action.result
-            && let Some(read) = returned.get(&action.name).filter(|read| !read.is_empty())
-        {
-            checker
-                .result(&action.name, &mut result.clone(), &bound)
+        if let Some(result) = &action.result {
+            let own = own_returns(&locations.alternatives, &action.name);
+            let shared = (&result.value, &checker.singletons.clone(), None);
+            let returns = (own.iter())
+                .map(|one| (one.value, one.known, Some(one.offset)))
+                .chain(own.is_empty().then_some(shared));
+            for ((value, known, offset), read) in returns.zip(&returned[&action.name]) {
+                if read.is_empty() {
+                    continue;
+                }
+                let mut result = result.clone();
+                result.value.clone_from(value);
+                locations.current.set(offset.or(locations.current.get()));
+                Checker {
+                    singletons: known.clone(),
+                    ..checker.clone()
+                }
+                .result(&action.name, &mut result, &bound)
                 .map_err(|error| in_place(read, error))?;
+            }
+            locations.enter(&action.name);
         }
         checker.primed = true;
         for (var, value) in &action.assignments {
@@ -11125,9 +11349,9 @@ fn results_in_place(
     Ok(())
 }
 
-/// The alternatives of a behavior (#275) return what the behavior does, or
-/// nothing where it returns nothing, and no other behavior has its name.
-/// The source always agrees; the IR may not.
+/// The alternatives of a behavior (#275) have the result that it declares,
+/// each with a value of its own (#409), or none where it returns nothing, and
+/// no other behavior has its name. The source always agrees; the IR may not.
 fn alternatives_agree(actions: &[Action]) -> Result<(), Error> {
     let names: BTreeSet<&String> = actions.iter().map(|action| &action.name).collect();
     let mut results: BTreeMap<&String, Option<&ActionResult>> = BTreeMap::new();
@@ -11143,13 +11367,12 @@ fn alternatives_agree(actions: &[Action]) -> Result<(), Error> {
         let same = match (first, result) {
             (Some(first), Some(result)) => {
                 (&first.name, &first.shape) == (&result.name, &result.shape)
-                    && same_value(&first.value, &result.value)
             }
             (first, result) => first.is_none() && result.is_none(),
         };
         if !same {
             return Err(Error::kind(format!(
-                "{name}: {behavior} has another result in another alternative"
+                "{name}: {behavior} declares another result in another alternative"
             )));
         }
     }
@@ -11172,12 +11395,63 @@ fn same_value(left: &Expr, right: &Expr) -> bool {
     left == right || written(left) == written(right)
 }
 
+/// What the steps of an action show to be one value, and its result.
+type Judged<'a> = (&'a Vec<Expr>, Option<(&'a String, &'a Expr)>);
+
+fn same_result(left: Option<(&String, &Expr)>, right: Option<(&String, &Expr)>) -> bool {
+    match (left, right) {
+        (Some((left, a)), Some((right, b))) => left == right && same_value(a, b),
+        (left, right) => left.is_none() && right.is_none(),
+    }
+}
+
+/// Whether a transition names the result, in its formula or a binding.
+fn names_result(
+    formula: &Formula,
+    definitions: Option<&LocalDefinitions>,
+    result: Option<(&String, &Expr)>,
+) -> bool {
+    let Some((name, _)) = result else {
+        return false;
+    };
+    let mut names = operators::Names::of_formula(formula);
+    for (_, value) in definitions.iter().flat_map(|one| &one.definitions) {
+        names.read(value);
+    }
+    names.free.contains(name) || names.binders.contains(name)
+}
+
+/// The `return` that an alternative has of its own (#409), with what its
+/// steps show to be one value.
+struct OwnReturn<'a> {
+    value: &'a Expr,
+    known: &'a Vec<Expr>,
+    offset: usize,
+}
+
+/// The returns of a behavior's alternatives, in their order; none where all
+/// steps of the behavior share one.
+fn own_returns<'a>(
+    alternatives: &'a BTreeMap<String, Vec<Alternative>>,
+    behavior: &str,
+) -> Vec<OwnReturn<'a>> {
+    (alternatives.get(behavior).into_iter().flatten())
+        .filter_map(|one| {
+            Some(OwnReturn {
+                value: one.returned.as_ref()?,
+                known: &one.known,
+                offset: one.return_offset,
+            })
+        })
+        .collect()
+}
+
 /// A result as a transition reads it (#400): its value reads the state before
 /// the step, and `x'` in it is the transition's `after(x)`.
-fn result_binding(result: &ActionResult) -> Result<BindingValue, Error> {
+fn result_binding(value: &Expr) -> Result<BindingValue, Error> {
     Ok(BindingValue {
-        nodes: binding_value_nodes(&result.value, "return value")?,
-        expression: result.value.clone(),
+        nodes: binding_value_nodes(value, "return value")?,
+        expression: value.clone(),
     })
 }
 
