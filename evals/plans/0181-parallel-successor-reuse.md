@@ -154,3 +154,5 @@ python3 evals/experiments/parallel-successors/measure.py BASE NEW
 ```bash
 python3 evals/experiments/parallel-successors/compare.py BASE NEW repeats
 ```
+
+#407 の再レビューで、比較コードの漏れがさらに 2 つ見つかった。変更前だけが予算切れになった要求では、変更後の応答を何とも比べていなかった。`--allow-less-work` では、違反で終わる探索の `work` が増えても合格にしていた。前者は変更前に予算を足して比べ、後者は増加を拒否するように直した（[0182](0182-adaptive-workers.md) の PR に含む）。直した比較で 64,059 要求を比べ直し、差は 0。変更前だけが予算切れになった 915 要求も、予算を足した変更前と一致した。
