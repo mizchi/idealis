@@ -1,4 +1,4 @@
-use super::{Recording, Search};
+use super::{Recording, Search, violated_invariant};
 use crate::CoreError;
 use crate::ir::{SafetyProgram, Scalar, Step};
 use crate::safety_expressions::{EvalContext, visit_branch};
@@ -8,7 +8,9 @@ use crate::safety_work::WorkBudget;
 use rayon::iter::{
     IndexedParallelIterator, IntoParallelIterator, IntoParallelRefMutIterator, ParallelIterator,
 };
+use rayon::slice::ParallelSlice;
 use std::ops::Range;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 enum Event {
     Candidate {
@@ -105,7 +107,104 @@ pub(super) fn is_expensive(program: &SafetyProgram) -> bool {
             .any(|predicate| !predicate.expression.is_scalar_cost())
 }
 
+/// Accepting a candidate must not spend work of its own: the invariants of
+/// earlier states would then run after it and cut the budget elsewhere.
+pub(super) fn defers_invariants(program: &SafetyProgram) -> bool {
+    program.symmetry.is_none()
+        && program.constraints.is_empty()
+        && program.action_constraints.is_empty()
+        && program
+            .invariants
+            .iter()
+            .any(|predicate| !predicate.expression.is_scalar_cost())
+}
+
+/// A new state whose invariants are still to be evaluated.
+pub(super) struct Pending {
+    pub(super) index: usize,
+    /// Successors generated up to and including this state.
+    pub(super) generated: u64,
+}
+
+const PENDING_PER_WORKER: usize = 8;
+
 impl<'program, R: Recording> Search<'program, '_, R> {
+    /// Evaluates the invariants of the states accepted in this round. The
+    /// workers only establish that all of them hold within the budget;
+    /// anything else is left to `settle`, which decides in state order. So is
+    /// a round that records a closed definition: only the root keeps the
+    /// record, and every later round would pay for the definition again.
+    fn settle_parallel(
+        &mut self,
+        pool: &rayon::ThreadPool,
+        workers: usize,
+        arena: &mut Arena<'program>,
+    ) -> Result<(), CoreError> {
+        let active = workers.min(self.pending.len() / PENDING_PER_WORKER);
+        if active > 1
+            && let Some(deltas) = self.evaluate_pending(pool, active, arena)
+        {
+            for delta in deltas {
+                arena.work += delta.work;
+                arena.merge_charged(delta)?;
+            }
+            self.pending.clear();
+            return Ok(());
+        }
+        self.settle(arena)
+    }
+
+    fn evaluate_pending(
+        &self,
+        pool: &rayon::ThreadPool,
+        active: usize,
+        arena: &Arena<'program>,
+    ) -> Option<Vec<ValueDelta>> {
+        let chunk = self.pending.len().div_ceil(active);
+        let budget = WorkBudget::new(self.bounds.max_work - arena.work, active);
+        let failed = AtomicBool::new(false);
+        let deltas = pool.install(|| {
+            self.pending
+                .par_chunks(chunk)
+                .enumerate()
+                .map(|(worker, states)| {
+                    let mut fork = arena.fork_with_records(&budget, worker);
+                    for state in states {
+                        if failed.load(Ordering::Relaxed) {
+                            break;
+                        }
+                        let values = self.store.state(state.index);
+                        let outcome = violated_invariant(self.program, values, &mut fork);
+                        if !matches!(outcome, Ok(None)) || fork.recorded_closed {
+                            failed.store(true, Ordering::Relaxed);
+                        }
+                    }
+                    fork.into_delta()
+                })
+                .collect()
+        });
+        (!failed.into_inner()).then_some(deltas)
+    }
+
+    /// Evaluates the pending invariants in state order. A violation or an
+    /// error leaves the counts as they were when its state was accepted.
+    fn settle(&mut self, arena: &mut Arena<'program>) -> Result<(), CoreError> {
+        for state in std::mem::take(&mut self.pending) {
+            let outcome = violated_invariant(self.program, self.store.state(state.index), arena);
+            if matches!(outcome, Ok(None)) {
+                continue;
+            }
+            self.result.states = state.index + 1;
+            self.result.generated = state.generated;
+            self.result.depth = self.nodes[state.index].depth;
+            if let Some(name) = outcome? {
+                self.violate("invariant-violation", name, state.index, arena)?;
+            }
+            break;
+        }
+        Ok(())
+    }
+
     pub(super) fn parallel_frontier(
         &mut self,
         frontier: Range<usize>,
@@ -155,20 +254,34 @@ impl<'program, R: Recording> Search<'program, '_, R> {
                             action,
                             start,
                         } => {
-                            self.accept(
+                            let accepted = self.accept(
                                 &buffer.candidates.values[start..start + self.store.width],
                                 Some(parent),
                                 action,
                                 arena,
-                            )?;
+                            );
+                            if accepted.is_err() || self.stopped() {
+                                self.settle(arena)?;
+                                return if self.stopped() { Ok(()) } else { accepted };
+                            }
                         }
-                        Event::Deadlock(parent) => self.deadlock(parent, arena)?,
-                        Event::Error(error) => return Err(error),
-                    }
-                    if self.stopped() {
-                        return Ok(());
+                        Event::Deadlock(parent) => {
+                            self.settle(arena)?;
+                            if !self.stopped() {
+                                self.deadlock(parent, arena)?;
+                            }
+                            return Ok(());
+                        }
+                        Event::Error(error) => {
+                            self.settle(arena)?;
+                            return if self.stopped() { Ok(()) } else { Err(error) };
+                        }
                     }
                 }
+            }
+            self.settle_parallel(&workers.pool, workers.buffers.len(), arena)?;
+            if self.stopped() {
+                return Ok(());
             }
             start = end;
         }
@@ -244,8 +357,121 @@ impl<'program, R: Recording> Search<'program, '_, R> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
+    use crate::ir::SafetyBounds;
+    use serde_json::json;
+    use std::cell::Cell;
+
+    thread_local! {
+        static EVALUATED: Cell<usize> = const { Cell::new(0) };
+    }
+
+    /// Counts the states whose invariants this thread evaluates.
+    pub(in crate::safety) fn record_evaluation() {
+        EVALUATED.set(EVALUATED.get() + 1);
+    }
+
+    /// `x` starts in 0..63 and moves to `x + 64` below 256: 320 states.
+    fn columns(limit: i32) -> SafetyProgram {
+        let int =
+            |value: i32| json!({"op":"literal","value":{"type":"int","value":value.to_string()}});
+        let x = json!({"op":"read","slot":0,"next":false});
+        serde_json::from_value(json!({
+            "format":"modelt.safety-program","version":1,"name":"Columns","variables":["x"],
+            "initial":[{"name":"Init","steps":[
+                {"kind":"choose","slot":0,"domain":{"kind":"range","lower":int(0),"upper":int(63)}}
+            ]}],
+            "next":[{"name":"Step","steps":[
+                {"kind":"assign","slot":0,"value":{"op":"if",
+                    "condition":{"op":"lt","left":x,"right":int(256)},
+                    "consequent":{"op":"add","left":x,"right":int(64)},
+                    "alternative":x}}
+            ]}],
+            "invariants":[{"name":"Small","expression":{"op":"forall",
+                "bounds":[{"slot":0,"domain":{"kind":"range","lower":int(0),"upper":int(3)}}],
+                "body":{"op":"lt","left":{"op":"add","left":x,"right":{"op":"bound","slot":0}},"right":int(limit)}}}],
+            "assumptions":[],"checkDeadlock":true
+        }))
+        .unwrap()
+    }
+
+    fn check(
+        program: &SafetyProgram,
+        workers: usize,
+        max_work: u64,
+    ) -> (crate::SafetyResult, usize) {
+        EVALUATED.set(0);
+        let bounds = SafetyBounds {
+            max_depth: 100,
+            max_states: 1000,
+            max_work,
+            max_temporal_nodes: None,
+        };
+        let result = program.check_parallel(bounds, workers).unwrap();
+        (result, EVALUATED.get())
+    }
+
+    #[test]
+    fn workers_evaluate_the_invariants_of_new_states() {
+        let program = columns(1000);
+        let (expected, on_root) = check(&program, 1, 1_000_000);
+        assert_eq!((expected.states, on_root), (320, 320));
+        for workers in [2, 4] {
+            let (actual, on_root) = check(&program, workers, 1_000_000);
+            assert_eq!(actual, expected);
+            assert_eq!(on_root, 64, "only the initial states stay on the root");
+        }
+    }
+
+    #[test]
+    fn workers_start_from_the_definitions_recorded_on_the_root() {
+        let mut program = columns(1000);
+        // D == 1..200, and the invariant compares its size in every state.
+        program.version = 2;
+        let int =
+            |value: i32| json!({"op":"literal","value":{"type":"int","value":value.to_string()}});
+        program.definitions = serde_json::from_value(json!([{
+            "id":0,"parameterCount":0,"captureCount":0,"localScope":0,"bodyKind":"expression",
+            "body":{"op":"interval","lower":int(1),"upper":int(200)}
+        }]))
+        .unwrap();
+        program.invariants.push(
+            serde_json::from_value(json!({"name":"Sized","expression":{"op":"eq",
+                "left":{"op":"cardinality","argument":{"op":"cup",
+                    "left":{"op":"call","definition":0,"arguments":[],"captures":[]},
+                    "right":{"op":"set","values":[int(1)]}}},
+                "right":int(200)}}))
+            .unwrap(),
+        );
+        let (expected, _) = check(&program, 1, 1_000_000);
+        assert_eq!(
+            (expected.status.as_str(), expected.states),
+            ("complete", 320)
+        );
+        for workers in [2, 4] {
+            let (actual, on_root) = check(&program, workers, 1_000_000);
+            assert_eq!(actual, expected);
+            assert_eq!(on_root, 64, "only the initial states stay on the root");
+        }
+    }
+
+    #[test]
+    fn only_a_failing_round_is_evaluated_again_on_the_root() {
+        // The first state above 200 is number 201, in the round 192..256.
+        let program = columns(203);
+        let (expected, _) = check(&program, 1, 1_000_000);
+        assert_eq!(expected.status, "invariant-violation");
+        for workers in [2, 4] {
+            let (actual, on_root) = check(&program, workers, 1_000_000);
+            assert_eq!(actual.violation, expected.violation);
+            assert_eq!(
+                (actual.states, actual.generated),
+                (expected.states, expected.generated)
+            );
+            assert_eq!(on_root, 64 + (expected.states - 192));
+        }
+    }
 
     #[test]
     fn candidates_keep_snapshots_and_order_when_buffers_are_reused() {
