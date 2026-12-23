@@ -95,30 +95,33 @@ fn check_tla_with_workers_out_of_range_is_the_check_safety_parallel_error() {
     }
 }
 
-/// Every level has a new value of `y`, and each worker pays for its first
-/// lookup in the set. Which path evaluates the invariant shows in the work.
-const LEVELS: &str = "---- MODULE Levels ----\nEXTENDS Integers\nVARIABLES x, y\nInit == x \\in 0..63 /\\ y = 0\nNext == y < 4 /\\ y' = y + 1 /\\ x' = x\nInv == (\\A q \\in 0..3 : q >= 0) /\\ [a |-> y] \\in [a : 0..9]\n====";
+const LEVELS: &str = "---- MODULE Levels ----\nEXTENDS Integers\nCONSTANT Width\nVARIABLES x, y\nInit == x \\in 1..Width /\\ y = 0\nNext == y < 4 /\\ y' = y + 1 /\\ x' = x\nInv == \\A q \\in 0..15 : q + x > 0\n====";
 
-fn check_levels(engine: &mut Engine, workers: u64, max_work: u64) -> Value {
-    send(
-        engine,
-        json!({"kind":"check-tla","source":LEVELS,"irVersion":2,"workers":workers,
-            "config":"INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
-            "bounds":{"maxDepth":100,"maxStates":1000,"maxWork":max_work}}),
-    )
-}
-
+/// Workers expand a whole round before the root counts its states. A search
+/// that `max_states` cuts has therefore spent more than one thread would.
 #[test]
-fn invariants_within_the_budget_are_not_repeated_because_another_worker_borrowed_the_rest() {
+fn workers_expand_only_levels_that_are_worth_them() {
     let mut engine = Engine::default();
-    let single = check_levels(&mut engine, 1, 1_000_000);
-    for workers in [2, 4] {
-        let roomy = check_levels(&mut engine, workers, 1_000_000);
-        assert_eq!(roomy["result"]["status"], "complete");
-        let work = roomy["result"]["work"].as_u64().unwrap();
-        assert!(work > single["result"]["work"].as_u64().unwrap());
-        for spare in [100, 500, 2000] {
-            assert_eq!(check_levels(&mut engine, workers, work + spare), roomy);
+    for (width, on_workers) in [(64, false), (4096, true)] {
+        let config = format!(
+            "CONSTANT Width = {width}\nINIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE"
+        );
+        let mut check = |workers: u64, max_states: u64| {
+            let request = json!({"kind":"check-tla","source":LEVELS,"config":config,"irVersion":2,
+                "workers":workers,"bounds":{"maxDepth":100,"maxStates":max_states,"maxWork":100000000}});
+            let response = send(&mut engine, request);
+            let work = response["result"]["work"].as_u64().unwrap();
+            (without_work(response), work)
+        };
+        let (complete, _) = check(1, 5 * width);
+        assert_eq!(complete["result"]["status"], "complete");
+        let (cut, work) = check(1, 4 * width + 1);
+        assert_eq!(cut["result"]["status"], "bounded");
+        for workers in [2, 4] {
+            assert_eq!(check(workers, 5 * width).0, complete);
+            let (response, spent) = check(workers, 4 * width + 1);
+            assert_eq!(response, cut);
+            assert_eq!(spent > work, on_workers, "width {width}, workers {workers}");
         }
     }
 }

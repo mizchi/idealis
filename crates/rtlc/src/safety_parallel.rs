@@ -1,7 +1,7 @@
 use super::reuse::{Reuse, Successors};
 use super::{REUSE_CAPACITY, Recording, Search, violated_invariant};
 use crate::CoreError;
-use crate::ir::{SafetyProgram, Scalar, Step};
+use crate::ir::{SafetyProgram, Scalar};
 use crate::safety_expressions::{EvalContext, visit_branch};
 use crate::safety_symmetry::visit_representatives;
 use crate::safety_values::{Arena, ValueDelta};
@@ -161,24 +161,6 @@ impl Workers {
     }
 }
 
-pub(super) fn is_expensive(program: &SafetyProgram) -> bool {
-    program
-        .next
-        .iter()
-        .flat_map(|branch| &branch.steps)
-        .any(|step| match step {
-            Step::Assign { value, .. } => !value.is_scalar_cost(),
-            Step::Guard { expression } => !expression.is_scalar_cost(),
-            Step::Frame { .. } | Step::Call { .. } | Step::Bind { .. } | Step::Choose { .. } => {
-                true
-            }
-        })
-        || program
-            .invariants
-            .iter()
-            .any(|predicate| !predicate.expression.is_scalar_cost())
-}
-
 /// Accepting a candidate must not spend work of its own: the invariants of
 /// earlier states would then run after it and cut the budget elsewhere.
 pub(super) fn defers_invariants(program: &SafetyProgram) -> bool {
@@ -292,6 +274,8 @@ impl<'program, R: Recording> Search<'program, '_, R> {
         workers: &mut Workers,
         arena: &mut Arena<'program>,
     ) -> Result<(), CoreError> {
+        #[cfg(test)]
+        super::schedule::tests::record_on_workers(frontier.len());
         let mut start = frontier.start;
         while start < frontier.end {
             let active = workers

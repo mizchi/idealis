@@ -8,6 +8,9 @@ use reuse::{Reuse, Successors};
 mod parallel;
 #[path = "safety_reuse.rs"]
 mod reuse;
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "safety_schedule.rs"]
+mod schedule;
 use crate::expansions::Successor;
 use crate::ir::{
     Branch, SafetyBounds, SafetyCoverageReport, SafetyOptions, SafetyProgram, SafetyResult,
@@ -272,18 +275,42 @@ impl SafetyProgram {
     ) -> Result<SafetyCoverageReport, CoreError> {
         self.check_measured::<WithCoverage>(bounds, SafetyOptions::default(), None, None, None)
     }
+    /// Expands every level of 16 states or more on the workers.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn check_parallel(
         &self,
         bounds: SafetyBounds,
         workers: usize,
     ) -> Result<SafetyResult, CoreError> {
+        self.check_on_workers(bounds, workers, false)
+    }
+    /// Leaves a level to one thread where waking the workers would not pay.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn check_adaptive(
+        &self,
+        bounds: SafetyBounds,
+        workers: usize,
+    ) -> Result<SafetyResult, CoreError> {
+        self.check_on_workers(bounds, workers, true)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    fn check_on_workers(
+        &self,
+        bounds: SafetyBounds,
+        workers: usize,
+        adaptive_workers: bool,
+    ) -> Result<SafetyResult, CoreError> {
         if workers == 0 || workers > 256 {
             return Err(CoreError::protocol(
                 "Safety workers must be between 1 and 256",
             ));
         }
-        self.check_with_workers(bounds, workers, None)
+        let options = SafetyOptions {
+            workers,
+            adaptive_workers,
+            ..Default::default()
+        };
+        self.check_measured::<NoCoverage>(bounds, options, None, None, None)
     }
     pub fn check_incremental(
         &self,
@@ -623,21 +650,15 @@ impl<'program, R: Recording> Search<'program, '_, R> {
         #[cfg(not(target_arch = "wasm32"))]
         let mut pool = None;
         #[cfg(not(target_arch = "wasm32"))]
-        let parallel = !R::ENABLED
-            && !self.options.partial_order
-            && workers > 1
-            && parallel::is_expensive(program);
+        let mut schedule = schedule::Schedule::new(workers, self, arena);
         #[cfg(target_arch = "wasm32")]
         let _ = workers;
         while index < self.nodes.len() {
             let end = self.nodes.len();
             #[cfg(not(target_arch = "wasm32"))]
-            if parallel
-                && end - index >= if self.symmetry.is_some() { 64 } else { 16 }
-                && program.action_properties.is_empty()
-                && program.properties.is_empty()
-                && program.fairness.is_empty()
-            {
+            let (end, parallel) = schedule.next(index..end, self.result.generated, arena);
+            #[cfg(not(target_arch = "wasm32"))]
+            if parallel {
                 if pool.is_none() {
                     pool = Some(parallel::Workers::for_search(workers, self)?);
                 }
