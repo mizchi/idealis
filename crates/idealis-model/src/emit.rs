@@ -4028,11 +4028,13 @@ fn tests_presence(formula: &Formula) -> bool {
 }
 
 /// The other guards that show a value is there, as the type checker reads them
-/// (`Checker::assume`): `one e` and `key in domain`, which the domain of a
-/// parameter is too.
+/// (`Checker::assume`): `one e`, `key in domain`, which the domain of a
+/// parameter is too, and `is(e, C)` for the payload of `e` (#396).
 fn tests_one(formula: &Formula) -> bool {
     match formula {
-        Formula::Mult(Mult::One, _) | Formula::Compare(Compare::In, _, _) => true,
+        Formula::Mult(Mult::One, _)
+        | Formula::Compare(Compare::In, _, _)
+        | Formula::HasTag(_, _) => true,
         Formula::And(parts) => parts.iter().any(tests_one),
         _ => false,
     }
