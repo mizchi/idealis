@@ -1520,6 +1520,7 @@ impl Expression {
                 arena
                     .nullary_values
                     .insert(definition, ClosedValue::at(value, ctx));
+                arena.recorded_closed = true;
             }
             return Ok(value);
         }

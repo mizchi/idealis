@@ -481,3 +481,67 @@ fn values_registered_by_several_workers_are_charged_once() {
         }
     }
 }
+
+/// The invariant uses a constant definition, in the states at distance `from`
+/// or more. The definition is a function whose domain takes 2000 steps to
+/// filter, or the set 1..200 when `is_set` holds.
+fn closed_definition(from: i32, is_set: bool) -> SafetyProgram {
+    let read = |slot| json!({"op":"read","slot":slot,"next":false});
+    let bound = json!({"op":"bound","slot":0});
+    let range =
+        |lower, upper| json!({"kind":"range","lower":integer(lower),"upper":integer(upper)});
+    let call = |id| json!({"op":"call","definition":id,"arguments":[],"captures":[]});
+    let (body, uses) = if is_set {
+        (
+            json!({"op":"interval","lower":integer(1),"upper":integer(200)}),
+            json!({"op":"eq","left":{"op":"cardinality","argument":{"op":"cup","left":call(0),
+                "right":{"op":"set","values":[bound]}}},"right":integer(200)}),
+        )
+    } else {
+        let small = json!({"op":"filter","bounds":[{"slot":0,"domain":range(1, 2000)}],
+            "body":{"op":"le","left":bound,"right":integer(9)}});
+        (
+            json!({"op":"function","bounds":[{"slot":0,"domain":{"kind":"value","value":small}}],"body":bound}),
+            json!({"op":"le","left":{"op":"at","target":call(0),"key":bound},"right":integer(9)}),
+        )
+    };
+    let safe = json!({"op":"forall","bounds":[{"slot":0,"domain":range(1, 9)}],"body":{"op":"or",
+        "left":{"op":"lt","left":{"op":"add","left":read(0),"right":read(1)},"right":integer(from)},
+        "right":uses}});
+    let definition = |id: i32, body: Value| json!({"id":id,"parameterCount":0,"captureCount":0,"localScope":1,"bodyKind":"expression","body":body});
+    let mut input = costly_grid(62);
+    input["version"] = json!(2);
+    input["definitions"] = json!([definition(0, body), definition(1, safe)]);
+    input["invariants"][0]["expression"] = call(1);
+    serde_json::from_value(input).unwrap()
+}
+
+#[test]
+fn a_constant_definition_in_an_invariant_is_evaluated_once() {
+    let limits = SafetyBounds {
+        max_work: 10_000_000,
+        ..wide_limits()
+    };
+    // From distance 0 the root records the definition at the initial state;
+    // from distance 40 the first use is in a parallel round.
+    for from in [0, 40] {
+        for is_set in [false, true] {
+            let program = closed_definition(from, is_set);
+            let expected = program.check(limits).unwrap();
+            assert_eq!(
+                (expected.status.as_str(), expected.states),
+                ("complete", 1024)
+            );
+            for workers in [2, 4, 8] {
+                for max_work in [limits.max_work, expected.work] {
+                    let bounds = SafetyBounds { max_work, ..limits };
+                    assert_eq!(
+                        program.check_parallel(bounds, workers).unwrap(),
+                        expected,
+                        "from {from}, set {is_set}, workers {workers}, work {max_work}"
+                    );
+                }
+            }
+        }
+    }
+}

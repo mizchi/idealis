@@ -131,7 +131,9 @@ const PENDING_PER_WORKER: usize = 8;
 impl<'program, R: Recording> Search<'program, '_, R> {
     /// Evaluates the invariants of the states accepted in this round. The
     /// workers only establish that all of them hold within the budget;
-    /// anything else is left to `settle`, which decides in state order.
+    /// anything else is left to `settle`, which decides in state order. So is
+    /// a round that records a closed definition: only the root keeps the
+    /// record, and every later round would pay for the definition again.
     fn settle_parallel(
         &mut self,
         pool: &rayon::ThreadPool,
@@ -166,16 +168,14 @@ impl<'program, R: Recording> Search<'program, '_, R> {
                 .par_chunks(chunk)
                 .enumerate()
                 .map(|(worker, states)| {
-                    let mut fork = arena.fork(&budget, worker);
+                    let mut fork = arena.fork_with_records(&budget, worker);
                     for state in states {
                         if failed.load(Ordering::Relaxed) {
                             break;
                         }
                         let values = self.store.state(state.index);
-                        if !matches!(
-                            violated_invariant(self.program, values, &mut fork),
-                            Ok(None)
-                        ) {
+                        let outcome = violated_invariant(self.program, values, &mut fork);
+                        if !matches!(outcome, Ok(None)) || fork.recorded_closed {
                             failed.store(true, Ordering::Relaxed);
                         }
                     }
@@ -417,6 +417,38 @@ pub(super) mod tests {
         let program = columns(1000);
         let (expected, on_root) = check(&program, 1, 1_000_000);
         assert_eq!((expected.states, on_root), (320, 320));
+        for workers in [2, 4] {
+            let (actual, on_root) = check(&program, workers, 1_000_000);
+            assert_eq!(actual, expected);
+            assert_eq!(on_root, 64, "only the initial states stay on the root");
+        }
+    }
+
+    #[test]
+    fn workers_start_from_the_definitions_recorded_on_the_root() {
+        let mut program = columns(1000);
+        // D == 1..200, and the invariant compares its size in every state.
+        program.version = 2;
+        let int =
+            |value: i32| json!({"op":"literal","value":{"type":"int","value":value.to_string()}});
+        program.definitions = serde_json::from_value(json!([{
+            "id":0,"parameterCount":0,"captureCount":0,"localScope":0,"bodyKind":"expression",
+            "body":{"op":"interval","lower":int(1),"upper":int(200)}
+        }]))
+        .unwrap();
+        program.invariants.push(
+            serde_json::from_value(json!({"name":"Sized","expression":{"op":"eq",
+                "left":{"op":"cardinality","argument":{"op":"cup",
+                    "left":{"op":"call","definition":0,"arguments":[],"captures":[]},
+                    "right":{"op":"set","values":[int(1)]}}},
+                "right":int(200)}}))
+            .unwrap(),
+        );
+        let (expected, _) = check(&program, 1, 1_000_000);
+        assert_eq!(
+            (expected.status.as_str(), expected.states),
+            ("complete", 320)
+        );
         for workers in [2, 4] {
             let (actual, on_root) = check(&program, workers, 1_000_000);
             assert_eq!(actual, expected);

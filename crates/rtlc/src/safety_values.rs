@@ -94,6 +94,8 @@ pub(crate) struct Arena<'a> {
     constants: Vec<Option<Scalar>>,
     pub(crate) nullary_values: HashMap<usize, crate::safety_expressions::ClosedValue<Scalar>>,
     pub(crate) function_heads: HashMap<usize, crate::safety_expressions::FunctionHead<'a>>,
+    /// Set when a closed definition is recorded in one of the two maps above.
+    pub(crate) recorded_closed: bool,
     offset: usize,
     #[cfg(not(target_arch = "wasm32"))]
     budget: Option<(&'a WorkBudget, usize)>,
@@ -193,6 +195,7 @@ impl<'scope> Arena<'scope> {
             constants: Vec::new(),
             nullary_values: HashMap::new(),
             function_heads: HashMap::new(),
+            recorded_closed: false,
             offset: 0,
             #[cfg(not(target_arch = "wasm32"))]
             budget: None,
@@ -321,6 +324,20 @@ impl<'scope> Arena<'scope> {
         }
         worker
     }
+    /// A fork that also starts from the closed definitions recorded here. A
+    /// delta does not carry new records back: see `recorded_closed`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn fork_with_records<'a>(&'a self, budget: &'a WorkBudget, worker: usize) -> Arena<'a> {
+        let mut fork = self.fork(budget, worker);
+        fork.nullary_values.clone_from(&self.nullary_values);
+        fork.function_heads = self
+            .function_heads
+            .iter()
+            .map(|(definition, head)| (*definition, head.clone()))
+            .collect();
+        fork.last_scalar = self.last_scalar;
+        fork
+    }
     #[cfg(not(target_arch = "wasm32"))]
     pub fn into_delta(self) -> ValueDelta {
         ValueDelta {
@@ -334,9 +351,9 @@ impl<'scope> Arena<'scope> {
             work: self.work,
         }
     }
-    #[cfg(not(target_arch = "wasm32"))]
     /// Merges values whose registration `delta` has already charged to `work`,
     /// and returns the charge for those another worker registered as well.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn merge_charged(&mut self, delta: ValueDelta) -> Result<(), CoreError> {
         let charged = delta.cells.len();
         let before = self.cells.len();
