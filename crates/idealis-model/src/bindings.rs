@@ -196,7 +196,7 @@ pub fn key(value: &Data) -> String {
 }
 
 /// The values of a key record or of one of its fields, in the scope.
-fn key_values(model: &Model, sort: &str) -> Vec<Data> {
+pub fn key_values(model: &Model, sort: &str) -> Vec<Data> {
     let (low, high) = model.scope.ints.unwrap_or((0, -1));
     match kind(model, sort) {
         Kind::Int => (low..=high).map(Data::Int).collect(),

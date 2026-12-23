@@ -331,6 +331,13 @@ pub struct Universe {
     pub variants: BTreeMap<String, Vec<(String, Option<String>)>>,
     /// The element sort and the most elements of each sequence.
     pub sequences: BTreeMap<String, (String, usize)>,
+    /// The values of each record of finitely many values, with their names
+    /// (#385): every combination of its fields within the scope, as the
+    /// reference semantics enumerates a record sort.
+    pub keys: BTreeMap<String, Vec<(String, Elem)>>,
+    /// The ends of each range sort that they are fixed for (#271), as a
+    /// config fixes them: its values are those integers.
+    pub ranges: BTreeMap<String, (i64, i64)>,
 }
 
 impl Universe {
@@ -340,14 +347,33 @@ impl Universe {
         sorts.extend(model.enums.iter().map(|(name, _)| name.clone()));
         sorts.extend(model.sums.iter().map(|(name, _)| name.clone()));
         sorts.push(idealis_model::BOOL.into());
+        let mut ranges = BTreeMap::new();
+        for range in &model.ranges {
+            if let Some(bounds) = model.range_bounds(&range.name) {
+                ranges.insert(range.name.clone(), bounds);
+            }
+        }
         for sort in sorts {
-            if model.range_bounds(&sort).is_some() {
+            if let Some(bounds) = model.range_bounds(&sort) {
+                ranges.insert(sort, bounds);
                 continue;
             }
             atoms.insert(sort.clone(), idealis_model::bindings::keys(model, &sort));
         }
+        let mut keys = BTreeMap::new();
+        for record in &model.records {
+            if key_count(model, &atoms, &record.name).is_some_and(|count| count <= TEMPLATES) {
+                let values = idealis_model::bindings::key_values(model, &record.name)
+                    .iter()
+                    .map(|value| (label(value), data_elem(value)))
+                    .collect();
+                keys.insert(record.name.clone(), values);
+            }
+        }
         Universe {
             atoms,
+            keys,
+            ranges,
             ints: model.scope.ints,
             records: model
                 .records
@@ -385,6 +411,27 @@ impl Universe {
         self.atoms.contains_key(sort)
     }
 
+    /// The values that key a relation from `sort`, with their names: its
+    /// atoms, or the values of a key record.
+    pub fn key_values(&self, sort: &str) -> Option<Vec<(String, Elem)>> {
+        if let Some(atoms) = self.atoms.get(sort) {
+            return Some(
+                atoms
+                    .iter()
+                    .map(|atom| (atom.clone(), Elem::Atom(atom.clone())))
+                    .collect(),
+            );
+        }
+        if let Some(&(low, high)) = self.ranges.get(sort) {
+            return Some(
+                (low..=high)
+                    .map(|value| (value.to_string(), Elem::Int(int_literal(value))))
+                    .collect(),
+            );
+        }
+        self.keys.get(sort).cloned()
+    }
+
     fn atom(&self, name: &str) -> bool {
         self.atoms
             .values()
@@ -392,8 +439,67 @@ impl Universe {
     }
 }
 
+/// How many values a record has before its refinements, when each field is
+/// an atom, an integer within `scope Int`, a range of fixed ends, or such a
+/// record; `None` otherwise, as for a range whose ends a config sets.
+fn key_count(model: &Model, atoms: &BTreeMap<String, Vec<String>>, sort: &str) -> Option<usize> {
+    let record = model.record(sort)?;
+    record.fields.iter().try_fold(1usize, |count, (_, field)| {
+        let values = if let Some(atoms) = atoms.get(field) {
+            atoms.len()
+        } else if let Some((low, high)) = model.range_bounds(field) {
+            usize::try_from(high - low + 1).unwrap_or(0)
+        } else if is_int(field) {
+            let (low, high) = model.scope.ints?;
+            let low = if field == idealis_model::NAT {
+                low.max(0)
+            } else {
+                low
+            };
+            usize::try_from(high - low + 1).unwrap_or(0)
+        } else {
+            key_count(model, atoms, field)?
+        };
+        count.checked_mul(values)
+    })
+}
+
+/// A key value as an element: integers are literals.
+pub fn data_elem(value: &idealis_model::reference::Data) -> Elem {
+    use idealis_model::reference::Data;
+    match value {
+        Data::Atom(atom) => Elem::Atom(atom.clone()),
+        Data::Int(value) => Elem::Int(int_literal(*value)),
+        Data::Record(name, fields) => Elem::Record(
+            name.clone(),
+            fields.iter().map(|(_, field)| data_elem(field)).collect(),
+        ),
+        Data::Sequence(items) => Elem::Sequence(items.iter().map(data_elem).collect()),
+        Data::Variant(tag, payload) => Elem::Variant(
+            tag.clone(),
+            payload.iter().map(|value| data_elem(value)).collect(),
+        ),
+    }
+}
+
+/// A key value's part of a variable name: its atoms and integers in field
+/// order.
+fn label(value: &idealis_model::reference::Data) -> String {
+    use idealis_model::reference::Data;
+    match value {
+        Data::Atom(atom) => atom.clone(),
+        Data::Int(value) => value.to_string(),
+        Data::Record(_, fields) => fields
+            .iter()
+            .map(|(_, field)| label(field))
+            .collect::<Vec<_>>()
+            .join("."),
+        Data::Sequence(_) | Data::Variant(..) => idealis_model::bindings::key(value),
+    }
+}
+
 /// The value of a literal integer element.
-fn constant(elem: &Elem) -> Option<i64> {
+pub(super) fn constant(elem: &Elem) -> Option<i64> {
     match elem {
         Elem::Atom(_) => Some(0),
         Elem::Record(_, fields) | Elem::Variant(_, fields) | Elem::Sequence(fields) => fields
@@ -419,14 +525,23 @@ fn constant_expr(expr: &Expr) -> Option<i64> {
     }
 }
 
-/// The relations that are sets of integers, encoded within `scope Int`.
+/// The relations whose integers are encoded within `scope Int`: sets of
+/// integers, and relations keyed by records with an integer (#385).
 pub fn integer_sets(model: &Model) -> Vec<String> {
+    fn integers(model: &Model, sort: &str) -> bool {
+        model.record(sort).is_some_and(|record| {
+            record
+                .fields
+                .iter()
+                .any(|(_, field)| is_int(field) || integers(model, field))
+        })
+    }
     model
         .relations
         .iter()
-        .filter(|relation| {
-            matches!(&relation.shape, Shape::Unary { sig, mult }
-                if is_int(sig) && matches!(mult, Mult::Set | Mult::Some))
+        .filter(|relation| match &relation.shape {
+            Shape::Unary { sig, mult } => is_int(sig) && matches!(mult, Mult::Set | Mult::Some),
+            Shape::Binary { from, .. } => integers(model, from),
         })
         .map(|relation| relation.name.clone())
         .collect()
@@ -486,6 +601,14 @@ pub fn templates(universe: &Universe, sort: &str) -> R<Vec<(Vec<String>, Elem)>>
         return Ok(atoms
             .iter()
             .map(|atom| (vec![atom.clone()], Elem::Atom(atom.clone())))
+            .collect());
+    }
+    if let Some(&(low, high)) = universe.ranges.get(sort) {
+        if high - low >= RANGE_ELEMENTS {
+            return Err(format!("more than {RANGE_ELEMENTS} values of {sort}"));
+        }
+        return Ok((low..=high)
+            .map(|value| (vec![value.to_string()], Elem::Int(int_literal(value))))
             .collect());
     }
     if is_int(sort) {
@@ -715,58 +838,59 @@ fn declared(
                 vec![Elem::Int(decls.int(var(&["value"]), nat))],
             )]))
         }
-        Shape::Binary { from, to, .. } if universe.finite(from) && universe.finite(to) => {
+        Shape::Unary { sig, mult }
+            if universe.structured(sig) || universe.ranges.contains_key(sig) =>
+        {
+            Ok(Set(record_rows(
+                universe,
+                decls,
+                &format!("{prefix}.{name}"),
+                name,
+                sig,
+                *mult,
+                &[],
+            )?))
+        }
+        Shape::Binary { from, to, mult } => {
+            let keys = universe
+                .key_values(from)
+                .ok_or_else(|| format!("{name}: a relation of an unsupported shape"))?;
             let mut out = Vec::new();
-            for a in &universe.atoms[from] {
-                for b in &universe.atoms[to] {
+            for (label, key) in &keys {
+                if let Some(atoms) = universe.atoms.get(to) {
+                    for b in atoms {
+                        out.push((
+                            decls.bool(var(&[label, b])),
+                            vec![key.clone(), Elem::Atom(b.clone())],
+                        ));
+                    }
+                } else if is_int(to) {
+                    let nat = to == idealis_model::NAT;
+                    let present = match mult {
+                        Mult::One => "true".to_owned(),
+                        Mult::Lone => decls.bool(var(&[label, "present"])),
+                        _ => return Err(format!("{name}: a set of integers per key")),
+                    };
                     out.push((
-                        decls.bool(var(&[a, b])),
-                        vec![Elem::Atom(a.clone()), Elem::Atom(b.clone())],
+                        present,
+                        vec![
+                            key.clone(),
+                            Elem::Int(decls.int(var(&[label, "value"]), nat)),
+                        ],
                     ));
+                } else if universe.structured(to) {
+                    out.extend(record_rows(
+                        universe,
+                        decls,
+                        &format!("{prefix}.{name}.{label}"),
+                        name,
+                        to,
+                        *mult,
+                        std::slice::from_ref(key),
+                    )?);
+                } else {
+                    return Err(format!("{name}: a relation of an unsupported shape"));
                 }
-            }
-            Ok(Set(out))
-        }
-        Shape::Binary { from, to, mult } if universe.finite(from) && is_int(to) => {
-            let nat = to == idealis_model::NAT;
-            let mut out = Vec::new();
-            for a in &universe.atoms[from] {
-                let present = match mult {
-                    Mult::One => "true".to_owned(),
-                    Mult::Lone => decls.bool(var(&[a, "present"])),
-                    _ => return Err(format!("{name}: a set of integers per key")),
-                };
-                out.push((
-                    present,
-                    vec![
-                        Elem::Atom(a.clone()),
-                        Elem::Int(decls.int(var(&[a, "value"]), nat)),
-                    ],
-                ));
-            }
-            Ok(Set(out))
-        }
-        Shape::Unary { sig, mult } if universe.structured(sig) => Ok(Set(record_rows(
-            universe,
-            decls,
-            &format!("{prefix}.{name}"),
-            name,
-            sig,
-            *mult,
-            &[],
-        )?)),
-        Shape::Binary { from, to, mult } if universe.finite(from) && universe.structured(to) => {
-            let mut out = Vec::new();
-            for a in &universe.atoms[from] {
-                out.extend(record_rows(
-                    universe,
-                    decls,
-                    &format!("{prefix}.{name}.{a}"),
-                    name,
-                    to,
-                    *mult,
-                    &[Elem::Atom(a.clone())],
-                )?);
             }
             Ok(Set(out))
         }
@@ -1228,10 +1352,10 @@ impl<'m> Encoder<'m> {
                     Set::single(elem.clone())
                 } else if let Some(set) = env.state.relations.get(name) {
                     set.clone()
-                } else if let Some(atoms) = self.universe.atoms.get(name) {
-                    Set(atoms
-                        .iter()
-                        .map(|a| ("true".into(), vec![Elem::Atom(a.clone())]))
+                } else if let Some(values) = self.universe.key_values(name) {
+                    Set(values
+                        .into_iter()
+                        .map(|(_, value)| ("true".into(), vec![value]))
                         .collect())
                 } else if self.universe.atom(name) {
                     Set::single(Elem::Atom(name.clone()))
@@ -1275,10 +1399,14 @@ impl<'m> Encoder<'m> {
                     let set = self.expr(b, env)?;
                     self.scalar(&set)?
                 };
+                // A factor that a fact or config fixes is its literal, so
+                // that `size * size` stays linear.
+                let fixed =
+                    |expr: &Expr, term: String| self.model.divisor(expr).map_or(term, int_literal);
                 let value = match op {
                     Arith::Add => format!("(+ {va} {vb})"),
                     Arith::Sub => format!("(- {va} {vb})"),
-                    Arith::Mul => format!("(* {va} {vb})"),
+                    Arith::Mul => format!("(* {} {})", fixed(a, va), fixed(b, vb)),
                     Arith::Div | Arith::Mod => unreachable!("matched above"),
                 };
                 Set(vec![(and([pa, pb]), vec![Elem::Int(value)])])
@@ -1304,25 +1432,62 @@ impl<'m> Encoder<'m> {
                 self.binary(*op, a, b)?
             }
             Expr::Select(var, sort, bound, pred) => {
-                let atoms = self
-                    .universe
-                    .atoms
-                    .get(sort)
-                    .ok_or_else(|| format!("select over {sort}"))?
-                    .clone();
-                let bound = match bound {
-                    Some(bound) => Some(self.expr(bound, env)?),
-                    None => None,
-                };
+                let domain = self
+                    .binder(sort, bound.as_deref(), env)
+                    .ok_or_else(|| format!("select over {sort}"))??;
                 let mut out = Vec::new();
-                for atom in atoms {
-                    let elem = Elem::Atom(atom);
+                for (within, elem) in domain {
                     let mut inner = env.clone();
                     inner.bound.insert(var.clone(), elem.clone());
-                    let within = bound
-                        .as_ref()
-                        .map_or("true".into(), |set| set.member(std::slice::from_ref(&elem)));
                     out.push((and([within, self.formula(pred, &inner)?]), vec![elem]));
+                }
+                Set(out)
+            }
+            Expr::Sum(var, _, domain, body) => {
+                // Each element of the domain adds its value once: a domain
+                // of literal elements, normalized, holds each in one row.
+                let domain = self.expr(domain, env)?.normalize();
+                let mut terms = Vec::new();
+                let mut defined = Vec::new();
+                for (guard, tuple) in &domain.0 {
+                    let [elem] = tuple.as_slice() else {
+                        return Err("a sum over tuples".into());
+                    };
+                    if constant(elem).is_none() {
+                        return Err("a sum over a domain of terms".into());
+                    }
+                    let mut inner = env.clone();
+                    inner.bound.insert(var.clone(), elem.clone());
+                    let set = self.expr(body, &inner)?;
+                    let (present, value) = self.scalar(&set)?;
+                    // The reference reports a missing value as an error;
+                    // here the sum is then absent.
+                    defined.push(implies(guard.clone(), present));
+                    terms.push(format!("(ite {guard} {value} 0)"));
+                }
+                let total = match terms.len() {
+                    0 => "0".to_owned(),
+                    1 => terms.pop().unwrap_or_default(),
+                    _ => format!("(+ {})", terms.join(" ")),
+                };
+                Set(vec![(and(defined), vec![Elem::Int(total)])])
+            }
+            Expr::Map(var, _, domain, body) => {
+                // A row `k -> v` for each key of the domain and each value
+                // of the body under it (#318).
+                let domain = self.expr(domain, env)?;
+                let mut out = Vec::new();
+                for (guard, tuple) in &domain.0 {
+                    let [key] = tuple.as_slice() else {
+                        return Err("a map over tuples".into());
+                    };
+                    let mut inner = env.clone();
+                    inner.bound.insert(var.clone(), key.clone());
+                    for (value_guard, value) in self.expr(body, &inner)?.0 {
+                        let mut row = vec![key.clone()];
+                        row.extend(value);
+                        out.push((and([guard.clone(), value_guard]), row));
+                    }
                 }
                 Set(out)
             }
@@ -1821,24 +1986,13 @@ impl<'m> Encoder<'m> {
                 }
             }
             Formula::Quantified(quantifier, var, sort, bound, body) => {
-                let atoms = self
-                    .universe
-                    .atoms
-                    .get(sort)
-                    .ok_or_else(|| format!("a quantifier over {sort}"))?
-                    .clone();
-                let bound = match bound {
-                    Some(bound) => Some(self.expr(bound, env)?),
-                    None => None,
-                };
+                let domain = self
+                    .binder(sort, bound.as_deref(), env)
+                    .ok_or_else(|| format!("a quantifier over {sort}"))??;
                 let mut parts = Vec::new();
-                for atom in atoms {
-                    let elem = Elem::Atom(atom);
+                for (within, elem) in domain {
                     let mut inner = env.clone();
                     inner.bound.insert(var.clone(), elem.clone());
-                    let within = bound
-                        .as_ref()
-                        .map_or("true".into(), |set| set.member(std::slice::from_ref(&elem)));
                     let body = self.formula(body, &inner)?;
                     parts.push(match quantifier {
                         Quantifier::All => implies(within, body),
@@ -1884,6 +2038,55 @@ impl<'m> Encoder<'m> {
         }
     }
 
+    /// What a quantifier or `select` over `sort` binds, each element with
+    /// the condition that it is in the domain: the atoms of a finite sort,
+    /// the rows of the bounding set of a record sort, or every value of a
+    /// record sort of finitely many values. `None` for other sorts.
+    fn binder(
+        &mut self,
+        sort: &str,
+        bound: Option<&Expr>,
+        env: &Env<'_>,
+    ) -> Option<R<Vec<(String, Elem)>>> {
+        let bound = match bound.map(|bound| self.expr(bound, env)) {
+            Some(Ok(set)) => Some(set),
+            Some(Err(reason)) => return Some(Err(reason)),
+            None => None,
+        };
+        if let Some(atoms) = self.universe.atoms.get(sort) {
+            return Some(Ok(atoms
+                .iter()
+                .map(|atom| {
+                    let elem = Elem::Atom(atom.clone());
+                    let within = bound
+                        .as_ref()
+                        .map_or("true".into(), |set| set.member(std::slice::from_ref(&elem)));
+                    (within, elem)
+                })
+                .collect()));
+        }
+        if !self.universe.records.contains_key(sort) {
+            return None;
+        }
+        match bound {
+            Some(set) => Some(
+                set.0
+                    .into_iter()
+                    .map(|(guard, tuple)| match <[Elem; 1]>::try_from(tuple) {
+                        Ok([elem]) => Ok((guard, elem)),
+                        Err(_) => Err(format!("a quantifier over {sort} tuples")),
+                    })
+                    .collect(),
+            ),
+            None => self.universe.key_values(sort).map(|values| {
+                Ok(values
+                    .into_iter()
+                    .map(|(_, value)| ("true".to_owned(), value))
+                    .collect())
+            }),
+        }
+    }
+
     pub fn holds(&mut self, formula: &Formula, state: &State) -> R<String> {
         let env = Env {
             state,
@@ -1900,11 +2103,12 @@ impl<'m> Encoder<'m> {
             match &relation.shape {
                 Shape::Unary { mult, .. } => parts.push(self.mult(&set, *mult)),
                 Shape::Binary { from, mult, .. } => {
-                    for key in self.universe.atoms[from].clone() {
+                    let keys = self.universe.key_values(from).unwrap_or_default();
+                    for (_, key) in keys {
                         let row = Set(set
                             .0
                             .iter()
-                            .filter(|(_, tuple)| tuple[0] == Elem::Atom(key.clone()))
+                            .filter(|(_, tuple)| tuple[0] == key)
                             .map(|(guard, tuple)| (guard.clone(), tuple[1..].to_vec()))
                             .collect());
                         parts.push(self.mult(&row, *mult));
@@ -2266,10 +2470,11 @@ fn skeleton(tuple: &[Elem]) -> Vec<Elem> {
 }
 
 /// The declared rows `after` equal to `value` (plan 0177): each row of
-/// `after` has its own atoms, so it is present exactly when a value row
-/// with the same atoms is, with the same integers; at most one such value
-/// row differs in its integers, and a value row with atoms no declared row
-/// has is absent.
+/// `after` has its own atoms and literal integers, as a record key has
+/// (#385), so it is present exactly when a value row with the same atoms
+/// and those integers is, with the same other integers; at most one such
+/// value row differs in its integers, and a value row no declared row
+/// holds is absent.
 fn by_skeleton(after: &Set, value: &Set) -> String {
     let mut rows: BTreeMap<Vec<Elem>, Vec<(String, Vec<Elem>)>> = BTreeMap::new();
     for (guard, tuple) in &value.0 {
@@ -2277,22 +2482,57 @@ fn by_skeleton(after: &Set, value: &Set) -> String {
             .or_default()
             .push((guard.clone(), tuple.clone()));
     }
+    let mut slots: BTreeMap<Vec<Elem>, Vec<&Vec<Elem>>> = BTreeMap::new();
+    for (_, tuple) in &after.0 {
+        slots.entry(skeleton(tuple)).or_default().push(tuple);
+    }
     let mut parts = Vec::new();
     for (present, tuple) in &after.0 {
-        let Some(matching) = rows.remove(&skeleton(tuple)) else {
+        let Some(matching) = rows.get(&skeleton(tuple)) else {
             parts.push(not(present.clone()));
             continue;
         };
-        parts.push(iff(
-            present.clone(),
-            or(matching.iter().map(|(guard, _)| guard.clone())),
-        ));
-        for (guard, row) in &matching {
-            parts.push(implies(guard.clone(), tuple_eq(tuple, row)));
+        let mut held = Vec::new();
+        for (guard, row) in matching {
+            let here = and([guard.clone(), literals_eq(tuple, row)]);
+            parts.push(implies(here.clone(), tuple_eq(tuple, row)));
+            held.push(here);
+        }
+        parts.push(iff(present.clone(), or(held)));
+    }
+    for (skeleton, matching) in rows {
+        let declared = slots.get(&skeleton).cloned().unwrap_or_default();
+        for (guard, row) in matching {
+            let stored = or(declared.iter().map(|tuple| literals_eq(tuple, &row)));
+            parts.push(implies(guard, stored));
         }
     }
-    for (_, unmatched) in rows {
-        parts.extend(unmatched.into_iter().map(|(guard, _)| not(guard)));
+    and(parts)
+}
+
+/// The equalities of the literal integers of a declared row with the
+/// integers of `row` at the same places: `true` when it has none.
+fn literals_eq(declared: &[Elem], row: &[Elem]) -> String {
+    let mut parts = Vec::new();
+    fn walk(declared: &Elem, row: &Elem, parts: &mut Vec<String>) {
+        match (declared, row) {
+            (Elem::Int(literal), Elem::Int(term)) => {
+                if constant(declared).is_some() {
+                    parts.push(format!("(= {literal} {term})"));
+                }
+            }
+            (Elem::Record(_, a), Elem::Record(_, b))
+            | (Elem::Variant(_, a), Elem::Variant(_, b))
+            | (Elem::Sequence(a), Elem::Sequence(b)) => {
+                for (a, b) in a.iter().zip(b) {
+                    walk(a, b, parts);
+                }
+            }
+            _ => {}
+        }
+    }
+    for (a, b) in declared.iter().zip(row) {
+        walk(a, b, &mut parts);
     }
     and(parts)
 }

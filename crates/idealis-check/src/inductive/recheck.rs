@@ -6,7 +6,7 @@
 //! breaks the invariant; a step CTI when the state keeps it and the action
 //! instance leads to a state that breaks it.
 use super::Vc;
-use super::encode::{Elem, Set};
+use super::encode::{self, Elem, Set};
 use idealis_model::{Model, Shape};
 use serde_json::{Map, Value};
 
@@ -112,12 +112,12 @@ fn relation(
     shape: &Shape,
     ints: &mut Vec<i64>,
 ) -> Result<Value, String> {
-    let mut held_by = |key: Option<&str>, sort: &str| -> Result<Vec<Value>, String> {
+    let mut held_by = |key: Option<&Elem>, sort: &str| -> Result<Vec<Value>, String> {
         let mut items = Vec::new();
         for (guard, tuple) in &rows.0 {
             let elem = match (key, tuple.as_slice()) {
                 (None, [elem]) => elem,
-                (Some(key), [Elem::Atom(atom), elem]) if atom == key => elem,
+                (Some(key), [first, elem]) if first == key => elem,
                 _ => continue,
             };
             if present(solution, guard)? {
@@ -130,9 +130,26 @@ fn relation(
         Shape::Unary { sig, mult } => held(*mult, held_by(None, sig)?),
         Shape::Binary { from, to, mult } => {
             let mut object = Map::new();
-            for key in idealis_model::bindings::keys(model, from) {
+            // A record key is named by its JSON text (#385).
+            let keys: Vec<(String, Elem)> = if model.record(from).is_some() {
+                idealis_model::bindings::key_values(model, from)
+                    .iter()
+                    .map(|value| {
+                        (
+                            idealis_model::bindings::key(value),
+                            encode::data_elem(value),
+                        )
+                    })
+                    .collect()
+            } else {
+                idealis_model::bindings::keys(model, from)
+                    .into_iter()
+                    .map(|key| (key.clone(), Elem::Atom(key)))
+                    .collect()
+            };
+            for (name, key) in keys {
                 let items = held_by(Some(&key), to)?;
-                object.insert(key, held(*mult, items));
+                object.insert(name, held(*mult, items));
             }
             Value::Object(object)
         }
@@ -188,6 +205,23 @@ pub fn confirm(model: &Model, vc: &Vc, solution: &rusmt::Solution) -> Result<sup
     let low = ints.iter().copied().min().unwrap_or(0).min(0) - 2;
     let high = ints.iter().copied().max().unwrap_or(0).max(0) + 2;
     changed.scope.ints = Some((low, high));
+    // The wider scope has more values of a record key with an integer; the
+    // encoding holds none past `scope Int` (#385).
+    for rel in &changed.relations {
+        let Shape::Binary { from, mult, .. } = &rel.shape else {
+            continue;
+        };
+        if changed.record(from).is_none() {
+            continue;
+        }
+        let object = if rel.var { &mut state } else { &mut config };
+        if let Some(Value::Object(rows)) = object.get_mut(&rel.name) {
+            for value in idealis_model::bindings::key_values(&changed, from) {
+                rows.entry(idealis_model::bindings::key(&value))
+                    .or_insert_with(|| held(*mult, Vec::new()));
+            }
+        }
+    }
     let validator = crate::conform::Validator::new(&changed)?;
     let config = Value::Object(config);
     let state = Value::Object(state);

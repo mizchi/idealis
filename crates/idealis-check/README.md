@@ -1043,7 +1043,13 @@ Each invariant gets one answer:
   `scope Int`, as in the reference evaluator (plan 0177). Counts of atoms, `closure`, `reachableFrom`
   and `withoutKeys` are (plan 0176), as are memberships in ranges
   (`lo..hi`), a `choose` from a set known nonempty, and sets of integers
-  (plan 0177).
+  (plan 0177). A relation keyed by records (#385) has a row per key value,
+  every combination of its fields within `scope Int`, as in the reference
+  evaluator; a range sort whose ends a config fixes is its integers, so
+  without `--config` such a range is not encoded. A quantifier, `select`,
+  `sum` and `map` over a record sort run over its values or the rows of
+  their bounding set. A product with a factor that a fact or config fixes
+  is linear.
 - `error`: a CTI the reference semantics does not confirm.
 
 The exit status is 0 when every invariant is `inductive`, 1 for a confirmed
@@ -1051,7 +1057,8 @@ CTI, and 2 otherwise, also for a model without invariants.
 
 A set of integers has one Boolean per integer of `scope Int`, so its
 elements stay within the scope, and a step that would store one outside it
-is not taken. The report lists such relations under `bounded`: for them an
+is not taken; so does a relation keyed by records with an integer field.
+The report lists such relations under `bounded`: for them an
 answer covers the scope only, while the other integers stay unbounded. The prototype and
 its corpus run are in plan 0170.
 

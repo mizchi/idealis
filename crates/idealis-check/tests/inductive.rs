@@ -978,3 +978,54 @@ fn lemmas_may_be_found_by_blocking_ctis() {
         "{lemmas:?}"
     );
 }
+
+/// Shown inductive, alone or with lemmas: another invariant's CTI leaves
+/// an inductive one `relative` until the lemma search shows it.
+fn shown_inductive(report: &idealis_check::inductive::Report, name: &str) -> bool {
+    matches!(
+        answer(report, name),
+        Answer::Inductive | Answer::Strengthened
+    )
+}
+
+#[test]
+fn a_relation_keyed_by_records_of_atoms_has_a_row_per_record() {
+    let report = inductive(&fixture("fixtures/record-keys/damage.ideal", None), WORK);
+    assert!(shown_inductive(&report, "TwoStarsHitHarder"), "{report:?}");
+    assert!(shown_inductive(&report, "Total"), "{report:?}");
+    assert_eq!(answer(&report, "Alive"), Answer::NotInductive, "{report:?}");
+    assert!(report.bounded.is_empty(), "{report:?}");
+}
+
+#[test]
+fn a_relation_keyed_by_records_of_integers_is_keyed_within_the_scope() {
+    for config in ["tiny", "two"] {
+        let model = fixture("fixtures/record-keys/board.ideal", Some(config));
+        let report = inductive(&model, WORK);
+        assert!(shown_inductive(&report, "OnBoard"), "{config}: {report:?}");
+        // The CTI holds a key past the scope's other values only empty.
+        assert_eq!(
+            answer(&report, "NotFull"),
+            Answer::NotInductive,
+            "{config}: {report:?}"
+        );
+        assert_eq!(report.bounded, ["board"], "{config}: {report:?}");
+    }
+}
+
+#[test]
+fn a_key_of_a_range_a_config_fixes_has_a_row_per_cell() {
+    for config in ["tiny", "two"] {
+        let model = fixture("fixtures/record-keys/grid.ideal", Some(config));
+        let report = inductive(&model, WORK);
+        assert!(shown_inductive(&report, "Cells"), "{config}: {report:?}");
+        assert_eq!(
+            answer(&report, "NotFull"),
+            Answer::NotInductive,
+            "{config}: {report:?}"
+        );
+    }
+    // Without a config the range has no ends, so its cells are not finite.
+    let report = inductive(&fixture("fixtures/record-keys/grid.ideal", None), WORK);
+    assert_eq!(answer(&report, "Cells"), Answer::Unsupported, "{report:?}");
+}

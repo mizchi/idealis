@@ -607,7 +607,12 @@ struct Group {
 /// and `|post.x.revision|` after, and stands for the same slot.
 fn same_slot(a: &Elem, b: &Elem) -> bool {
     match (a, b) {
-        (Elem::Int(_), Elem::Int(_)) => true,
+        // The integers of a record key are literals, one key per value
+        // (#385); other integers are terms of their state.
+        (Elem::Int(_), Elem::Int(_)) => match (encode::constant(a), encode::constant(b)) {
+            (Some(a), Some(b)) => a == b,
+            _ => true,
+        },
         (Elem::Record(x, xs), Elem::Record(y, ys))
         | (Elem::Variant(x, xs), Elem::Variant(y, ys)) => {
             x == y && xs.len() == ys.len() && xs.iter().zip(ys).all(|(a, b)| same_slot(a, b))
@@ -746,12 +751,13 @@ fn rows(
     (out, groups, extra)
 }
 
-/// A value of `sort` in the model's syntax: an atom, or a record or a
-/// sequence of such values. Values with integers are not rows of finitely
-/// many.
+/// A value of `sort` in the model's syntax: an atom, a literal integer as a
+/// record key holds (#385), or a record or a sequence of such values.
+/// Values with other integers are not rows of finitely many.
 fn text(model: &idealis_model::Model, sort: &str, elem: &Elem) -> Option<String> {
     match elem {
         Elem::Atom(atom) => Some(atom.clone()),
+        Elem::Int(_) => encode::constant(elem).map(|value| value.to_string()),
         Elem::Record(name, values) => {
             let record = model.record(name)?;
             let fields: Option<Vec<String>> = record
