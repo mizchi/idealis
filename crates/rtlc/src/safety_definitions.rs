@@ -1039,21 +1039,14 @@ impl Metadata {
             })
     }
 
+    /// The bindings and `@` that a definition reads are its own: evaluation
+    /// enters its body without the caller's.
     pub(crate) fn is_closed_definition(&self, id: usize) -> bool {
-        self.is_closed(id, true)
-    }
-
-    pub(crate) fn is_closed_value_definition(&self, id: usize) -> bool {
-        self.is_closed(id, false)
-    }
-
-    fn is_closed(&self, id: usize, allow_lexical: bool) -> bool {
         let mut summaries = self.summaries[id].iter().flatten().peekable();
         summaries.peek().is_some()
             && summaries.all(|summary| {
                 !summary.contextual
                     && !summary.stateful
-                    && (allow_lexical || !summary.lexical)
                     && summary.parameters.is_empty()
                     && summary.captures.is_empty()
             })

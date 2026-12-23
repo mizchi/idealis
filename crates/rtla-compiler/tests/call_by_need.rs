@@ -616,14 +616,14 @@ fn let_controls_keep_their_work_and_responses() {
         ("unread-error", "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nOp(n) == LET bad == CHOOSE y \\in {} : TRUE IN LET ok == n + 1 IN ok\nInit == x = 0\nNext == x' = x\nInv == Op(x) >= 0\n====\n".to_string(), "complete states=1 generated=2 work=9"),
         ("read-choose-error", "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nOp(n) == LET bad == CHOOSE y \\in {} : TRUE IN bad + n\nInit == x = 0\nNext == x' = x\nInv == Op(x) >= 0\n====\n".to_string(), "error protocol: CHOOSE: no element of the domain satisfied the predicate"),
         ("read-assert-error", "---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nOp(n) == LET bad == Assert(n > 100, \"boom\") IN LET ok == bad /\\ bad IN ok\nInit == x = 0\nNext == x' = x\nInv == Op(x)\n====\n".to_string(), "error protocol: TLC assertion failed: String(\"boom\")"),
-        ("lazy-function", "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nOp(n) == LET f == [i \\in 0..n |-> IF i = 1 THEN CHOOSE y \\in {} : TRUE ELSE i] IN f[0] + f[n]\nInit == x = 0\nNext == x' = x\nInv == Op(2) = 2\n====\n".to_string(), "complete states=1 generated=2 work=26"),
+        ("lazy-function", "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nOp(n) == LET f == [i \\in 0..n |-> IF i = 1 THEN CHOOSE y \\in {} : TRUE ELSE i] IN f[0] + f[n]\nInit == x = 0\nNext == x' = x\nInv == Op(2) = 2\n====\n".to_string(), "complete states=1 generated=2 work=16"),
         ("257-nodes", "---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nOp(n) == LET s == {i + n : i \\in 1..256} IN Cardinality(s) + Cardinality(s)\nInit == x = 0\nNext == x' = x\nInv == Op(x) = 512\n====\n".to_string(), "complete states=1 generated=2 work=1545"),
         ("membership", "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nOp(n) == LET S == {n, n + 1} IN n \\in S /\\ (n + 1) \\in S\nInit == x = 0\nNext == x' = x\nInv == Op(x)\n====\n".to_string(), "complete states=1 generated=2 work=23"),
         ("capture-less", "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nCl == 1 + 2
 St == x + 1
 Op(n) == Cl + Cl + St + St + n
 Z == Cl + Cl + St + St\nInit == x = 0\nNext == x' = x\nInv == Op(x) >= 0 /\\ Z > 0\n====\n".to_string(), "complete states=1 generated=2 work=16"),
-        ("selector-fold", "---- MODULE M ----\nEXTENDS Integers, Apalache\nVARIABLE x\nPick(n, acc, e) == IF e.tag = \"ClearX\" THEN (LET r == e.value + n IN r + 1) ELSE acc\nInit == x = 0\nNext == x' = x\nInv == LET n == 1 IN ApaFoldSet(LAMBDA acc, e: Pick(n, acc, e), 0, {[tag |-> \"ClearX\", value |-> 7], [tag |-> \"StoreX\", value |-> 3]}) = 9\n====\n".to_string(), "complete states=1 generated=2 work=107"),
+        ("selector-fold", "---- MODULE M ----\nEXTENDS Integers, Apalache\nVARIABLE x\nPick(n, acc, e) == IF e.tag = \"ClearX\" THEN (LET r == e.value + n IN r + 1) ELSE acc\nInit == x = 0\nNext == x' = x\nInv == LET n == 1 IN ApaFoldSet(LAMBDA acc, e: Pick(n, acc, e), 0, {[tag |-> \"ClearX\", value |-> 7], [tag |-> \"StoreX\", value |-> 3]}) = 9\n====\n".to_string(), "complete states=1 generated=2 work=60"),
     ];
     let mut found = vec![];
     for (label, source, expected) in cases {
@@ -979,6 +979,55 @@ fn closed_constants_of_two_hundred_fifty_six_nodes_are_evaluated_once() {
             CONFIG,
             IrVersion::V2,
         ),
+    );
+}
+
+/// Definitions that bind variables of their own, each worth 8.
+const BINDING: [(&str, &str); 6] = [
+    ("interval", "C == Cardinality(1..8)"),
+    ("filter", "C == Cardinality({i \\in 1..20 : i <= 8})"),
+    ("map", "C == Cardinality({i * i : i \\in 1..8})"),
+    ("choose", "C == CHOOSE i \\in 1..20 : i >= 8 /\\ i <= 8"),
+    (
+        "quantifier",
+        "C == IF \\A i \\in 1..8 : \\E j \\in 1..8 : i = j THEN 8 ELSE 0",
+    ),
+    (
+        "except",
+        "C == Cardinality({[i \\in 1..3 |-> i] , [[i \\in 1..3 |-> i] EXCEPT ![1] = @ + 1]}) + 6",
+    ),
+];
+
+#[test]
+fn closed_constants_with_their_own_bindings_are_evaluated_once() {
+    let shapes: [(&str, Shape); 4] = [
+        ("operator", in_operator),
+        ("named invariant", in_named_invariant),
+        ("action root", at_action_root),
+        ("let", in_let_with_capture),
+    ];
+    for (constant, definition) in BINDING {
+        for (label, shape) in shapes {
+            assert_evaluated_once(
+                &format!("{constant}, {label}"),
+                &closed_differences(definition, shape, &REFERENCES),
+            );
+        }
+        assert_evaluated_once(
+            &format!("{constant}, states"),
+            &closed_differences(definition, across_states, &[1, 4, 16]),
+        );
+    }
+}
+
+/// A binding outside the definition reaches it only as an argument.
+#[test]
+fn definitions_that_use_an_outer_binding_keep_one_value_per_binding() {
+    let body = "C(n) == {i \\in 1..8 : i <= n}\nF(v) == LET S == {i \\in 1..8 : i <= v} IN Cardinality(S)\nInit == x = 0\nNext == x' = (x + 1) % 4\nInv == \\A n \\in 1..4 : Cardinality(C(n)) = n /\\ F(n) = n /\\ F(x) = x";
+    let observed = outcome(closed_module("", body), CONFIG, WIDE);
+    assert!(
+        observed.starts_with("complete states=4 generated=5 "),
+        "{observed}"
     );
 }
 
