@@ -231,6 +231,10 @@ pub fn strengthen(
         invariants.push((name.to_owned(), before, after));
     }
     let steps = encoder.steps(&pre, &post).ok()?;
+    // Lemmas are sought for models whose evaluation cannot fail (#320).
+    if encoder.faults() != "false" || steps.iter().any(|step| step.fault != "false") {
+        return None;
+    }
     let pre_mult = encoder.multiplicities(&pre);
     let post_mult = encoder.multiplicities(&post);
     let base = and([and(encoder.decls.facts.clone()), and(facts), pre_mult]);

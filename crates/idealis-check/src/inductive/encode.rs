@@ -913,6 +913,9 @@ pub struct Encoder<'m> {
     closures: BTreeMap<String, Set>,
     /// Each ranked reach built so far, to relate it to the later ones.
     reaches: Vec<Reach>,
+    /// Conditions under which an evaluation encoded so far fails, as a
+    /// `choose` from an empty set does in the reference semantics (#320).
+    faults: Vec<String>,
 }
 
 /// A ranked reach: its nodes and their membership, and the rows that may
@@ -943,7 +946,27 @@ impl<'m> Encoder<'m> {
             closures: BTreeMap::new(),
             reaches: Vec::new(),
             fresh: 0,
+            faults: Vec::new(),
         }
+    }
+
+    /// The condition under which an evaluation encoded since the last call
+    /// fails (#320): `false` when none can.
+    pub fn faults(&mut self) -> String {
+        or(std::mem::take(&mut self.faults))
+    }
+
+    /// `encode`, whose evaluation fails only where `cond` holds: the
+    /// reference evaluates that part only there, as the right side of an
+    /// `and` after the left side holds.
+    fn under<T>(&mut self, cond: &str, encode: impl FnOnce(&mut Self) -> R<T>) -> R<T> {
+        let mark = self.faults.len();
+        let out = encode(self)?;
+        let fault = or(self.faults.split_off(mark));
+        if fault != "false" {
+            self.faults.push(and([cond.to_owned(), fault]));
+        }
+        Ok(out)
     }
 
     /// The one integer of a set, with whether it has one. A set with several
@@ -1368,10 +1391,13 @@ impl<'m> Encoder<'m> {
             Expr::If(cond, then, other) => {
                 let cond = self.formula(cond, env)?;
                 let mut out = Vec::new();
-                for (guard, tuple) in self.expr(then, env)?.0 {
+                for (guard, tuple) in self.under(&cond, |this| this.expr(then, env))?.0 {
                     out.push((and([cond.clone(), guard]), tuple));
                 }
-                for (guard, tuple) in self.expr(other, env)?.0 {
+                for (guard, tuple) in self
+                    .under(&not(cond.clone()), |this| this.expr(other, env))?
+                    .0
+                {
                     out.push((and([not(cond.clone()), guard]), tuple));
                 }
                 Set(out).normalize()
@@ -1439,7 +1465,8 @@ impl<'m> Encoder<'m> {
                 for (within, elem) in domain {
                     let mut inner = env.clone();
                     inner.bound.insert(var.clone(), elem.clone());
-                    out.push((and([within, self.formula(pred, &inner)?]), vec![elem]));
+                    let holds = self.under(&within, |this| this.formula(pred, &inner))?;
+                    out.push((and([within, holds]), vec![elem]));
                 }
                 Set(out)
             }
@@ -1458,7 +1485,7 @@ impl<'m> Encoder<'m> {
                     }
                     let mut inner = env.clone();
                     inner.bound.insert(var.clone(), elem.clone());
-                    let set = self.expr(body, &inner)?;
+                    let set = self.under(guard, |this| this.expr(body, &inner))?;
                     let (present, value) = self.scalar(&set)?;
                     // The reference reports a missing value as an error;
                     // here the sum is then absent.
@@ -1483,7 +1510,8 @@ impl<'m> Encoder<'m> {
                     };
                     let mut inner = env.clone();
                     inner.bound.insert(var.clone(), key.clone());
-                    for (value_guard, value) in self.expr(body, &inner)?.0 {
+                    for (value_guard, value) in self.under(guard, |this| this.expr(body, &inner))?.0
+                    {
                         let mut row = vec![key.clone()];
                         row.extend(value);
                         out.push((and([guard.clone(), value_guard]), row));
@@ -1515,9 +1543,11 @@ impl<'m> Encoder<'m> {
                 // encoding would let such a step pass (plan 0177).
                 let set = self.expr(set, env)?;
                 // A row present in every state, as of `-2..1`, also shows
-                // the set nonempty.
+                // the set nonempty. Otherwise an empty set is a fault, which
+                // a condition answers as a CTI rather than an empty value
+                // (#320).
                 if !*nonempty && !set.0.iter().any(|(guard, _)| guard == "true") {
-                    return Err("a choose from a set not known nonempty".into());
+                    self.faults.push(not(set.some()));
                 }
                 if is_int(sort) {
                     return self.extremum(set, false);
@@ -1924,15 +1954,27 @@ impl<'m> Encoder<'m> {
             }
             Formula::Empty(e) => not(self.expr(e, env)?.some()),
             Formula::Not(inner) => not(self.formula(inner, env)?),
+            // Each part is evaluated only after the ones before it hold, the
+            // right side of `or` only after the left fails, and of
+            // `implies` only after the left holds, as in the reference.
             Formula::And(parts) => {
                 let mut out = Vec::new();
                 for part in parts {
-                    out.push(self.formula(part, env)?);
+                    let before = and(out.clone());
+                    out.push(self.under(&before, |this| this.formula(part, env))?);
                 }
                 and(out)
             }
-            Formula::Or(a, b) => or([self.formula(a, env)?, self.formula(b, env)?]),
-            Formula::Implies(a, b) => implies(self.formula(a, env)?, self.formula(b, env)?),
+            Formula::Or(a, b) => {
+                let a = self.formula(a, env)?;
+                let b = self.under(&not(a.clone()), |this| this.formula(b, env))?;
+                or([a, b])
+            }
+            Formula::Implies(a, b) => {
+                let a = self.formula(a, env)?;
+                let b = self.under(&a, |this| this.formula(b, env))?;
+                implies(a, b)
+            }
             Formula::Quantified(quantifier, var, sort, Some(bound), body) if is_int(sort) => {
                 // Over a set of literal integers, such as a set of integers
                 // within the scope, one instance per element (plan 0177).
@@ -1947,7 +1989,7 @@ impl<'m> Encoder<'m> {
                     }
                     let mut inner = env.clone();
                     inner.bound.insert(var.clone(), elem.clone());
-                    let body = self.formula(body, &inner)?;
+                    let body = self.under(guard, |this| this.formula(body, &inner))?;
                     parts.push(match quantifier {
                         Quantifier::All => implies(guard.clone(), body),
                         Quantifier::Some => and([guard.clone(), body]),
@@ -1993,7 +2035,7 @@ impl<'m> Encoder<'m> {
                 for (within, elem) in domain {
                     let mut inner = env.clone();
                     inner.bound.insert(var.clone(), elem.clone());
-                    let body = self.formula(body, &inner)?;
+                    let body = self.under(&within, |this| this.formula(body, &inner))?;
                     parts.push(match quantifier {
                         Quantifier::All => implies(within, body),
                         Quantifier::Some => and([within, body]),
@@ -2254,6 +2296,7 @@ impl<'m> Encoder<'m> {
     pub fn steps(&mut self, pre: &State, post: &State) -> R<Vec<Step>> {
         let mut out = Vec::new();
         for action in &self.model.actions {
+            let mark = self.faults.len();
             let mut instances: Vec<Vec<(String, Elem)>> = vec![Vec::new()];
             for (param, sort) in &action.params {
                 let mut next = Vec::new();
@@ -2307,15 +2350,21 @@ impl<'m> Encoder<'m> {
                 }
                 instances = next;
             }
+            // A domain fails for every instance.
+            let domains = or(self.faults.split_off(mark));
             for args in instances {
                 let env = Env {
                     state: pre,
                     bound: args.iter().cloned().collect(),
                 };
+                let mark = self.faults.len();
                 let mut guard = Vec::new();
                 for formula in &action.guards {
-                    guard.push(self.formula(formula, &env)?);
+                    let before = and(guard.clone());
+                    guard.push(self.under(&before, |this| this.formula(formula, &env))?);
                 }
+                let guard_fault = or(self.faults.split_off(mark));
+                let held = and(guard.clone());
                 let mut frame = Vec::new();
                 for relation in self.model.vars() {
                     let after = &post.relations[&relation.name];
@@ -2329,11 +2378,14 @@ impl<'m> Encoder<'m> {
                     };
                     frame.push(self.equal(&relation.shape, after, &value)?);
                 }
+                let update = or(self.faults.split_off(mark));
+                let fault = or([domains.clone(), guard_fault, and([held, update])]);
                 out.push(Step {
                     action: action.name.clone(),
                     args,
                     guard: and(guard),
                     update: and(frame),
+                    fault,
                 });
             }
         }
@@ -2542,6 +2594,9 @@ pub struct Step {
     pub args: Vec<(String, Elem)>,
     pub guard: String,
     pub update: String,
+    /// When evaluating the guard, or the update once the guard holds,
+    /// fails (#320).
+    pub fault: String,
 }
 
 fn variant_name(expr: &Expr) -> String {

@@ -1025,7 +1025,16 @@ Each invariant gets one answer:
   initial state): a counterexample to induction. Its state keeps the
   invariants but need not be reachable, so an invariant that holds within the
   scope can still be not inductive and need strengthening. The CTI is
-  confirmed by the reference semantics before it is reported.
+  confirmed by the reference semantics before it is reported. A `choose`
+  from an empty set is an evaluation error there (#320), so a state or step
+  where an invariant, the initial condition or a step would choose from an
+  empty set is a CTI too, with the error as its `reason`. As in the
+  reference evaluator, the parts of `and` are evaluated in order while
+  they hold, the right side of `or` only when the left fails and of
+  `implies` only when the left holds, so a `choose` behind a false premise
+  is no error. A quantifier's body counts as evaluated for every element,
+  which may leave an `error` where the reference evaluator stops early.
+  Lemmas are not sought for such a model.
 - `budget`: rusmt ran out of `--max-work` (default 200,000,000 per condition).
   rusmt solves each condition with clause learning (`solve_cdcl`), so
   `budget` follows the size of the problem rather than the number of
@@ -1034,15 +1043,15 @@ Each invariant gets one answer:
   variables. Sums such as `x + y <= 10` are linear integer arithmetic, which
   rusmt decides by simplex and branch and bound (plan 0177).
 - `unsupported`: the invariant is outside the fragment, with the `reason`.
-  The other invariants are checked without assuming it. A `choose` from a
-  set that may be empty, relations from integers, sets of records with integer fields, and types with more
+  The other invariants are checked without assuming it. Relations from
+  integers, sets of records with integer fields, and types with more
   than 4096 values per slot are not encoded. Records and data are tuples
   of their fields, and their refinements hold in every state; a variant
   value is its tag and payload, and a sequence its elements up to `max`.
   A quantifier over `Int` or `Nat` without a range runs over the values of
   `scope Int`, as in the reference evaluator (plan 0177). Counts of atoms, `closure`, `reachableFrom`
   and `withoutKeys` are (plan 0176), as are memberships in ranges
-  (`lo..hi`), a `choose` from a set known nonempty, and sets of integers
+  (`lo..hi`), `choose`, and sets of integers
   (plan 0177). A relation keyed by records (#385) has a row per key value,
   every combination of its fields within `scope Int`, as in the reference
   evaluator; a range sort whose ends a config fixes is its integers, so

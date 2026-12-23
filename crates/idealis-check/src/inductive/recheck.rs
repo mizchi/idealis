@@ -156,7 +156,13 @@ fn relation(
     })
 }
 
-pub fn confirm(model: &Model, vc: &Vc, solution: &rusmt::Solution) -> Result<super::Cti, String> {
+/// The CTI of a solution once the reference semantics confirms it, with the
+/// evaluation error it shows when the CTI is one (#320).
+pub fn confirm(
+    model: &Model,
+    vc: &Vc,
+    solution: &rusmt::Solution,
+) -> Result<(super::Cti, Option<String>), String> {
     let mut ints = Vec::new();
     let mut config = Map::new();
     let mut state = Map::new();
@@ -235,13 +241,24 @@ pub fn confirm(model: &Model, vc: &Vc, solution: &rusmt::Solution) -> Result<sup
         state: state.clone(),
         command: vc.step.as_ref().map(|_| Value::Object(command.clone())),
     };
+    // A `choose` from an empty set is the one fault the encoding states.
+    let fault = |error: &crate::conform::ValidationError| match error {
+        crate::conform::ValidationError::Domain(message)
+            if message.contains("choose from an empty set") =>
+        {
+            Some(message.clone())
+        }
+        _ => None,
+    };
     match (&vc.step, validator.start(&config, &state)) {
-        (None, Err(error)) if breaks(&error) => Ok(cti),
+        (None, Err(error)) if breaks(&error) => Ok((cti, None)),
+        (None, Err(error)) if fault(&error).is_some() => Ok((cti, fault(&error))),
         (None, Err(error)) => Err(format!("start: {error}")),
         (None, Ok(_)) => Err(format!("the initial state keeps the invariant: {state}")),
         (Some(_), Err(error)) => Err(format!("start: {error} ({state})")),
         (Some(_), Ok(session)) => match session.validate(&Value::Object(command.clone())) {
-            Err(error) if breaks(&error) => Ok(cti),
+            Err(error) if breaks(&error) => Ok((cti, None)),
+            Err(error) if fault(&error).is_some() => Ok((cti, fault(&error))),
             Err(error) => Err(format!(
                 "step: {error} ({state} {})",
                 Value::Object(command)

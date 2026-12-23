@@ -394,20 +394,47 @@ fn a_choose_from_a_set_known_nonempty_takes_the_first_atom() {
 }
 
 #[test]
-fn a_choose_that_may_be_empty_is_outside_the_fragment() {
+fn a_step_that_chooses_from_an_empty_set_is_a_confirmed_cti() {
     // The reference semantics reports choosing from an empty set as an
-    // error; the encoding would read it as an empty value.
+    // error; the step is not left out as if its guard were false.
     let source = PICK.replace("guard { some idle }\n", "");
     let report = inductive(&idealis_model::parse(&source).unwrap(), WORK);
-    assert_eq!(report.status, Answer::Unsupported, "{report:?}");
+    let invariant = &report.invariants[0];
+    assert_eq!(invariant.answer, Answer::NotInductive, "{report:?}");
     assert!(
-        report.invariants[0]
-            .reason
-            .as_deref()
-            .unwrap()
-            .contains("choose"),
+        invariant.reason.as_deref().unwrap_or("").contains("choose"),
         "{report:?}"
     );
+}
+
+#[test]
+fn an_invariant_that_may_choose_from_an_empty_set_is_not_shown() {
+    for (path, name) in [
+        ("fixtures/choose/verify-invariant.ideal", "I"),
+        ("fixtures/choose/empty-property.ideal", "FirstIsJ1"),
+        ("fixtures/choose/empty-update.ideal", "NothingRuns"),
+    ] {
+        let report = inductive(&fixture(path, None), WORK);
+        assert_eq!(
+            answer(&report, name),
+            Answer::NotInductive,
+            "{path}: {report:?}"
+        );
+    }
+}
+
+#[test]
+fn a_choose_behind_a_false_premise_is_not_evaluated() {
+    // `W1 in idle implies first = W1` reads `first`, a choose from `idle`,
+    // only when `idle` holds W1, as the reference evaluator does.
+    let report = inductive(&fixture("fixtures/choose/places.ideal", None), WORK);
+    for name in ["FirstIsIdle", "W1BeforeOthers"] {
+        assert_eq!(
+            answer(&report, name),
+            Answer::Inductive,
+            "{name}: {report:?}"
+        );
+    }
 }
 
 /// A counter clamped to a range set by a rel (plan 0177).

@@ -10,7 +10,7 @@ mod encode;
 mod recheck;
 mod strengthen;
 
-use encode::{Elem, Encoder, and, not};
+use encode::{Elem, Encoder, and, not, or};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -105,14 +105,22 @@ fn conditions(model: &idealis_model::Model) -> Result<Conditions, String> {
     let pre = encoder.state("pre", None)?;
     let post = encoder.state("post", Some(&pre))?;
     let rows = std::sync::Arc::new(pre.relations.clone());
+    // A fault in a fact, the initial condition, a step or an invariant is
+    // an evaluation error of the reference semantics, never a pass (#320):
+    // each condition also holds where one occurs.
+    encoder.faults();
     let mut facts = Vec::new();
     for fact in &model.facts {
         facts.push(encoder.holds(fact, &pre)?);
     }
+    let facts_fault = encoder.faults();
+    // Every candidate state is tested against the initial condition, so a
+    // fault in any of them stops the search.
     let mut init = Vec::new();
     for formula in &model.init {
         init.push(encoder.holds(formula, &pre)?);
     }
+    let init_fault = encoder.faults();
     // An invariant outside the fragment is left out, also from the
     // assumptions of the others: assuming less keeps their answers sound
     // (plan 0177).
@@ -121,9 +129,13 @@ fn conditions(model: &idealis_model::Model) -> Result<Conditions, String> {
     let mut before = Vec::new();
     let mut after = Vec::new();
     for (name, formula, assumed) in encode::invariants(model) {
-        let encoded = encoder
-            .holds(formula, &pre)
-            .and_then(|pre| Ok((pre, encoder.holds(formula, &post)?)));
+        // Kept and evaluated without a fault, before and after.
+        let encoded = encoder.holds(formula, &pre).and_then(|holds| {
+            let pre = and([not(encoder.faults()), holds]);
+            let holds = encoder.holds(formula, &post)?;
+            Ok((pre, and([not(encoder.faults()), holds])))
+        });
+        encoder.faults();
         match encoded {
             Ok((pre, post)) => {
                 invariants.push((name, formula, assumed));
@@ -141,7 +153,8 @@ fn conditions(model: &idealis_model::Model) -> Result<Conditions, String> {
     // Built last: encoding declares auxiliary variables with their facts.
     let pre_mult = encoder.multiplicities(&pre);
     let post_mult = encoder.multiplicities(&post);
-    let base = and([and(encoder.decls.facts.clone()), and(facts), pre_mult]);
+    let declared = and([and(encoder.decls.facts.clone()), pre_mult]);
+    let facts = and(facts);
     let assumed = and(invariants
         .iter()
         .zip(&before)
@@ -156,9 +169,17 @@ fn conditions(model: &idealis_model::Model) -> Result<Conditions, String> {
             step: None,
             state: rows.clone(),
             script: script(and([
-                base.clone(),
-                and(init.clone()),
-                not(before[index].clone()),
+                declared.clone(),
+                or([
+                    facts_fault.clone(),
+                    and([
+                        facts.clone(),
+                        or([
+                            init_fault.clone(),
+                            and([and(init.clone()), not(before[index].clone())]),
+                        ]),
+                    ]),
+                ]),
             ])),
         });
         for step in &steps {
@@ -167,15 +188,27 @@ fn conditions(model: &idealis_model::Model) -> Result<Conditions, String> {
                 step: Some((step.action.clone(), step.args.clone())),
                 state: rows.clone(),
                 script: script(and([
-                    base.clone(),
-                    assumed.clone(),
-                    // The invariant itself is the induction hypothesis, also
-                    // when it is not assumed for the others.
-                    before[index].clone(),
-                    step.guard.clone(),
-                    step.update.clone(),
-                    post_mult.clone(),
-                    not(after[index].clone()),
+                    declared.clone(),
+                    or([
+                        facts_fault.clone(),
+                        and([
+                            facts.clone(),
+                            assumed.clone(),
+                            // The invariant itself is the induction
+                            // hypothesis, also when it is not assumed for
+                            // the others.
+                            before[index].clone(),
+                            or([
+                                step.fault.clone(),
+                                and([
+                                    step.guard.clone(),
+                                    step.update.clone(),
+                                    post_mult.clone(),
+                                    not(after[index].clone()),
+                                ]),
+                            ]),
+                        ]),
+                    ]),
                 ])),
             });
         }
@@ -359,7 +392,7 @@ fn in_scope(model: &idealis_model::Model, work: u32) -> Report {
                     }
                 });
                 match small.map(|solution| recheck::confirm(model, vc, &solution)) {
-                    Some(Ok(cti)) => (Answer::NotInductive, None, Some(cti)),
+                    Some(Ok((cti, fault))) => (Answer::NotInductive, fault, Some(cti)),
                     Some(Err(reason)) => (
                         Answer::Error,
                         Some(format!(
