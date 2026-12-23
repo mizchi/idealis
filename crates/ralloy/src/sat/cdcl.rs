@@ -174,6 +174,15 @@ impl Solver {
             clause_index = self.reasons[var(lit)].expect("implied literal");
         };
         learnt[0] = negate(asserting);
+        let mut kept = 1;
+        for position in 1..learnt.len() {
+            let lit = learnt[position];
+            if !self.implied_by(lit, &mut seen) {
+                learnt[kept] = lit;
+                kept += 1;
+            }
+        }
+        learnt.truncate(kept);
         let jump = learnt[1..]
             .iter()
             .map(|lit| self.levels[var(*lit)])
@@ -187,6 +196,38 @@ impl Solver {
         }
         self.increment *= 1.05;
         (learnt, jump)
+    }
+    /// Whether `lit` of a learnt clause follows from the clause's other
+    /// literals (`seen`) through reasons, so it can be dropped (MiniSat's
+    /// recursive minimization). Proven variables are marked seen.
+    fn implied_by(&self, lit: Lit, seen: &mut [bool]) -> bool {
+        let Some(reason) = self.reasons[var(lit)] else {
+            return false;
+        };
+        let mut stack = vec![reason];
+        let mut proven = Vec::new();
+        while let Some(clause) = stack.pop() {
+            for &other in &self.clauses[clause] {
+                let variable = var(other);
+                if seen[variable] || self.levels[variable] == 0 || variable == var(lit) {
+                    continue;
+                }
+                match self.reasons[variable] {
+                    Some(next) => {
+                        seen[variable] = true;
+                        proven.push(variable);
+                        stack.push(next);
+                    }
+                    None => {
+                        for variable in proven {
+                            seen[variable] = false;
+                        }
+                        return false;
+                    }
+                }
+            }
+        }
+        true
     }
     fn bump(&mut self, variable: usize) {
         self.activity[variable] += self.increment;

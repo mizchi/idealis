@@ -219,42 +219,84 @@ impl Circuit {
 
     /// Tseitin encoding of `root` asserted true. Returns the solver and, per
     /// circuit input in creation order, its solver variable.
+    /// Tseitin encoding where an and node used once, without negation, is
+    /// merged into its user, so a chain of binary ands is one n-ary and:
+    /// every propagation through the chain would otherwise be counted.
     pub(crate) fn encode(&self, root: Gate) -> (Solver, Vec<Option<usize>>) {
-        let mut variables: Vec<Option<usize>> = vec![None; self.nodes.len()];
-        let mut order = Vec::new();
+        // References to each node; a negated one counts twice, so a count
+        // of one is a single plain use.
+        let mut uses = vec![0usize; self.nodes.len()];
+        let mut reached = vec![false; self.nodes.len()];
         let mut stack = vec![(root >> 1) as usize];
         while let Some(node) = stack.pop() {
-            if node == 0 || variables[node].is_some() {
+            if node == 0 || std::mem::replace(&mut reached[node], true) {
                 continue;
             }
-            variables[node] = Some(order.len());
-            order.push(node);
             if let Some((left, right)) = self.nodes[node] {
-                stack.push((left >> 1) as usize);
-                stack.push((right >> 1) as usize);
+                for gate in [left, right] {
+                    uses[(gate >> 1) as usize] += 1 + (gate as usize & 1);
+                    stack.push((gate >> 1) as usize);
+                }
             }
         }
-        let literal = |gate: Gate| -> Option<Lit> {
+        let merged = |gate: Gate| {
             let node = (gate >> 1) as usize;
-            variables[node].map(|variable| (variable as Lit) << 1 | (gate & 1))
+            gate & 1 == 0 && uses[node] == 1 && self.nodes[node].is_some()
+        };
+        let mut variables: Vec<Option<usize>> = vec![None; self.nodes.len()];
+        let mut order = Vec::new();
+        for node in 1..self.nodes.len() {
+            if reached[node] && (node == (root >> 1) as usize || !merged((node as Gate) << 1)) {
+                variables[node] = Some(order.len());
+                order.push(node);
+            }
+        }
+        let literal = |gate: Gate| -> Lit {
+            let node = (gate >> 1) as usize;
+            (variables[node].expect("encoded node") as Lit) << 1 | (gate & 1)
         };
         let mut solver = Solver::new(order.len());
         match root {
             FALSE => solver.add(&[]),
             TRUE => {}
-            _ => solver.add(&[literal(root).expect("encoded root")]),
+            _ => solver.add(&[literal(root)]),
         }
-        for &node in &order {
-            if let Some((left, right)) = self.nodes[node] {
-                let output = (variables[node].expect("encoded node") as Lit) << 1;
-                // Inputs of a folded gate are never constants.
-                let (left, right) = (
-                    literal(left).expect("encoded input"),
-                    literal(right).expect("encoded input"),
-                );
-                solver.add(&[negate(output), left]);
-                solver.add(&[negate(output), right]);
-                solver.add(&[output, negate(left), negate(right)]);
+        // Per node: whether it is needed true (bit 0) or false (bit 1).
+        let mut polarity = vec![0u8; self.nodes.len()];
+        polarity[(root >> 1) as usize] = 1 << (root & 1);
+        let mut leaves = Vec::new();
+        for &node in order.iter().rev() {
+            let Some((left, right)) = self.nodes[node] else {
+                continue;
+            };
+            let output = (variables[node].expect("encoded node") as Lit) << 1;
+            leaves.clear();
+            let mut pending = vec![left, right];
+            while let Some(gate) = pending.pop() {
+                match self.nodes[(gate >> 1) as usize] {
+                    // Inputs of a folded gate are never constants.
+                    Some((left, right)) if merged(gate) => pending.extend([left, right]),
+                    _ => leaves.push(gate),
+                }
+            }
+            let needed = polarity[node];
+            for &leaf in &leaves {
+                let flip = if leaf & 1 == 1 {
+                    (needed << 1 | needed >> 1) & 3
+                } else {
+                    needed
+                };
+                polarity[(leaf >> 1) as usize] |= flip;
+            }
+            if needed & 1 == 1 {
+                for &leaf in &leaves {
+                    solver.add(&[negate(output), literal(leaf)]);
+                }
+            }
+            if needed & 2 == 2 {
+                let mut wide: Vec<Lit> = leaves.iter().map(|&leaf| negate(literal(leaf))).collect();
+                wide.push(output);
+                solver.add(&wide);
             }
         }
         let inputs = self
