@@ -148,7 +148,9 @@ fn size(expression: &Expr) -> usize {
         | Expr::Sequence(_, values)
         | Expr::SetLiteral(values)
         | Expr::Call(_, values) => values.iter().map(size).sum(),
-        Expr::With(..) | Expr::Row(..) => unreachable!("removed by type checking"),
+        Expr::With(..) | Expr::Row(..) | Expr::Match(..) => {
+            unreachable!("removed by type checking")
+        }
     }
 }
 
@@ -312,7 +314,11 @@ impl Unroller<'_> {
             Expr::Record(_, values) | Expr::Sequence(_, values) => values
                 .iter_mut()
                 .try_for_each(|value| self.expression(value, phase)),
-            Expr::SetLiteral(_) | Expr::Call(..) | Expr::With(..) | Expr::Row(..) => {
+            Expr::SetLiteral(_)
+            | Expr::Call(..)
+            | Expr::With(..)
+            | Expr::Row(..)
+            | Expr::Match(..) => {
                 unreachable!("removed by type checking")
             }
         }

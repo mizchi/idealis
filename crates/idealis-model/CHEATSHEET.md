@@ -136,6 +136,31 @@ update {
 }
 ```
 
+enum のメンバーや `variant` のタグごとに分けるときは `match` を使う（#396）。すべてのメンバーを1回ずつ書かないと誤りになるので、後からメンバーを増やしたときに、直す場所がエラーで分かる。[例](../../fixtures/match/orders.ideal)
+
+```text
+derive price(p: Plan) = match p {
+  Basic => 3
+  Plus | Trial => 2
+  Staff => 0
+}
+behavior step(to: Desk) {
+  update {
+    match order {
+      Open => { order = Paid(price(plan)) }
+      Paid(amount) => { gold = gold + amount, order = Sent(to) }
+      Sent(_) => {}
+    }
+  }
+}
+```
+
+- 対象は1つの値。`lone` の値は、`if { some e } then match e { … } else …` のように先に確かめる。
+- 値の腕には条件も書ける（`Basic => gold > 0`）。`match` は条件の位置にも置ける。更新の腕は `{ 代入 }` で、代入しない変数は値を保つ。
+- `Paid(amount) =>` の `amount` は、その腕の中だけでタグの値を指す。使わないときは `Paid =>` か `Paid(_) =>` と書く。`Open | Sent =>` のように並べたタグの値には名前を付けられない。
+- 残り全部を受ける `else` や `_` はない。同じ扱いにするメンバーを `|` で並べる。
+- 腕に `expect unreachable "理由"` を置け、`branches` は腕ごとの条件を分岐として報告する。
+
 #### 条件を Bool 値として書く
 
 Bool 値を書く位置には条件をそのまま書ける。`bool { 条件 }` と同じ意味で、検査済みモデルと IR も同じになる。
@@ -637,13 +662,13 @@ model RepeatedRead {
 
 `variant` はタグごとに必要な値が異なる場合に使う。注文では未処理を `Pending()`、確定を `Captured(Receipt { units: 2 })` と書く。`payload(order.payment, Captured)` は、注文のタグが `Captured` のとき領収書を返し、別のタグのとき空になる。
 
-`payload` の結果は高々1つの値なので、guard に `is(status, Shipped)` や `some payload(status, Shipped)` を置いても、`let` に束縛しても、構築子には渡せない。`Delivered(payload(status, Shipped))` は型エラー（`expected one Carrier`）。タグを替えて中の値を引き継ぐには、値を引数で受けて guard で照合する（`behavior deliver(c: Carrier) { guard { status = Shipped(c) } update { status = Delivered(c) } }`）か、引数を増やせないときは値の `if` で分ける（`status = if { status = Shipped(Post) } then Delivered(Post) else Delivered(Courier)`）。条件や比較には `payload` をそのまま書ける。[注文モデル](../../examples/model-patterns/checkout/checkout.ideal)
+`payload` の結果は高々1つの値なので、構築子に渡すときや計算に使うときは、先にタグを確かめる（#396）。`guard { is(status, Shipped) }` の後の更新、`if { is(status, Shipped) }` の `then`、`match status { Shipped(c) => … }` の腕では、値が1つあると分かる。`behavior deliver() { guard { is(status, Shipped) } update { status = Delivered(payload(status, Shipped)) } }` と書け、確かめなければ型エラー（`expected one Carrier`）。`some payload(status, Shipped)` では確かめたことにならない。条件や等値の比較には `payload` をそのまま書ける。[注文モデル](../../examples/model-patterns/checkout/checkout.ideal)
 
 | 書きたいもの           | 書き方                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 整数、自然数、真偽値   | `Int`、`Nat`、`Bool`。整数範囲は `scope Int = 0..2`。 `Nat` はその範囲の0以上の部分を使う。                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | フィールド付きの値     | `data Entry = { units: Nat }`、`Entry { units: 1 }`、`e.units`。操作引数が `units` でも、`e.units` は `Entry` のフィールドを読む。値の集合は `var seen: set Entry`・`rel allowed: set Entry` と書き、`seen + e`・`seen - e`・`e in seen`・`#seen` を使う（SAT は値を扱わず `unsupported`）。状態から計算した値を加える `seen + Entry { units: count + 1 }` は rprob も答えるが、条件や差の中の計算した値（`Entry { units: count + 1 } in seen`）は rprob では `unsupported`。個体から値の集合への関係（`Run -> set Entry`）は書けない。 |
-| タグと任意のペイロード | `variant Status = Ready \| Shipped(Carrier)`、`Ready()`、`Shipped(Post)`、`is(status, Shipped)`、`payload(status, Shipped)`。引数のないタグも値は `Ready()` と括弧を付ける（`Ready` だけでは `unknown name`）。`is` の第2引数はタグ名だけ。`payload` は高々1つの値で、構築子には渡せない（下の段落）                                                                                                                                                                                                                                    |
+| タグと任意のペイロード | `variant Status = Ready \| Shipped(Carrier)`、`Ready()`、`Shipped(Post)`、`is(status, Shipped)`、`payload(status, Shipped)`。引数のないタグも値は `Ready()` と括弧を付ける（`Ready` だけでは `unknown name`）。`is` の第2引数はタグ名だけ。`payload` は高々1つの値で、構築子に渡すには先にタグを確かめる（下の段落）                                                                                                                                                                                                                    |
 | 有限列                 | `sequence Journal = Entry, max = 2`、`Journal[]`、`append(log, e)`、`tail(log)`、`take(log, 2)`、`removeAt(log, 1)`、`removeAll(log, ids)`、`len(log)`、`at(log, 0)`、`elements(log)`。添字は0始まり。`elements(log)` は要素の集合で、`t in elements(log)`、`no served & elements(log)`、`#elements(log) = len(log)`（重複がない）のように集合として使う。`removeAt(log, i)` は `i` 番目を除き、残りの順を保つ（範囲外の `i` なら列は変わらない）。`removeAll(log, ids)` は `ids` に含まれる要素をすべて除き、残りの順を保つ。          |
 
 ```ideal

@@ -731,6 +731,7 @@ fn expr(e: &Expr) -> Result<E, String> {
         Expr::SetLiteral(_) => unreachable!("set literals are removed by type checking"),
         Expr::Call(..) => unreachable!("calls are removed by type checking"),
         Expr::With(..) => unreachable!("with is removed by type checking"),
+        Expr::Match(..) => unreachable!("match is removed by type checking"),
         Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
         Expr::Sum(var, _, domain, body) => E::Sum {
             var: var.clone(),

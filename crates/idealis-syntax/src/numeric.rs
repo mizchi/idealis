@@ -388,6 +388,7 @@ impl<'a> Arithmetic<'a> {
             Expr::SetLiteral(items) => items.len() as i128,
             Expr::Call(..) => unreachable!("calls are removed by type checking"),
             Expr::With(..) => unreachable!("with is removed by type checking"),
+            Expr::Match(..) => unreachable!("match is removed by type checking"),
             Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
             Expr::Range(low, high) => self.range_size(low, high).map_or(MAX, |size| size.min(MAX)),
             Expr::Closure(_) => self.population().pow(2).min(MAX),
@@ -690,6 +691,7 @@ impl<'a> Arithmetic<'a> {
                 }
             }
             Expr::With(..) => unreachable!("with is removed by type checking"),
+            Expr::Match(..) => unreachable!("match is removed by type checking"),
             Expr::Variant(_, payload) => {
                 if let Some(expr) = payload {
                     self.expression(expr)?;

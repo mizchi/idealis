@@ -1,0 +1,55 @@
+// orders.ideal with each match written as conditionals.
+model Orders {
+  enum Plan = Basic | Plus | Staff
+  enum Desk = East | West
+  variant Order = Open | Paid(Int) | Sent(Desk)
+
+  var plan: one Plan
+  var order: one Order
+  var gold: one Nat
+  var sent: Desk -> one Nat
+  init { plan = Basic, order = Open(), gold = 0, sent = Desk -> 0 }
+
+  derive price(p: Plan) = if { p = Basic } then 3 else if { p = Plus } then 2 else 0
+  derive held = if { is(order, Open) } then 0
+    else if { is(order, Paid) } then payload(order, Paid) + 1
+    else payload(order, Sent).sent
+
+  behavior upgrade() {
+    guard { if { plan = Basic or plan = Plus } then gold > 0 else false }
+    update {
+      plan = if { plan = Basic } then Plus else Staff
+    }
+  }
+  behavior step(to: Desk) {
+    guard { gold + price(plan) <= 6 }
+    update {
+      if { is(order, Open) } then {
+        gold = gold
+        order = Paid(price(plan))
+        sent = sent
+      } else if { is(order, Paid) } then {
+        gold = gold + payload(order, Paid)
+        order = Sent(to)
+        sent = sent
+      } else {
+        gold = gold
+        order = Open()
+        if { payload(order, Sent).sent < 2 } then {
+          sent[payload(order, Sent)] = payload(order, Sent).sent + 1
+        }
+      }
+    }
+  }
+
+  invariant HeldInRange { held in 0..4 }
+  invariant HeldLow expect violated { held < 4 }
+  reachable StaffPaysNothing { plan = Staff, order = Paid(0) }
+  transition PaidOnce {
+    if { is(before(order), Paid) } then bool {
+      after(gold) = before(gold) or after(gold) = before(gold) + payload(before(order), Paid)
+    } else (after(gold) = before(gold))
+  }
+  deadlock Stops
+  scope Int = 0..9
+}

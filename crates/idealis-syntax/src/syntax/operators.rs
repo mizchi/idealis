@@ -156,6 +156,17 @@ impl Names {
                     self.expr(value, scope);
                 }
             }
+            Expr::Match(subject, arms) => {
+                self.expr(subject, scope);
+                for arm in arms {
+                    match &arm.payload {
+                        Some(name) => {
+                            self.bind(name, scope, |names, scope| names.expr(&arm.value, scope));
+                        }
+                        None => self.expr(&arm.value, scope),
+                    }
+                }
+            }
             Expr::With(receiver, fields) => {
                 self.expr(receiver, scope);
                 for (_, value) in fields {

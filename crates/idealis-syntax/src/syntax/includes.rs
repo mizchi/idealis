@@ -721,6 +721,11 @@ impl Rename<'_> {
                     .iter_mut()
                     .try_for_each(|(_, value)| self.expr(value))
             }
+            Expr::Match(subject, arms) => {
+                self.expr(subject)?;
+                arms.iter_mut()
+                    .try_for_each(|arm| self.expr(&mut arm.value))
+            }
             // Type checking lowers set literals and calls before includes are
             // expanded; substituting here keeps the walk total all the same.
             Expr::SetLiteral(items) | Expr::Call(_, items) => {

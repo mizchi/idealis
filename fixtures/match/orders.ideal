@@ -1,0 +1,59 @@
+// Rules that differ by the member of an enum or the case of a variant
+// (#396). orders-expanded.ideal writes each match as conditionals.
+model Orders {
+  enum Plan = Basic | Plus | Staff
+  enum Desk = East | West
+  variant Order = Open | Paid(Int) | Sent(Desk)
+
+  var plan: one Plan
+  var order: one Order
+  var gold: one Nat
+  var sent: Desk -> one Nat
+  init { plan = Basic, order = Open(), gold = 0, sent = Desk -> 0 }
+
+  derive price(p: Plan) = match p {
+    Basic => 3
+    Plus => 2
+    Staff => 0
+  }
+  derive held = match order {
+    Open => 0
+    Paid(amount) => amount + 1
+    Sent(desk) => desk.sent
+  }
+
+  behavior upgrade() {
+    guard { match plan { Basic | Plus => gold > 0 Staff => false } }
+    update {
+      plan = match plan { Basic => Plus Plus | Staff => Staff }
+    }
+  }
+  behavior step(to: Desk) {
+    guard { gold + price(plan) <= 6 }
+    update {
+      match order {
+        Open => { order = Paid(price(plan)) }
+        Paid(amount) => {
+          gold = gold + amount
+          order = Sent(to)
+        }
+        Sent(desk) => {
+          order = Open()
+          if { desk.sent < 2 } then { sent[desk] = desk.sent + 1 }
+        }
+      }
+    }
+  }
+
+  invariant HeldInRange { held in 0..4 }
+  invariant HeldLow expect violated { held < 4 }
+  reachable StaffPaysNothing { plan = Staff, order = Paid(0) }
+  transition PaidOnce {
+    match before(order) {
+      Paid(amount) => after(gold) = before(gold) or after(gold) = before(gold) + amount
+      Open | Sent => after(gold) = before(gold)
+    }
+  }
+  deadlock Stops
+  scope Int = 0..9
+}

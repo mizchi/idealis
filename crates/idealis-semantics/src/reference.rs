@@ -664,6 +664,7 @@ impl Universe<'_> {
             Expr::SetLiteral(_) => unreachable!("set literals are removed by type checking"),
             Expr::Call(..) => unreachable!("calls are removed by type checking"),
             Expr::With(..) => unreachable!("with is removed by type checking"),
+            Expr::Match(..) => unreachable!("match is removed by type checking"),
             Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
             Expr::At(phase, expr) => {
                 let relations = match phase {
@@ -1456,6 +1457,7 @@ fn expression_bindings(universe: &Universe<'_>, expression: &Expr) -> u128 {
         Expr::SetLiteral(_) => unreachable!("set literals are removed by type checking"),
         Expr::Call(..) => unreachable!("calls are removed by type checking"),
         Expr::With(..) => unreachable!("with is removed by type checking"),
+        Expr::Match(..) => unreachable!("match is removed by type checking"),
         Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
         Expr::Name(_) | Expr::None | Expr::Literal(_) => 0,
         Expr::Select(_, sort, domain, predicate) => {

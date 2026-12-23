@@ -206,6 +206,21 @@ pub enum Expr {
     /// (plan 0172): `withoutKeys(r, k1 + k2) + k1 -> e1 + k2 -> e2`.
     #[doc(hidden)]
     Row(String, Vec<(Expr, Expr)>),
+    /// `match e { A | B => v, C(x) => w }` as parsed (#396), removed by type
+    /// checking: conditionals on the member or the case of `e`, in the
+    /// order written, the last arm being the last `else`.
+    #[doc(hidden)]
+    Match(Box<Expr>, Vec<MatchArm>),
+}
+
+/// An arm of `match` (#396).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MatchArm {
+    /// Members of an enum or cases of a variant.
+    pub cases: Vec<String>,
+    /// The name of the payload in the value: `Paid(amount) => amount`.
+    pub payload: Option<String>,
+    pub value: Expr,
 }
 
 /// `fold(x: S, acc = init | e)` (#386): the value of `acc` after the
@@ -699,7 +714,8 @@ impl Model {
             | Expr::Choose(..)
             | Expr::At(..)
             | Expr::Call(..)
-            | Expr::Row(..) => false,
+            | Expr::Row(..)
+            | Expr::Match(..) => false,
         }
     }
     /// The names of the check configurations, in source order.
@@ -1499,9 +1515,13 @@ fn lex(
             {
                 position += 1;
             }
-        } else if let Some(operator) = ["->", "!=", "<=", ">=", "++"].into_iter().find(|operator| {
-            characters[position..].starts_with(&operator.chars().collect::<Vec<_>>())
-        }) {
+        } else if let Some(operator) =
+            ["=>", "->", "!=", "<=", ">=", "++"]
+                .into_iter()
+                .find(|operator| {
+                    characters[position..].starts_with(&operator.chars().collect::<Vec<_>>())
+                })
+        {
             position += operator.len();
         } else if "{}[]():,.+-*/%&#=<>'|".contains(character) {
             position += 1;
@@ -3563,6 +3583,11 @@ impl Parser {
                 let group = self.conditional_updates(ancestors, branches);
                 self.depth -= 1;
                 assignments.extend(group?);
+            } else if self.starts_match() {
+                self.enter()?;
+                let group = self.matched_updates(ancestors, branches);
+                self.depth -= 1;
+                assignments.extend(group?);
             } else {
                 let first_branch = branches.len();
                 let (var, value) = self.assignment(false, ancestors, branches)?;
@@ -3680,6 +3705,291 @@ impl Parser {
                 (target, value)
             })
             .collect())
+    }
+
+    /// Whether `match` starts a match here (#396) and is not a name: braces
+    /// follow its subject, and the first of them holds an arm.
+    fn starts_match(&self) -> bool {
+        if self.peek() != "match" {
+            return false;
+        }
+        let word = |at: usize| {
+            let token = self.peek_at(at);
+            token.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+                && !KEYWORDS.contains(&token)
+                && !matches!(token, "then" | "else" | "with" | "when" | "where")
+        };
+        if word(1) && self.peek_at(2) == "{" {
+            return true;
+        }
+        if !word(1) && self.peek_at(1) != "(" {
+            return false;
+        }
+        let mut depth = 0usize;
+        for at in 1.. {
+            match self.peek_at(at) {
+                "{" if depth == 0 && word(at + 1) => {
+                    let mut end = at + 2;
+                    while matches!(self.peek_at(end), "|" | "(" | ")") || word(end) {
+                        end += 1;
+                    }
+                    if self.peek_at(end) == "=>" {
+                        return true;
+                    }
+                    depth += 1;
+                }
+                "(" | "[" | "{" => depth += 1,
+                ")" | "]" | "}" if depth == 0 => return false,
+                ")" | "]" | "}" => depth -= 1,
+                "" => return false,
+                "," if depth == 0 => return false,
+                _ => {}
+            }
+        }
+        false
+    }
+
+    /// `match e {`, and the number of arms that follow: `=>` stands once in
+    /// each, and those of an inner match are inside its own braces.
+    fn match_head(&mut self) -> Result<(Expr, usize), Error> {
+        self.expect("match")?;
+        let start = self.nodes;
+        let subject = self.expression(0)?;
+        let nodes = self.nodes - start;
+        self.expect("{")?;
+        let mut arms = 0;
+        let mut depth = 0usize;
+        for token in &self.tokens[self.position..] {
+            match token.as_str() {
+                "(" | "[" | "{" => depth += 1,
+                ")" | "]" | "}" if depth == 0 => break,
+                ")" | "]" | "}" => depth -= 1,
+                "=>" if depth == 0 => arms += 1,
+                _ => {}
+            }
+        }
+        if self.peek() == "}" {
+            return Err(Error::syntax(
+                "match needs an arm for each member: match e { A => 1 B => 2 }",
+            ));
+        }
+        // Each conditional of the chain repeats the subject.
+        self.charge_nodes((nodes + 3).saturating_mul(arms))?;
+        Ok((subject, arms))
+    }
+
+    /// `A | B =>` or `Paid(amount) =>`: the cases, the name of the payload,
+    /// and the position of the first case. The payload's scope is open.
+    fn match_cases(&mut self) -> Result<(Vec<String>, Option<String>, usize), Error> {
+        let offset = self.offsets[self.position];
+        if matches!(self.peek(), "else" | "_" | "default") && self.peek_at(1) == "=>" {
+            return Err(Error::syntax(format!(
+                "match has no {} arm, so that a new member is not taken by it: list the members, A | B => value",
+                self.peek()
+            )));
+        }
+        let mut cases = vec![self.symbol_name()?];
+        let mut payload = None;
+        if self.take("(") {
+            if self.peek() == ")" {
+                return Err(Error::syntax(format!(
+                    "a case without a payload is written {} =>",
+                    cases[0]
+                )));
+            }
+            let first = self.locations.binders.len();
+            let name = self.symbol_name()?;
+            if name != "_" {
+                self.binder(&name, None);
+                payload = Some(name);
+            }
+            self.expect(")")?;
+            self.open_scopes(first);
+            if self.peek() == "|" {
+                return Err(Error::syntax(format!(
+                    "a case listed with others cannot name its payload; give {} its own arm",
+                    cases[0]
+                )));
+            }
+        }
+        while self.take("|") {
+            cases.push(self.symbol_name()?);
+            if self.peek() == "(" {
+                return Err(Error::syntax(format!(
+                    "a case listed with others cannot name its payload; give {} its own arm",
+                    cases[cases.len() - 1]
+                )));
+            }
+        }
+        self.expect("=>")?;
+        Ok((cases, payload, offset))
+    }
+
+    /// The conditionals of a match, for the branch diagnostics: one for each
+    /// arm but the last, which is the `else` of the one before it.
+    fn match_branches(
+        assignee: &str,
+        prefix: &[bool],
+        arms: Vec<(usize, Option<String>)>,
+    ) -> Result<Vec<crate::UpdateBranch>, Error> {
+        if let [(_, Some(_))] = arms.as_slice() {
+            return Err(Error::syntax(
+                "the only arm of a match is always reached, so it cannot be expected unreachable",
+            ));
+        }
+        let mut reasons: Vec<Option<String>> =
+            arms.iter().map(|(_, reason)| reason.clone()).collect();
+        let last = arms.len() - 1;
+        Ok((0..last)
+            .map(|index| {
+                let otherwise = if index + 1 == last {
+                    reasons[last].take()
+                } else {
+                    None
+                };
+                let mut ancestors = prefix.to_vec();
+                ancestors.resize(prefix.len() + index, false);
+                crate::UpdateBranch {
+                    offset: arms[index].0,
+                    assignee: assignee.to_owned(),
+                    ancestors,
+                    sites: Vec::new(),
+                    binding: false,
+                    value_conditional: false,
+                    unreachable_reasons: [reasons[index].take(), otherwise],
+                }
+            })
+            .collect())
+    }
+
+    /// `match e { A => { … } B => { … } }` in an update (#396): each state
+    /// variable an arm assigns gets a match over the values the arms give
+    /// it, its present value where an arm gives none.
+    fn matched_updates(
+        &mut self,
+        ancestors: &mut Vec<bool>,
+        branches: &mut Vec<crate::UpdateBranch>,
+    ) -> Result<Vec<(String, Expr)>, Error> {
+        let start = self.nodes;
+        let (subject, count) = self.match_head()?;
+        let subject_nodes = self.nodes - start;
+        let mut arms = Vec::new();
+        let mut heads = Vec::new();
+        let mut targets = BTreeMap::<String, Vec<Option<Expr>>>::new();
+        let depth = ancestors.len();
+        while !self.take("}") {
+            let first = self.locations.binders.len();
+            let (cases, payload, offset) = self.match_cases()?;
+            let reason = self.arm_expectation()?;
+            self.expect("{")?;
+            let index = arms.len();
+            ancestors.resize(depth + index, false);
+            if index + 1 < count {
+                ancestors.push(true);
+            }
+            let values = self.update_assignments(ancestors, branches);
+            ancestors.truncate(depth);
+            for (target, value) in values? {
+                let values = targets.entry(target.clone()).or_default();
+                values.resize(index + 1, None);
+                if values[index].replace(value).is_some() {
+                    return Err(Error::kind(format!("duplicate update of {target}")));
+                }
+            }
+            self.close_scopes(first);
+            arms.push((cases, payload));
+            heads.push((offset, reason));
+            self.take(",");
+        }
+        let Some(assignee) = targets.keys().next() else {
+            return Err(Error::syntax("match in an update needs an assignment"));
+        };
+        let recorded = Self::match_branches(assignee, ancestors, heads)?;
+        if self.track_locations {
+            branches.extend(recorded);
+        }
+        self.charge_nodes(
+            (subject_nodes + 3)
+                .saturating_mul(arms.len())
+                .saturating_mul(targets.len()),
+        )?;
+        Ok(targets
+            .into_iter()
+            .map(|(target, mut values)| {
+                values.resize(arms.len(), None);
+                let arms = arms
+                    .iter()
+                    .zip(values)
+                    .map(|((cases, payload), value)| MatchArm {
+                        cases: cases.clone(),
+                        payload: payload.clone(),
+                        value: value.unwrap_or_else(|| Expr::Name(target.clone())),
+                    })
+                    .collect();
+                (target, Expr::Match(Box::new(subject.clone()), arms))
+            })
+            .collect())
+    }
+
+    /// `match e { A => v B => w }` as a value (#396).
+    fn matched_value(
+        &mut self,
+        mut locations: Option<&mut ValueBranches<'_>>,
+    ) -> Result<Expr, Error> {
+        let (subject, count) = self.match_head()?;
+        let mut arms = Vec::new();
+        let mut heads = Vec::new();
+        while !self.take("}") {
+            let first = self.locations.binders.len();
+            let (cases, payload, offset) = self.match_cases()?;
+            let index = arms.len();
+            let last = index + 1 == count;
+            let depth = locations.as_deref_mut().map(|locations| {
+                let depth = locations.path.len();
+                // `value_arm` adds the step into this arm.
+                let above = if last { index.saturating_sub(1) } else { index };
+                locations.path.resize(depth + above, 1);
+                depth
+            });
+            // A match of one arm has no conditional to step into.
+            let arm = if count == 1 {
+                self.value(true, locations.as_deref_mut())
+                    .map(|value| (value, None))
+            } else {
+                self.arm_value(!last, true, locations.as_deref_mut())
+            };
+            if let (Some(locations), Some(depth)) = (locations.as_deref_mut(), depth) {
+                locations.path.truncate(depth);
+            }
+            let (value, reason) = arm?;
+            self.close_scopes(first);
+            arms.push(MatchArm {
+                cases,
+                payload,
+                value,
+            });
+            heads.push((offset, reason));
+            self.take(",");
+        }
+        if let Some(locations) = locations
+            && (self.track_locations || heads.iter().any(|(_, reason)| reason.is_some()))
+        {
+            let prefix: Vec<bool> = locations.path.iter().map(|&index| index == 0).collect();
+            for (index, branch) in Self::match_branches(locations.assignee, &prefix, heads)?
+                .into_iter()
+                .enumerate()
+            {
+                let mut branch = branch.with_value_conditional(true);
+                if locations.embedded {
+                    let mut path = locations.path.clone();
+                    path.resize(path.len() + index, 1);
+                    branch.ancestors = Vec::new();
+                    branch.sites.push((locations.assignee.to_owned(), path));
+                }
+                locations.branches.push(branch);
+            }
+        }
+        Ok(Expr::Match(Box::new(subject), arms))
     }
 
     fn arm_expectation(&mut self) -> Result<Option<String>, Error> {
@@ -4300,6 +4610,17 @@ impl Parser {
         taken: bool,
         locations: Option<&mut ValueBranches<'_>>,
     ) -> Result<(Expr, Option<String>), Error> {
+        self.arm_value(taken, false, locations)
+    }
+
+    /// An arm whose end is `delimited`, as in a match, may be a condition
+    /// also where it is the `else`.
+    fn arm_value(
+        &mut self,
+        taken: bool,
+        delimited: bool,
+        locations: Option<&mut ValueBranches<'_>>,
+    ) -> Result<(Expr, Option<String>), Error> {
         let expectation = if self.peek() == "expect" && self.peek_at(1) == "unreachable" {
             if !locations
                 .as_ref()
@@ -4314,7 +4635,9 @@ impl Parser {
             None
         };
         let Some(locations) = locations else {
-            let value = if taken {
+            let value = if delimited {
+                self.value(true, None)
+            } else if taken {
                 self.value(false, None)
             } else {
                 self.else_arm(None)
@@ -4322,7 +4645,9 @@ impl Parser {
             return Ok((value?, expectation));
         };
         locations.path.push(usize::from(!taken));
-        let value = if taken {
+        let value = if delimited {
+            self.value(true, Some(locations))
+        } else if taken {
             self.value(false, Some(locations))
         } else {
             self.else_arm(Some(locations))
@@ -4556,6 +4881,8 @@ impl Parser {
                 locations.branches.push(branch);
             }
             Expr::If(Box::new(condition), Box::new(yes), Box::new(no))
+        } else if self.starts_match() {
+            self.matched_value(locations.as_deref_mut())?
         } else if self.peek() == "bool"
             && self.peek_at(1) == "{"
             && !self.records.contains_key("bool")
@@ -4975,6 +5302,7 @@ impl BindingSite {
     }
 }
 
+#[derive(Clone)]
 struct BindingValue {
     expression: Expr,
     nodes: usize,
@@ -5010,6 +5338,8 @@ struct Checker<'a> {
     source_calls: bool,
     sigs: &'a BTreeSet<&'a str>,
     singletons: Vec<Expr>,
+    /// Values of a variant with a case they are known not to have (#396).
+    ruled_out: Vec<(Expr, String)>,
     local_bindings: Option<(BindingScope<'a>, BindingSite)>,
     /// A behavior's guard bindings (#282), read after the guard by its update,
     /// which has bindings of its own.
@@ -5137,6 +5467,9 @@ impl Checker<'_> {
         }
         if matches!(expression, Expr::Call(..)) {
             return self.call(expression, expected, bound, vars);
+        }
+        if matches!(expression, Expr::Match(..)) {
+            return self.matched(expression, expected, bound, vars);
         }
         self.expression(expression, bound, vars)
     }
@@ -6000,6 +6333,7 @@ impl Checker<'_> {
         Self {
             transition: false,
             singletons,
+            ruled_out: Vec::new(),
             expanded_binders: self.expanded_binders.clone(),
             ..*self
         }
@@ -6043,6 +6377,48 @@ impl Checker<'_> {
             Formula::Compare(Compare::In, value, domain) if self.singular(value, bound) => {
                 self.lies_in(value, domain);
             }
+            // A value of the case has its payload (#396).
+            Formula::HasTag(value, tag) => self.has_case(value, tag),
+            _ => {}
+        }
+    }
+    fn has_case(&mut self, value: &Expr, tag: &str) {
+        if self
+            .model
+            .case(tag)
+            .is_some_and(|(_, case)| case.payload.is_some())
+        {
+            self.singletons
+                .push(Expr::Payload(Box::new(value.clone()), tag.to_owned()));
+        }
+    }
+    /// `value` is not of the case `tag`. Once one case is left, `value` is
+    /// of that case. With none left the place is not reached, as the last
+    /// arm of a match inside an arm that already excluded its case, and
+    /// every payload may be read there.
+    fn rule_out(&mut self, value: &Expr, tag: &str) {
+        self.ruled_out.push((value.clone(), tag.to_owned()));
+        let Some((variant, _)) = self.model.case(tag) else {
+            return;
+        };
+        let left: Vec<&str> = variant
+            .cases
+            .iter()
+            .map(|case| case.tag.as_str())
+            .filter(|case| {
+                !self
+                    .ruled_out
+                    .iter()
+                    .any(|(other, tag)| other == value && tag == case)
+            })
+            .collect();
+        match left.as_slice() {
+            [case] => self.has_case(value, case),
+            [] => {
+                for case in &variant.cases {
+                    self.has_case(value, &case.tag);
+                }
+            }
             _ => {}
         }
     }
@@ -6056,6 +6432,14 @@ impl Checker<'_> {
         };
         if let Formula::Empty(expression) = condition {
             branch.nonempty(expression, bound);
+        }
+        let mut alternatives = vec![condition];
+        while let Some(alternative) = alternatives.pop() {
+            match alternative {
+                Formula::Or(left, right) => alternatives.extend([&**left, &**right]),
+                Formula::HasTag(value, tag) => branch.rule_out(value, tag),
+                _ => {}
+            }
         }
         branch
     }
@@ -6497,6 +6881,7 @@ impl Checker<'_> {
             Expr::SetLiteral(_) => return self.set_literal(expression, &Type::Any, bound, vars),
             Expr::Call(..) => return self.call(expression, &Type::Any, bound, vars),
             Expr::Row(..) => return self.row(expression, bound, vars),
+            Expr::Match(..) => return self.matched(expression, &Type::Any, bound, vars),
             Expr::Sum(variable, sort, domain, body) => {
                 let Type::Set(carrier) = self.expression(domain, bound, vars)? else {
                     return Err(Error::kind("sum ranges over a sort or a set of atoms"));
@@ -7043,6 +7428,196 @@ impl Checker<'_> {
             }
         })
     }
+    /// Replaces a match (#396) with conditionals on the member or the case of
+    /// its subject, in the order written; the last arm is the last `else`,
+    /// since the arms together name every member once.
+    fn matched(
+        &self,
+        expression: &mut Expr,
+        expected: &Type,
+        bound: &Bound,
+        vars: bool,
+    ) -> Result<Type, Error> {
+        let Expr::Match(subject, arms) = expression else {
+            unreachable!("only a match is lowered")
+        };
+        let ty = self.expression(subject, bound, vars)?;
+        let Type::Set(sort) = &ty else {
+            return Err(Error::kind(format!(
+                "match needs one value of an enum or a variant, got {}",
+                ty.describe()
+            )));
+        };
+        let variant = self.model.variants.iter().find(|v| v.name == *sort);
+        let members: Vec<&str> = if let Some(variant) = variant {
+            variant.cases.iter().map(|case| case.tag.as_str()).collect()
+        } else if let Some((_, members)) = self.model.enums.iter().find(|(name, _)| name == sort) {
+            members.iter().map(String::as_str).collect()
+        } else {
+            return Err(Error::kind(format!(
+                "match needs one value of an enum or a variant, got {}",
+                ty.describe()
+            )));
+        };
+        if !self.singular(subject, bound) {
+            return Err(Error::kind(format!(
+                "match needs one {sort}. {}",
+                self.may_be_empty(subject, bound)
+            )));
+        }
+        // The names as written, for the messages: a member that several
+        // enums declare has an internal name per enum.
+        let internal = |written: &str| {
+            self.shared
+                .get(written)
+                .and_then(|owners| owners.iter().find(|(owner, _)| owner == sort))
+                .map_or_else(|| written.to_owned(), |(_, internal)| internal.clone())
+        };
+        let written = |member: &str| {
+            self.shared
+                .iter()
+                .find(|(_, owners)| owners.iter().any(|(_, internal)| internal == member))
+                .map_or(member, |(name, _)| name.as_str())
+                .to_owned()
+        };
+        let mut left = members.clone();
+        for arm in arms.iter_mut() {
+            if let Some(payload) = &arm.payload
+                && (variant.is_none()
+                    || self
+                        .model
+                        .case(&arm.cases[0])
+                        .is_some_and(|(_, case)| case.payload.is_none()))
+            {
+                return Err(Error::kind(format!(
+                    "{} has no payload to name {payload}",
+                    arm.cases[0]
+                )));
+            }
+            for case in &mut arm.cases {
+                let name = internal(case);
+                if !members.contains(&name.as_str()) {
+                    return Err(Error::kind(format!(
+                        "{case} is not a {} of {sort}, which match reads",
+                        if variant.is_some() { "case" } else { "member" }
+                    )));
+                }
+                let Some(at) = left.iter().position(|member| *member == name) else {
+                    return Err(Error::kind(format!("match has {case} twice")));
+                };
+                left.remove(at);
+                *case = name;
+            }
+        }
+        if !left.is_empty() {
+            let left: Vec<String> = left.into_iter().map(written).collect();
+            return Err(Error::kind(format!(
+                "match does not say what to do for {} of {sort}",
+                left.join(", ")
+            )));
+        }
+        // The arms are checked under what the conditionals before them say,
+        // as `if` and `else if` are.
+        let mut otherwise = self.clone();
+        let mut scopes = Vec::with_capacity(arms.len());
+        let mut conditions = Vec::with_capacity(arms.len());
+        for arm in arms.iter() {
+            let test = |case: &String| {
+                if variant.is_some() {
+                    Formula::HasTag((**subject).clone(), case.clone())
+                } else {
+                    Formula::Compare(
+                        Compare::Equal,
+                        (**subject).clone(),
+                        Expr::Name(case.clone()),
+                    )
+                }
+            };
+            let mut tests = arm.cases.iter().map(test);
+            let first = tests.next().expect("an arm names a case");
+            let condition = Formula::And(vec![tests.fold(first, |left, right| {
+                Formula::Or(Box::new(left), Box::new(right))
+            })]);
+            let mut scope = otherwise.clone();
+            scope.assume(&condition, bound);
+            scopes.push(scope);
+            otherwise = otherwise.otherwise(&condition, bound);
+            conditions.push(condition);
+        }
+        // A member that several enums declare waits for the type of another
+        // arm.
+        let mut result = expected.clone();
+        let mut order: Vec<usize> = (0..arms.len()).collect();
+        if matches!(expected, Type::Any)
+            && let Some(first) = arms
+                .iter()
+                .position(|arm| !self.awaits_type(&arm.value, bound))
+        {
+            order.remove(first);
+            order.insert(0, first);
+        }
+        let mut found = None;
+        for index in order {
+            let arm = &mut arms[index];
+            let ty = scopes[index].arm(arm, subject, &result, bound, vars)?;
+            if matches!(result, Type::Any) {
+                result = ty.clone();
+            }
+            found = Some(match found {
+                None => ty,
+                Some(earlier) => self.same(earlier, ty, "match arms")?,
+            });
+        }
+        let mut arms = std::mem::take(arms).into_iter().zip(conditions).rev();
+        let (last, _) = arms.next().expect("the arms name every member");
+        *expression = arms.fold(last.value, |no, (arm, condition)| {
+            Expr::If(Box::new(condition), Box::new(arm.value), Box::new(no))
+        });
+        Ok(found.expect("the arms name every member"))
+    }
+
+    /// The value of an arm, where its name for the payload stands for
+    /// `payload(e, C)`.
+    fn arm(
+        &self,
+        arm: &mut MatchArm,
+        subject: &Expr,
+        expected: &Type,
+        bound: &Bound,
+        vars: bool,
+    ) -> Result<Type, Error> {
+        let Some(name) = &arm.payload else {
+            return self.expecting(&mut arm.value, expected, bound, vars);
+        };
+        let case = &arm.cases[0];
+        // An expansion was checked where it was written.
+        if self.expanded_binders.is_none() {
+            self.fresh(name, bound)?;
+        }
+        let payload = Expr::Payload(Box::new(subject.clone()), case.clone());
+        let nodes = binding_value_nodes(&payload, "match")?;
+        let own = Cell::new(MAX_NODES * 16);
+        let (mut values, remaining, site) = match self.local_bindings {
+            // Without bindings there is no budget either.
+            Some(((values, _), site)) if values.is_empty() => (BTreeMap::new(), &own, site),
+            Some(((values, remaining), site)) => (BTreeMap::clone(values), remaining, site),
+            None if self.transition => (BTreeMap::new(), &own, BindingSite::Transition),
+            None => (BTreeMap::new(), &own, BindingSite::Update),
+        };
+        values.insert(
+            name.clone(),
+            BindingValue {
+                expression: payload,
+                nodes,
+            },
+        );
+        Checker {
+            local_bindings: Some(((&values, remaining), site)),
+            ..self.clone()
+        }
+        .expecting(&mut arm.value, expected, bound, vars)
+    }
+
     fn field_projection(&self, receiver: &Type, field: &str, bound: &Bound) -> Option<Type> {
         let field_sort = |sort| {
             let record = self.model.record(sort)?;
@@ -8662,6 +9237,7 @@ pub fn transition_predicate(
         primed: false,
         source_calls: true,
         singletons: Vec::new(),
+        ruled_out: Vec::new(),
         local_bindings: None,
         guard_bindings: None,
         derived_bindings: Some((&derived, &remaining)),
@@ -8775,6 +9351,13 @@ fn inspect_expression(
             names.insert(name.clone());
             for v in values {
                 inspect_expression(v, nodes, depth + 1, names)?;
+            }
+        }
+        Expr::Match(subject, arms) => {
+            inspect_expression(subject, nodes, depth + 1, names)?;
+            for arm in arms {
+                names.extend(arm.cases.iter().cloned());
+                inspect_expression(&arm.value, nodes, depth + 1, names)?;
             }
         }
         Expr::With(receiver, fields) => {
@@ -9386,6 +9969,7 @@ fn check_in(
         primed: false,
         source_calls,
         singletons: Vec::new(),
+        ruled_out: Vec::new(),
         local_bindings: None,
         guard_bindings: None,
         derived_bindings: None,

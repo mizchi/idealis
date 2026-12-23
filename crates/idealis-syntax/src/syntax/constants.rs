@@ -486,7 +486,8 @@ fn children(expression: &Expr) -> Option<Vec<&Expr>> {
         | Expr::Choose(..)
         | Expr::At(..)
         | Expr::Call(..)
-        | Expr::Row(..) => {
+        | Expr::Row(..)
+        | Expr::Match(..) => {
             return None;
         }
     })
