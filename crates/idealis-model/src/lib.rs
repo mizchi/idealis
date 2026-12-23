@@ -19,6 +19,6 @@ pub use idealis_syntax::{
     TransitionCheck, Until, UpdateBranch, ValueType, Variant, Vocabulary, VocabularyRole,
     VocabularyTerm, binders, internal_names, parse, parse_diagnostic, parse_located,
     parse_located_checked, parse_vocabulary, text_width_warnings, uninitialized_vars,
-    valid_language_tag, valid_term_id, validate, validate_checked,
+    valid_language_tag, valid_term_id, validate, validate_checked, walk,
 };
 pub use print::quint_like;

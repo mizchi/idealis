@@ -539,5 +539,103 @@ model Root {
     );
     // `total` is the result, as a parameter's name is the parameter; the
     // root's variable of that name is read in a transition on no behavior.
-    assert!(!format!("{:?}", model.transitions).contains("total"));
+    for check in &model.transitions {
+        assert!(!format!("{:?}", check.formula).contains("total"));
+    }
+    // #402: a mutant changes the instance's result in both properties.
+    let report = idealis_check::mutate::mutate(
+        &model,
+        &idealis_check::Selection::Auto,
+        idealis_check::Budget::default(),
+    );
+    let mutant = (report.mutants.iter())
+        .find(|mutant| mutant.id == "return-state:b_inc.b_n")
+        .unwrap_or_else(|| panic!("{report:?}"));
+    assert!(
+        matches!(&mutant.outcome, idealis_check::mutate::Outcome::Killed { by } if by == "Seen"),
+        "{mutant:?}"
+    );
+}
+
+/// #402: the implementation's results tell every mutant of a result apart.
+#[test]
+fn conformance_kills_the_mutants_of_a_result() {
+    use idealis_check::mutate::{Outcome, Status};
+    let model = idealis_model::parse(SHOP).unwrap();
+    let mut driver = shop::Driver::<Shop<RIGHT>>(None);
+    let report = idealis_check::mutate::conform(&model, &mut driver, Budget::default(), None);
+    assert_eq!(report.status, Status::Completed, "{report:?}");
+    let returned: Vec<_> = (report.mutants.iter())
+        .filter(|mutant| mutant.id.contains("return"))
+        .map(|mutant| (mutant.id.as_str(), &mutant.outcome))
+        .collect();
+    let killed = Outcome::Killed {
+        by: "conform mismatch".into(),
+    };
+    assert_eq!(
+        returned,
+        [
+            ("compare:offer.return.0", &killed),
+            ("compare:offer.return.1", &killed),
+            ("return-state:offer.gold", &killed),
+            ("return-drop:equip", &killed),
+            ("return-state:equip.held", &killed),
+            ("return-drop:list", &killed),
+            ("return-state:sell.gold", &killed),
+        ]
+    );
+}
+
+/// #402: a reader of the IR answers a property with `formula`, and `mutate`
+/// with `named`, so the two have to agree; so do the alternatives that
+/// return one behavior's result.
+#[test]
+fn an_ir_whose_results_disagree_is_refused() {
+    let source = "model M {
+  var gold: one Nat
+  init { gold = 1 }
+  behavior keep() { guard { gold < 9 } }
+  behavior spend() { guard { gold > 0 } update { gold = gold - 1 } }
+  behavior act(up: Bool) -> left: Nat {
+    when { up } includes keep() or when { not up } includes spend()
+    return gold'
+  }
+  transition Left on act { left = after(gold) }
+  scope Int = 0..1
+}";
+    let model = idealis_model::parse(source).unwrap();
+    let written = serde_json::to_value(ir::to_ir(&model).unwrap()).unwrap();
+    let read = |ir: &Value| ir::parse(&ir.to_string()).map(|(model, _)| model);
+    let again = serde_json::to_value(ir::to_ir(&read(&written).unwrap()).unwrap()).unwrap();
+    assert_eq!(again, written);
+    let index = |name: &str| {
+        let actions = written["actions"].as_array().unwrap();
+        actions.iter().position(|a| a["name"] == name).unwrap()
+    };
+    let (keep, spend) = (index("act_keep"), index("act_spend"));
+    assert_eq!(written["actions"][keep]["result"]["behavior"], "act");
+
+    let refused = |change: &dyn Fn(&mut Value), message: &str| {
+        let mut ir = written.clone();
+        change(&mut ir);
+        let error = read(&ir).unwrap_err();
+        assert!(error.contains(message), "{error}");
+    };
+    let before = json!({"op": "name", "name": "gold"});
+    refused(
+        &|ir| ir["actions"][spend]["result"]["value"] = before.clone(),
+        "act_spend: act has another result in another alternative",
+    );
+    refused(
+        &|ir| {
+            for action in [keep, spend] {
+                ir["actions"][action]["result"]["value"] = before.clone();
+            }
+        },
+        "transition Left: formula is not named with the result's value",
+    );
+    refused(
+        &|ir| ir["actions"][keep]["result"]["behavior"] = json!("act_spend"),
+        "act_keep: returns the result of act_spend, which is another behavior",
+    );
 }

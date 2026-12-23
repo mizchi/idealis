@@ -395,6 +395,16 @@ theorem flip_ne (f g : Formula) (n : Nat) (h : flip f n = .inr g) : g ≠ f := b
   subst heq
   exact swapAt_ne _ _ hn hops.symm
 
+/-- `flip_ne` for the formulas an expression holds, as `flip_expr` visits
+them. -/
+theorem flipList_ne (fs gs : List Formula) (n : Nat) (hn : n < (opsList fs).length)
+    (h : flipList fs n = .inr gs) : gs ≠ fs := by
+  intro heq
+  obtain ⟨gs', hg', hops⟩ := (flipList_spec fs n).hit hn
+  rw [h] at hg'; cases hg'
+  subst heq
+  exact swapAt_ne _ _ hn hops.symm
+
 /-- The compare mutants of one formula are pairwise different. -/
 theorem flip_inj (f g : Formula) (n m : Nat) (hn : flip f n = .inr g) (hm : flip f m = .inr g) :
     n = m := by

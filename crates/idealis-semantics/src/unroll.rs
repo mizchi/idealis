@@ -47,6 +47,8 @@ pub fn written_out(model: &Model) -> Result<Cow<'_, Model>, String> {
             .and_then(|name| model.actions.iter().find(|action| action.name == *name))
             .map_or_else(Vec::new, |action| action.params.clone());
         unroller.formula(&mut check.formula, Phase::Before)?;
+        // Checking the model again must not bring the folds back.
+        check.named = None;
     }
     for action in &mut unrolled.actions {
         unroller.sorts.clone_from(&action.params);

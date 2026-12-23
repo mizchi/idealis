@@ -373,18 +373,20 @@ pub struct Action {
     /// Simultaneous updates, at most one per var.
     pub assignments: Vec<(String, Expr)>,
     /// `-> name: T` with `return e` (#395): what the step gives its caller.
-    /// It is no part of the state, so no property reads it; conformance
-    /// compares it with the implementation's.
+    /// It is no part of the state: a transition on the behavior reads it
+    /// (#400), and conformance compares it with the implementation's.
     pub result: Option<ActionResult>,
 }
 /// The value a step gives its caller (#395).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ActionResult {
     pub name: String,
+    /// The behavior that declares it, which its alternatives (#275) share.
+    pub behavior: String,
     /// `T`, `lone T` or `set T`: always unary.
     pub shape: Shape,
-    /// Read in the state before the step. A checked model holds no `x'`:
-    /// the value the step assigns to `x` stands in its place.
+    /// Read in the state before the step, with `x'` for the value of `x`
+    /// after it.
     pub value: Expr,
 }
 
@@ -473,6 +475,12 @@ pub struct TransitionCheck {
     /// `on b` for a behavior with alternatives (#275) names each of them.
     pub actions: Vec<String>,
     pub formula: Formula,
+    /// The formula with the behavior's result by name, when the source reads
+    /// it (#400). Checking puts the returned value in its place and stores
+    /// that as `formula`, which is what a checker judges, so a model whose
+    /// result is changed judges the changed one (#402). Where the name
+    /// cannot stand for the value, this is `formula`, without the name.
+    pub named: Option<Formula>,
 }
 
 impl TransitionCheck {
@@ -1674,6 +1682,7 @@ struct Alternative {
 /// `let` bindings as parsed, with the source offset of each.
 type Definitions = (Vec<(String, Expr)>, Vec<usize>);
 
+#[derive(Clone)]
 struct LocalDefinitions {
     definitions: Vec<(String, Expr)>,
     /// The source offset of each `let`, where an error in its value points.
@@ -1870,6 +1879,7 @@ mod includes;
 mod operators;
 pub(crate) mod specification;
 pub(crate) mod vocabulary;
+pub mod walk;
 
 #[derive(Default)]
 struct Parser {
@@ -2744,6 +2754,7 @@ impl Parser {
                         name,
                         actions,
                         formula,
+                        named: None,
                     });
                 }
                 "invariant" | "reachable" => {
@@ -3568,7 +3579,12 @@ impl Parser {
                 "{behavior}: return comes last in a behavior"
             )));
         }
-        Ok(Some(ActionResult { name, shape, value }))
+        Ok(Some(ActionResult {
+            name,
+            behavior: behavior.to_owned(),
+            shape,
+            value,
+        }))
     }
 
     /// The source offset of the next token, or `missing` at the end.
@@ -5943,6 +5959,91 @@ impl Checker<'_> {
         Ok(locals)
     }
 
+    /// Checks the body of a transition, with the values of `results` in
+    /// place of their names (#400).
+    fn transition_formula(
+        &self,
+        formula: &mut Formula,
+        definitions: Option<LocalDefinitions>,
+        bound: &Bound,
+        results: &BTreeMap<String, BindingValue>,
+        current: &Cell<Option<usize>>,
+    ) -> Result<(), Error> {
+        let expansions = Cell::new(MAX_NODES * 16);
+        let checker = Checker {
+            result_bindings: (!results.is_empty()).then_some((results, &expansions)),
+            ..self.clone()
+        };
+        let remaining = Cell::new(0);
+        let locals = checker.local_values(
+            definitions,
+            bound,
+            &remaining,
+            BindingSite::Transition,
+            current,
+        )?;
+        Checker {
+            local_bindings: Some(((&locals, &remaining), BindingSite::Transition)),
+            ..checker
+        }
+        .formula(formula, bound, true)?;
+        if !locals.is_empty() || !results.is_empty() {
+            inspect_formula(formula, &mut 0, 0, &mut BTreeSet::new()).map_err(|_| {
+                Error::syntax("expanded transition formula exceeds the parser's size limits")
+            })?;
+        }
+        Ok(())
+    }
+
+    /// The checked `formula` with the result by name (#402), or `None` when
+    /// it does not read the result. Checking `source` again with a marked
+    /// value shows where the name stands, and checking the outcome has to
+    /// give `formula` back. Where it does not, as where `fold` visits a
+    /// range the behavior returns, this is `formula` itself.
+    fn named_results(
+        &self,
+        formula: &Formula,
+        source: Formula,
+        definitions: Option<LocalDefinitions>,
+        bound: &Bound,
+        results: &BTreeMap<String, BindingValue>,
+    ) -> Option<Formula> {
+        // One behavior is named, so one result.
+        let (name, value) = results.first_key_value()?;
+        let marked = walk::marked(&value.expression);
+        let Ok(nodes) = binding_value_nodes(&marked, "return value") else {
+            return Some(formula.clone());
+        };
+        let marked = BindingValue {
+            nodes,
+            expression: marked,
+        };
+        let checker = Checker {
+            read_location: None,
+            ..self.clone()
+        };
+        // These checks report nothing.
+        let reported = self.operand_error.get();
+        let check = |formula: &mut Formula, definitions, results: &_| {
+            let current = Cell::new(None);
+            let checked =
+                checker.transition_formula(formula, definitions, bound, results, &current);
+            self.operand_error.set(reported);
+            checked.ok()
+        };
+        let mut named = source;
+        let marked = BTreeMap::from([(name.clone(), marked)]);
+        if check(&mut named, definitions, &marked).is_none() {
+            return Some(formula.clone());
+        }
+        if !walk::name_marked(&mut named, name) {
+            return None;
+        }
+        let mut expanded = named.clone();
+        let same = check(&mut expanded, None, results).is_some() && expanded == *formula;
+        Some(if same { named } else { formula.clone() })
+    }
+
     /// Sorts a join may connect: one is a subsort of the other.
     fn compatible(&self, a: &str, b: &str) -> bool {
         self.model.subsort(a, b) || self.model.subsort(b, a) || self.integers(a, b)
@@ -6583,8 +6684,9 @@ impl Checker<'_> {
 
     /// The result of a behavior (#395). No checker stores it, so the
     /// type decides what a stored value is checked for in the state: how
-    /// many values it has, and which integers. A model read back from the
-    /// IR holds the assigned value in place of `x'`, which storage checks.
+    /// many values it has, and which integers. A model built outside the
+    /// parser only needs the sort: a mutant that drops the guard which shows
+    /// that the value is there is still a model (#402).
     fn result(
         &mut self,
         behavior: &str,
@@ -6602,7 +6704,7 @@ impl Checker<'_> {
             return Err(Error::kind(format!("{behavior}: unknown entity {sig}")));
         }
         let wanted = Self::shape(&result.shape);
-        self.primed = self.source_calls;
+        self.primed = true;
         let found = self.expecting(&mut result.value, &wanted, bound, true);
         self.primed = false;
         let found = found?;
@@ -8765,10 +8867,6 @@ pub(crate) fn parse(
         &mut parser.locations.named,
     )
     .map_err(|(error, offset)| ParseDiagnostic { error, offset })?;
-    includes::assigned_results(&mut model).map_err(|(error, behavior)| ParseDiagnostic {
-        error,
-        offset: parser.locations.returns.get(&behavior).copied(),
-    })?;
     includes::reject_primes(&model).map_err(|(error, behavior)| ParseDiagnostic {
         error,
         offset: parser.locations.named.get(&behavior).copied(),
@@ -9652,6 +9750,11 @@ fn inspect_tree(model: &Model) -> Result<BTreeSet<String>, Error> {
         .chain(model.transitions.iter().map(|check| &check.formula))
     {
         inspect_formula(f, &mut nodes, 0, &mut names)?;
+    }
+    // The same formulas once more, with a result by name (#402).
+    let mut named = 0;
+    for f in model.transitions.iter().filter_map(|c| c.named.as_ref()) {
+        inspect_formula(f, &mut named, 0, &mut BTreeSet::new())?;
     }
     for action in &model.actions {
         names.extend(action.params.iter().map(|(_, sort)| sort.clone()));
@@ -10611,7 +10714,7 @@ fn check_in(
         }
         if let Some(result) = &mut written.result {
             let reads = operators::Names::of(&result.value).free;
-            let offset = locations.returns.get(&action.name).copied();
+            let offset = locations.returns.get(&result.behavior).copied();
             locations.current.set(offset.or(locations.current.get()));
             if let Some((name, _)) = definitions
                 .iter()
@@ -10752,7 +10855,11 @@ fn check_in(
             branches.sort_by_key(|branch| branch.offset);
         }
     }
-    // After the behaviors, whose checked results the transitions read.
+    shared_results(&target.actions)?;
+    // After the behaviors, whose checked results the transitions read. A
+    // model that is checked again, for a config or from the IR, has them by
+    // name in `named` alone; only the source has declarations to point at.
+    let source = source_calls && !locations.named.is_empty();
     let transition_checker = Checker {
         transition: true,
         ..checker.clone()
@@ -10775,38 +10882,87 @@ fn check_in(
                 Some(common) => common.retain(|value| shown.contains(value)),
                 None => singletons = Some(shown.clone()),
             }
-            // A checked model holds the value where the source reads the name.
-            if source_calls && let Some(result) = &action.result {
-                results.insert(result.name.clone(), result_binding(result)?);
+            if let Some(result) = &action.result
+                && (source || check.named.is_some())
+            {
+                let value = result_binding(result)?;
+                let other = results.insert(result.name.clone(), value);
+                if other.is_some_and(|other| !same_value(&other.expression, &result.value)) {
+                    return Err(Error::kind(format!(
+                        "{}: its behaviors return different values as {}",
+                        check.name, result.name
+                    )));
+                }
             }
         }
-        let expansions = Cell::new(MAX_NODES * 16);
-        let mut transition_checker = transition_checker.clone();
-        transition_checker.singletons = singletons.unwrap_or_default();
-        if !results.is_empty() {
-            transition_checker.result_bindings = Some((&results, &expansions));
+        let checker = Checker {
+            singletons: singletons.unwrap_or_default(),
+            ..transition_checker.clone()
+        };
+        let definitions = locations.bindings.remove(&check.name);
+        if let Some(named) = &check.named {
+            check.formula = named.clone();
         }
-        let remaining = Cell::new(0);
-        let locals = transition_checker.local_values(
-            locations.bindings.remove(&check.name),
+        let written =
+            (source && !results.is_empty()).then(|| (check.formula.clone(), definitions.clone()));
+        checker.transition_formula(
+            &mut check.formula,
+            definitions,
             &bound,
-            &remaining,
-            BindingSite::Transition,
+            &results,
             &locations.current,
         )?;
-        let scoped = Checker {
-            local_bindings: Some(((&locals, &remaining), BindingSite::Transition)),
-            ..transition_checker
-        };
-        scoped.formula(&mut check.formula, &bound, true)?;
-        if !locals.is_empty() || !results.is_empty() {
-            inspect_formula(&check.formula, &mut 0, 0, &mut BTreeSet::new()).map_err(|_| {
-                Error::syntax("expanded transition formula exceeds the parser's size limits")
-            })?;
+        if let Some((formula, definitions)) = written {
+            check.named =
+                checker.named_results(&check.formula, formula, definitions, &bound, &results);
         }
     }
     locations.current.set(None);
     Ok(())
+}
+
+/// The alternatives of a behavior (#275) return what the behavior does, and
+/// no other behavior has its name.
+fn shared_results(actions: &[Action]) -> Result<(), Error> {
+    let mut results: BTreeMap<&String, &ActionResult> = BTreeMap::new();
+    for action in actions {
+        let Some(result) = &action.result else {
+            continue;
+        };
+        let behavior = &result.behavior;
+        if *behavior != action.name && actions.iter().any(|other| other.name == *behavior) {
+            return Err(Error::kind(format!(
+                "{}: returns the result of {behavior}, which is another behavior",
+                action.name
+            )));
+        }
+        let first = results.entry(behavior).or_insert(result);
+        if (&first.name, &first.shape) != (&result.name, &result.shape)
+            || !same_value(&first.value, &result.value)
+        {
+            return Err(Error::kind(format!(
+                "{}: {behavior} has another result in another alternative",
+                action.name
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Whether two values are written alike. What the guards around each show
+/// about a set that `choose` reads is no part of the value.
+fn same_value(left: &Expr, right: &Expr) -> bool {
+    let written = |value: &Expr| {
+        let mut value = value.clone();
+        walk::expressions(&mut value, &mut |expression| {
+            if let Expr::Choose(_, nonempty, _) = expression {
+                *nonempty = false;
+            }
+            true
+        });
+        value
+    };
+    left == right || written(left) == written(right)
 }
 
 /// A result as a transition reads it (#400): its value reads the state before

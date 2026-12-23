@@ -552,3 +552,134 @@ fn comparisons_inside_expressions_are_flipped() {
         );
     }
 }
+
+/// A shop whose behaviors return something (#395), and properties that read
+/// what `buy` and `swap` return (#400).
+const SHOP: &str = "model Shop {
+  enum Item = Bow | Sword
+  var gold: one Nat
+  var held: lone Item
+  init { gold = 2, no held }
+  behavior buy(item: Item) -> bought: Bool {
+    guard { no held }
+    update { if { gold >= 2 } then { gold = gold - 2  held = item } }
+    return gold >= 2
+  }
+  behavior swap(item: Item) -> before: lone Item { update { held = item } return held }
+  behavior sell() -> now: Nat { guard { some held } update { held = none, gold = 2 } return gold' }
+  behavior look() -> seen: set Item { return Item - held }
+  behavior greet(item: Item) -> same: Item { return item }
+  transition Bought on buy { bought iff after(held) = item }
+  transition Before on swap { before = held }
+  transition Seen on look { all i: seen | i != held }
+  scope Int = 0..2
+}";
+
+fn return_ids(source: &str) -> Vec<String> {
+    let ids = ids(source).into_iter();
+    ids.filter(|id| id.contains("return")).collect()
+}
+
+/// #402: a result's comparisons are flipped, one that may be empty becomes
+/// `none`, and one that reads a variable the behavior assigns reads it in
+/// the other state.
+#[test]
+fn what_a_behavior_returns_is_mutated() {
+    assert_eq!(
+        return_ids(SHOP),
+        [
+            "compare:buy.return.0",
+            "return-state:buy.gold",
+            "return-drop:swap",
+            "return-state:swap.held",
+            "return-state:sell.gold",
+            "return-drop:look",
+        ]
+    );
+    // `none` is no change of itself, and a variable the behavior leaves
+    // alone has one value.
+    let source = "model M { enum E = A | B  var e: one E  init { e = A }
+  behavior b() -> r: lone E { return none }
+  behavior c() -> r: E { return e' } }";
+    assert_eq!(return_ids(source), [""; 0]);
+}
+
+/// A transition judges the value the mutant returns, and a result no
+/// property reads is a change no property notices.
+#[test]
+fn a_property_that_reads_a_result_kills_its_mutants() {
+    let killed = |by: &str| Outcome::Killed { by: by.to_owned() };
+    let expected = [
+        ("compare:buy.return.0", killed("Bought")),
+        ("return-state:buy.gold", killed("Bought")),
+        ("return-drop:swap", killed("Before")),
+        ("return-state:swap.held", killed("Before")),
+        ("return-state:sell.gold", Outcome::Survived),
+        ("return-drop:look", Outcome::Survived),
+    ];
+    let model = idealis_model::parse(SHOP).unwrap();
+    let ir = idealis_check::ir::to_ir(&model).unwrap();
+    let json = serde_json::to_string(&ir).unwrap();
+    let (read, _) = idealis_check::ir::parse(&json).unwrap();
+    for model in [&model, &read] {
+        for checker in ["reference", "explicit", "rprob"] {
+            let selection = Selection::Named(checker.to_owned());
+            let report = mutate(model, &selection, Budget::default());
+            assert_eq!(report.status, Status::Completed, "{report:?}");
+            for (id, wanted) in &expected {
+                assert_eq!(outcome(&report, id), wanted, "{checker}: {id}");
+            }
+        }
+    }
+    // The same condition written out reads no result, so its value stays.
+    let copied = SHOP.replace("{ bought iff", "{ gold >= 2 iff");
+    assert_eq!(
+        outcome(&report(&copied), "compare:buy.return.0"),
+        &Outcome::Survived
+    );
+}
+
+/// The alternatives of a behavior (#275) return one value, so it changes in
+/// all of them at once.
+#[test]
+fn alternatives_share_the_mutants_of_their_result() {
+    let source = "model M {
+  var gold: one Nat
+  init { gold = 1 }
+  behavior spend() { guard { gold > 0 } update { gold = gold - 1 } }
+  behavior keep() { guard { gold < 9 } }
+  behavior act(up: Bool) -> left: Nat {
+    when { up } includes keep()
+    or when { not up } includes spend()
+    return gold'
+  }
+  transition Left on act { left = after(gold) }
+  scope Int = 0..1
+}";
+    assert_eq!(return_ids(source), ["return-state:act.gold"]);
+    assert_eq!(
+        outcome(&report(source), "return-state:act.gold"),
+        &Outcome::Killed { by: "Left".into() }
+    );
+}
+
+/// Where the result's name cannot stand for its value, the changed value is
+/// not judged, rather than reported as one no property notices.
+#[test]
+fn a_result_that_cannot_be_exchanged_is_unknown() {
+    let source = "model M {
+  var n: one Nat
+  init { n = 1 }
+  behavior b() -> r: set Int { update { n = 1 } return 1..n }
+  transition Sum on b { fold(x: r, acc = 0 | acc + x) = 1 }
+  scope Int = 0..2
+}";
+    let report = report(source);
+    assert_eq!(report.status, Status::Completed, "{report:?}");
+    assert_eq!(
+        outcome(&report, "return-drop:b"),
+        &Outcome::Unknown {
+            reason: "Sum: cannot put another value in place of r".into()
+        }
+    );
+}

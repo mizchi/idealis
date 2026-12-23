@@ -2525,6 +2525,7 @@ pub fn transition_witness_with_budget(
         name: name.clone(),
         actions: vec![action.to_owned()],
         formula: Formula::Not(Box::new(formula)),
+        named: None,
     });
     let mut result = witness_with_budget(&queried, &name, budget)?;
     result.outcome = match result.outcome {
@@ -3506,13 +3507,22 @@ impl<'a> Machine<'a> {
                     .collect();
                 let next = self.next(action, &scene, state);
                 let result = match (&next, &action.result) {
-                    (Some(_), Some(result)) => Some(
-                        self.universe
-                            .expression(&result.value, &scene)
-                            .iter()
-                            .map(|tuple| self.data(&tuple[0]))
-                            .collect(),
-                    ),
+                    (Some(next), Some(result)) => {
+                        let (Next::State(after) | Next::Broken(after) | Next::Outside(after)) =
+                            next;
+                        let after = self.relations(&configuration.0, &after.0);
+                        let scene = Scene {
+                            after: Some(&after),
+                            ..scene
+                        };
+                        Some(
+                            self.universe
+                                .expression(&result.value, &scene)
+                                .iter()
+                                .map(|tuple| self.data(&tuple[0]))
+                                .collect(),
+                        )
+                    }
                     _ => None,
                 };
                 steps.push(Step {

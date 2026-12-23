@@ -1,6 +1,6 @@
 //! `behavior b(…) -> name: T { … return e }` (#395): the value a step gives
 //! its caller, beside the next state.
-use idealis_syntax::{BOOL, Expr, INT, Model, Mult, NAT, Shape, parse, parse_diagnostic};
+use idealis_syntax::{BOOL, Expr, INT, Model, Mult, NAT, Phase, Shape, parse, parse_diagnostic};
 
 const HEAD: &str = "enum Item = Bow | Sword
   data Offer = { item: Item, price: Nat }
@@ -31,9 +31,8 @@ fn result<'a>(model: &'a Model, action: &str) -> &'a idealis_syntax::ActionResul
     let action = model.actions.iter().find(|a| a.name == action).unwrap();
     action.result.as_ref().expect("a result")
 }
-fn assigned<'a>(model: &'a Model, action: &str, var: &str) -> &'a Expr {
-    let action = model.actions.iter().find(|a| a.name == action).unwrap();
-    &action.assignments.iter().find(|(v, _)| v == var).unwrap().1
+fn after(var: &str) -> Expr {
+    Expr::At(Phase::After, Box::new(Expr::Name(var.into())))
 }
 
 #[test]
@@ -126,11 +125,9 @@ fn a_result_reads_the_state_before_and_after_the_step() {
   behavior keep() -> left: Nat { update { held = none } return gold' }
   behavior was() -> left: Nat { update { gold = 0 } return gold }",
     );
-    assert_eq!(
-        &result(&model, "spend").value,
-        assigned(&model, "spend", "gold")
-    );
-    assert_eq!(result(&model, "keep").value, Expr::Name("gold".into()));
+    for name in ["spend", "keep"] {
+        assert_eq!(result(&model, name).value, after("gold"));
+    }
     assert_eq!(result(&model, "was").value, Expr::Name("gold".into()));
     assert!(matches!(&result(&model, "spend").shape, Shape::Unary { sig, .. } if sig == NAT));
 }
@@ -170,7 +167,7 @@ fn includes_keep_the_including_result() {
 }
 
 /// The result belongs to every alternative; `x'` is what the chosen one
-/// assigns.
+/// leaves in `x`.
 #[test]
 fn alternatives_share_the_result() {
     let model = model(
@@ -183,7 +180,8 @@ fn alternatives_share_the_result() {
   }",
     );
     for name in ["act_earn", "act_spend"] {
-        assert_eq!(&result(&model, name).value, assigned(&model, name, "gold"));
+        assert_eq!(result(&model, name).value, after("gold"));
+        assert_eq!(result(&model, name).behavior, "act");
     }
 }
 
@@ -387,6 +385,71 @@ fn an_observation_predicate_reads_the_result() {
     );
 }
 
+/// The checked transition keeps its formula with the result by name (#402),
+/// and a model checked again judges the value the behavior then returns.
+#[test]
+fn a_changed_result_changes_the_transition_that_reads_it() {
+    for body in [
+        "on buy { bought implies item in after(owned) }",
+        "on buy { let paid = gold - after(gold)  bought iff paid = 2 }",
+        "on sell { sold.price > gold, sold.item = item, after(sold) = sold }",
+        "on sell { all i: Item | i = sold.item implies i in owned }",
+        "on rest { all q: Item | q in left iff q not in owned }",
+        "on rest { some left, #left < 3, left - Bow in Item }",
+        "on rest { all q: left | q not in owned }",
+        "on size { n = #owned }",
+        "on size { let m = n  m < 3, 1 <= m }",
+        "on fixed { coin = gold }",
+    ] {
+        let model = model(&format!(
+            "{BUY}behavior rest() -> left: set Item {{ return select(q: Item | q not in owned) }}
+  behavior size() -> n: Int {{ return #owned }}
+  behavior fixed() -> coin: Int {{ return 1 }}
+  transition T {body}"
+        ));
+        let check = &model.transitions[0];
+        let named = check.named.clone().unwrap_or_else(|| panic!("{body}"));
+        assert_ne!(named, check.formula, "{body}");
+        let again = idealis_syntax::validate(model.clone()).unwrap();
+        assert_eq!(again.transitions[0].formula, check.formula, "{body}");
+        assert_eq!(again.transitions[0].named.as_ref(), Some(&named));
+
+        // Only the result of the behavior the transition names is judged.
+        let (on, formula) = (check.actions[0].clone(), check.formula.clone());
+        for (name, other) in [
+            ("buy", Expr::Name("false".into())),
+            (
+                "sell",
+                Expr::Record(
+                    "Offer".into(),
+                    vec![Expr::Name("Bow".into()), Expr::Literal(0)],
+                ),
+            ),
+            ("rest", Expr::Name("Item".into())),
+            ("size", Expr::Literal(0)),
+            ("fixed", Expr::Name("gold".into())),
+        ] {
+            let mut changed = model.clone();
+            let action = changed.actions.iter_mut().find(|a| a.name == name);
+            action.unwrap().result.as_mut().unwrap().value = other;
+            let changed = idealis_syntax::validate(changed).unwrap();
+            assert_eq!(
+                changed.transitions[0].formula != formula,
+                name == on,
+                "{name}: {body}"
+            );
+        }
+    }
+    // A transition that does not read the result keeps no second formula,
+    // nor does one on an included behavior, which is no step.
+    let plain = model(&format!(
+        "{BUY}behavior wrap(item: Item) includes sell(item) {{ }}
+  transition T on buy {{ gold >= after(gold) }}
+  transition U on sell {{ sold.price = after(gold) }}"
+    ));
+    assert!(plain.transitions.iter().all(|check| check.named.is_none()));
+}
+
 /// `none`, and a conditional whose branches hold at most one value each, is
 /// a `lone` result.
 #[test]
@@ -408,4 +471,45 @@ fn a_lone_result_may_be_none() {
         "behavior b() -> r: Item { return if { gold > 0 } then Bow else none }",
         "b: r needs one value of Item; declare r: lone Item to return none too",
     );
+}
+
+/// What is known about a value differs between the alternatives' guards,
+/// but the value is one (#402).
+#[test]
+fn alternatives_with_other_guards_share_the_result() {
+    let model = model(
+        "behavior keep() { guard { gold < 9 } }
+  behavior spend() { guard { gold > 0 } update { gold = gold - 1 } }
+  behavior act() -> first: Item {
+    when { some held } includes keep()
+    or when { gold > 1 } includes spend()
+    return choose(i: held)
+  }
+  transition First on act { first = held }",
+    );
+    // Checked again, each alternative has its own guards.
+    let again = idealis_syntax::validate(model.clone()).unwrap();
+    assert_ne!(
+        result(&again, "act_keep").value,
+        result(&again, "act_spend").value
+    );
+    assert_eq!(again.transitions[0].formula, model.transitions[0].formula);
+    assert!(again.transitions[0].named.is_some());
+}
+
+/// A config checks the model again; the result stays by name.
+#[test]
+fn a_config_keeps_the_name_of_a_result() {
+    let source = "model M {
+  const limit: one Int
+  var gold: one Nat
+  init { gold = 1 }
+  behavior spend() -> left: Int { guard { gold > limit } update { gold = gold - 1 } return gold - limit }
+  transition Left on spend { left > 0 }
+  config small { limit = 0, scope Int = 0..2 }
+}";
+    let model = parse(source).unwrap().configured("small").unwrap();
+    let check = &model.transitions[0];
+    assert!(format!("{:?}", check.named).contains("\"left\""));
+    assert!(!format!("{:?}", check.formula).contains("\"left\""));
 }

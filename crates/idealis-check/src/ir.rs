@@ -293,7 +293,8 @@ pub struct ActionIr {
 }
 
 /// `-> name: T` with `return value` (#395); `mult` is `one`, `lone` or
-/// `set`, and `value` is read in the state before the step.
+/// `set`. `value` is read in the state before the step, and `after` in it
+/// reads the state after the step, as in a transition.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ResultIr {
@@ -301,6 +302,10 @@ pub struct ResultIr {
     /// As for a parameter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub written: Option<String>,
+    /// The behavior whose alternatives (#275) share the result, unless the
+    /// action is the behavior.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub behavior: Option<String>,
     pub sort: String,
     pub mult: MultIr,
     pub value: E,
@@ -341,6 +346,11 @@ pub struct TransitionIr {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub actions: Vec<String>,
     pub formula: F,
+    /// `formula` with the behavior's result by its `name` where the source
+    /// reads it (#400). A reader that answers the property uses `formula`;
+    /// one that changes a behavior's `result` puts the new value here (#402).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub named: Option<F>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1381,6 +1391,8 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
                             Ok(ResultIr {
                                 name: result.name.clone(),
                                 written: written(model, &a.name, &result.name),
+                                behavior: (result.behavior != a.name)
+                                    .then(|| result.behavior.clone()),
                                 sort: sig.clone(),
                                 mult: mult(*m),
                                 value: expr(&result.value)?,
@@ -1453,6 +1465,7 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
                     action,
                     actions,
                     formula: formula(&check.formula)?,
+                    named: check.named.as_ref().map(formula).transpose()?,
                 })
             })
             .collect::<Result<_, String>>()?,
@@ -1712,6 +1725,7 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
                     .collect(),
                 result: a.result.as_ref().map(|result| idealis_model::ActionResult {
                     name: result.name.clone(),
+                    behavior: result.behavior.clone().unwrap_or_else(|| a.name.clone()),
                     shape: Shape::Unary {
                         sig: result.sort.clone(),
                         mult: mult_back(result.mult),
@@ -1771,6 +1785,7 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
                     name: check.name.clone(),
                     actions: check.action.iter().chain(&check.actions).cloned().collect(),
                     formula: formula_back(&check.formula),
+                    named: check.named.as_ref().map(formula_back),
                 })
             })
             .collect::<Result<_, String>>()?,
@@ -1803,7 +1818,29 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
         .map(|selection| selection_back(&model, selection))
         .transpose()?;
     model.expectations = expectations_back(&model, &ir.expectations)?;
-    idealis_model::validate_checked(model).map_err(|e| e.to_string())
+    let written = model
+        .transitions
+        .iter()
+        .any(|check| check.named.is_some())
+        .then(|| model.clone());
+    let checked = idealis_model::validate_checked(model).map_err(|e| e.to_string())?;
+    // Checking derives `formula` from `named`; the one written has to agree,
+    // since a reader that answers the property uses it alone (#402).
+    if let Some(mut written) = written {
+        for check in &mut written.transitions {
+            check.named = None;
+        }
+        let written = idealis_model::validate_checked(written).map_err(|e| e.to_string())?;
+        for (derived, written) in checked.transitions.iter().zip(&written.transitions) {
+            if derived.formula != written.formula {
+                return Err(format!(
+                    "transition {}: formula is not named with the result's value",
+                    derived.name
+                ));
+            }
+        }
+    }
+    Ok(checked)
 }
 
 /// Read the IR's unchecked properties: each once. `validate` checks that
