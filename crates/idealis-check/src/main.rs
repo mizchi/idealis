@@ -1579,7 +1579,8 @@ fn mutate(args: &[String], config: Option<&str>) {
 
 /// `refines <detailed> <abstract> [--max-states N] [--abstract-config NAME]`:
 /// whether every step of the detailed model is an abstract step or a
-/// stutter, seen through the abstract variables. `--config` selects the
+/// stutter, seen through the abstract variables, and gives the result the
+/// abstract behavior of its name gives. `--config` selects the
 /// detailed model's config; the abstract configuration is the one with the
 /// same values. Exits 1 on a violation, 2 when there is no answer.
 fn refines(args: &[String], config: Option<&str>) {

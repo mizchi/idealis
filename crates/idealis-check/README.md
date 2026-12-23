@@ -928,8 +928,10 @@ adds `result` to its reply:
 
 `Results` in the JSON Schema gives the type of each behavior's result. A
 driver that answers without a result where the model has one makes the report
-an `error`; a result the model does not have is ignored. `refines`,
-`validate` and the `pbt-*` targets do not compare results.
+an `error`; a result the model does not have is ignored. `refines` compares
+the results of two models
+([below](#check-that-a-detailed-model-refines-an-abstract-one)); `validate`
+and the `pbt-*` targets do not compare results.
 [The tests](tests/results.rs) check an implementation that differs only in
 what it returns.
 
@@ -1006,6 +1008,32 @@ report gives the detailed configuration, the detailed commands to the failing
 step, and the abstract variables `before` and `after` it. `before` is absent
 for an initial state. The exit status is 0 for `refined`, 1 for `violated`
 and 2 otherwise.
+
+An abstract behavior with a result (#401) answers its caller, so the detailed
+behavior of the same name has to give the same answer. Each step of it is a
+step of that abstract behavior, with the same arguments, result and abstract
+variables. That includes a step that changes no abstract variable, such as a
+refused offer or a question:
+
+```ideal
+// abstract
+behavior owns(item: Item) -> yes: Bool { return item in owned }
+// detailed: `a different result yes`
+behavior owns(item: Item) -> yes: Bool { return item not in owned }
+```
+
+- Arguments are matched by name. One that only one of the two behaviors has
+  may take any value, and then one equal answer among several is enough.
+- The values are compared, not the declared types or the results' names.
+- The report of a different result has `expected` and `actual`.
+- A detailed behavior of that name without a result makes the report an
+  `error`. A result that only the detailed behavior has is ignored.
+- A detailed behavior of another name cannot take a step that only an
+  answering abstract behavior takes. Wrap it in one of the abstract name:
+  `behavior buy(item: Item) includes purchase(item) -> bought: Bool { … }`.
+- In a `refined` report, `uncompared` lists the abstract behaviors with a result that no detailed
+  step was compared with. The detailed model may lack them, misspell them or
+  never enable them.
 
 `--config` selects the detailed model's config. The abstract configuration
 is the one whose configuration relations have the detailed configuration's
