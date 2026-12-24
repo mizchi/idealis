@@ -5,13 +5,15 @@ use idealis_syntax::Model;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// What the model says about a whole program, over both values of the branch
-/// condition.
+/// condition and every number of turns of its loops.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Verdict {
     /// The rule that refused the program.
     pub refused: Option<String>,
     /// The program is accepted, and some path does something dangerous.
     pub hazard: bool,
+    /// The most passes the checker made over the body of a loop.
+    pub passes: usize,
 }
 
 type Relations = Vec<(String, Vec<Vec<Data>>)>;
@@ -24,7 +26,7 @@ struct State {
     /// The checker's side, which the branch condition must not change.
     checker: Relations,
     /// The successors asked for so far, by statement.
-    next: BTreeMap<usize, usize>,
+    next: BTreeMap<usize, Option<usize>>,
 }
 
 /// One operation with its arguments.
@@ -50,7 +52,22 @@ pub struct Oracle {
 }
 
 const FINISH: &str = "finish";
-const CHECKER: [&str; 5] = ["origins", "stale", "moved", "wholeMoved", "refused"];
+/// How a program writes `for i in 0..m {` and `}`.
+pub const LOOP: &str = "loop";
+pub const END: &str = "end";
+const ENTER: [&str; 2] = ["enterLoop true", "enterLoop false"];
+const NEXT: [&str; 2] = ["nextTurn true", "nextTurn false"];
+const LEAVE: &str = "leaveLoop";
+const CONTROL: [&str; 6] = [FINISH, ENTER[0], ENTER[1], NEXT[0], NEXT[1], LEAVE];
+const CHECKER: [&str; 7] = [
+    "origins",
+    "stale",
+    "moved",
+    "wholeMoved",
+    "lost",
+    "keepMoved",
+    "refused",
+];
 
 fn relation<'a>(data: &'a Relations, name: &str) -> &'a [Vec<Data>] {
     let found = data.iter().find(|(relation, _)| relation == name);
@@ -102,13 +119,11 @@ impl Oracle {
             };
             if oracle.statements.is_empty() {
                 for step in oracle.machine.steps(&configuration, first) {
-                    if step.next.is_some() {
-                        oracle.statements.push(Statement {
-                            label: label(&step.action, &step.args),
-                            action: step.action,
-                            args: step.args,
-                        });
-                    }
+                    oracle.statements.push(Statement {
+                        label: label(&step.action, &step.args),
+                        action: step.action,
+                        args: step.args,
+                    });
                 }
             }
             let mut path = Path {
@@ -125,10 +140,45 @@ impl Oracle {
         Ok(oracle)
     }
 
-    /// Every statement except the end of the function.
-    pub fn alphabet(&self) -> Vec<String> {
-        let all = self.statements.iter().map(|s| s.label.clone());
-        all.filter(|label| label != FINISH).collect()
+    /// Every statement that can stand outside a loop.
+    pub fn alphabet(&mut self) -> Result<Vec<String>, String> {
+        self.with_paths(|oracle, paths| oracle.enabled(&mut paths[0], |path| path.initial))
+    }
+
+    /// Every statement that can stand in the body of a loop.
+    pub fn body_alphabet(&mut self) -> Result<Vec<String>, String> {
+        self.with_paths(|oracle, paths| {
+            let path = &mut paths[0];
+            let entered = oracle.step(path, path.initial, oracle.index[ENTER[0]])?;
+            let entered = entered.ok_or("this configuration has no loops")?;
+            oracle.enabled(path, |_| entered)
+        })
+    }
+
+    fn with_paths<T>(
+        &mut self,
+        work: impl FnOnce(&Self, &mut Vec<Path>) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let mut paths = std::mem::take(&mut self.paths);
+        let result = work(self, &mut paths);
+        self.paths = paths;
+        result
+    }
+
+    fn enabled(
+        &self,
+        path: &mut Path,
+        state: impl Fn(&Path) -> usize,
+    ) -> Result<Vec<String>, String> {
+        let state = state(path);
+        let mut enabled = Vec::new();
+        for (id, statement) in self.statements.iter().enumerate() {
+            let control = CONTROL.contains(&statement.label.as_str());
+            if !control && self.step(path, state, id)?.is_some() {
+                enabled.push(statement.label.clone());
+            }
+        }
+        Ok(enabled)
     }
 
     fn state(&self, path: &mut Path, snapshot: Snapshot) -> usize {
@@ -156,9 +206,15 @@ impl Oracle {
         id
     }
 
-    fn step(&self, path: &mut Path, state: usize, statement: usize) -> Result<usize, String> {
+    /// The state after a statement, or `None` when the model does not allow it.
+    fn step(
+        &self,
+        path: &mut Path,
+        state: usize,
+        statement: usize,
+    ) -> Result<Option<usize>, String> {
         if path.states[state].stopped {
-            return Ok(state);
+            return Ok(Some(state));
         }
         if let Some(&next) = path.states[state].next.get(&statement) {
             return Ok(next);
@@ -177,94 +233,171 @@ impl Oracle {
             return Err(error);
         }
         let next = match after {
-            Some(Some(Next::State(after))) => self.state(path, after),
+            Some(Some(Next::State(after))) => Some(self.state(path, after)),
+            Some(None) => None,
             other => return Err(format!("{label}: {other:?}")),
         };
         path.states[state].next.insert(statement, next);
         Ok(next)
     }
 
-    /// The verdict of a program, its end included.
-    pub fn judge(&mut self, program: &[String]) -> Result<Verdict, String> {
-        let mut statements = Vec::with_capacity(program.len() + 1);
-        for statement in program.iter().map(String::as_str).chain([FINISH]) {
-            let known = self.index.get(statement);
-            statements.push(*known.ok_or(format!("unknown statement `{statement}`"))?);
-        }
-        let mut paths = std::mem::take(&mut self.paths);
-        let verdicts = paths
-            .iter_mut()
-            .map(|path| {
-                let mut state = path.initial;
-                for &statement in &statements {
-                    state = self.step(path, state, statement)?;
-                }
-                let end = &path.states[state];
-                Ok((end.refused.clone(), end.hazard))
+    /// The states after a statement that the program has there.
+    fn all(
+        &self,
+        path: &mut Path,
+        states: &BTreeSet<usize>,
+        statement: &str,
+    ) -> Result<BTreeSet<usize>, String> {
+        let known = self.index.get(statement);
+        let id = *known.ok_or(format!("unknown statement `{statement}`"))?;
+        states
+            .iter()
+            .map(|&state| {
+                let next = self.step(path, state, id)?;
+                next.ok_or(format!("`{statement}` is not allowed there"))
             })
-            .collect::<Result<Vec<_>, String>>();
-        self.paths = paths;
-        let verdicts = verdicts?;
-        // The checker does not know the condition.
-        if verdicts[0].0 != verdicts[1].0 {
-            return Err(format!(
-                "{program:?}: the branch condition changed {verdicts:?}"
-            ));
-        }
-        let hazard = verdicts.iter().any(|(_, hazard)| *hazard);
-        let refused = verdicts.into_iter().find_map(|(refused, _)| refused);
-        Ok(Verdict { refused, hazard })
+            .collect()
     }
 
-    /// A shortest program to each state of the checker's side that is still
-    /// running, in the order of discovery.
-    pub fn state_cover(&mut self) -> Result<Vec<Vec<String>>, String> {
-        let mut paths = std::mem::take(&mut self.paths);
-        let path = &mut paths[0];
-        let mut seen = BTreeSet::from([path.states[path.initial].checker.clone()]);
-        let mut programs = vec![Vec::new()];
-        let mut queue = VecDeque::from([(path.initial, Vec::<usize>::new())]);
-        while let Some((state, program)) = queue.pop_front() {
-            for statement in 0..self.statements.len() {
-                if self.statements[statement].label == FINISH {
+    /// Runs the body again and again, as the model asks, with every number of
+    /// real turns. What the states join to, and when that is stable, is the
+    /// model's to say. Returns the states after the loop and the passes made.
+    fn repeat(
+        &self,
+        path: &mut Path,
+        states: BTreeSet<usize>,
+        body: &[String],
+    ) -> Result<(BTreeSet<usize>, usize), String> {
+        let mut frontier = BTreeSet::new();
+        for enter in ENTER {
+            frontier.extend(self.all(path, &states, enter)?);
+        }
+        let (mut seen, mut left) = (BTreeSet::new(), BTreeSet::new());
+        let mut passes = 0;
+        while !frontier.is_empty() {
+            passes += 1;
+            let mut ends = frontier;
+            for statement in body {
+                ends = self.all(path, &ends, statement)?;
+            }
+            frontier = BTreeSet::new();
+            for end in ends {
+                if path.states[end].stopped {
+                    left.insert(end);
                     continue;
                 }
-                let next = self.step(path, state, statement)?;
-                let end = &path.states[next];
-                if end.stopped {
-                    continue;
-                }
-                let mut longer = program.clone();
-                longer.push(statement);
-                if seen.insert(end.checker.clone()) {
-                    let names = longer.iter().map(|s| self.statements[*s].label.clone());
-                    programs.push(names.collect());
-                    queue.push_back((next, longer));
+                for next in NEXT {
+                    let Some(head) = self.step(path, end, self.index[next])? else {
+                        continue;
+                    };
+                    left.extend(self.step(path, head, self.index[LEAVE])?);
+                    if seen.insert(head) {
+                        frontier.insert(head);
+                    }
                 }
             }
         }
-        self.paths = paths;
-        Ok(programs)
+        Ok((left, passes))
+    }
+
+    fn run(&self, path: &mut Path, program: &[String]) -> Result<(BTreeSet<usize>, usize), String> {
+        let mut states = BTreeSet::from([path.initial]);
+        let mut passes = 0;
+        let mut rest = program;
+        while let Some((statement, after)) = rest.split_first() {
+            rest = after;
+            if statement == LOOP {
+                let end = rest.iter().position(|s| s == END);
+                let end = end.ok_or("a loop without its end")?;
+                let turns;
+                (states, turns) = self.repeat(path, states, &rest[..end])?;
+                passes = passes.max(turns);
+                rest = &rest[end + 1..];
+            } else if CONTROL.contains(&statement.as_str()) {
+                return Err(format!("unknown statement `{statement}`"));
+            } else {
+                states = self.all(path, &states, statement)?;
+            }
+        }
+        Ok((self.all(path, &states, FINISH)?, passes))
+    }
+
+    /// The verdict of a program, its end included.
+    pub fn judge(&mut self, program: &[String]) -> Result<Verdict, String> {
+        self.with_paths(|oracle, paths| {
+            let mut verdicts = BTreeSet::new();
+            let mut passes = 0;
+            for path in paths {
+                let (ends, turns) = oracle.run(path, program)?;
+                passes = passes.max(turns);
+                for end in ends {
+                    let end = &path.states[end];
+                    verdicts.insert((end.refused.clone(), end.hazard));
+                }
+            }
+            let hazard = verdicts.iter().any(|(_, hazard)| *hazard);
+            let refused: BTreeSet<_> = verdicts.into_iter().map(|(refused, _)| refused).collect();
+            // The checker knows neither the condition nor the number of turns.
+            let [refused] = Vec::from_iter(refused).try_into().map_err(|all| {
+                format!("{program:?}: the real path changed the checker's answer: {all:?}")
+            })?;
+            Ok(Verdict {
+                refused,
+                hazard,
+                passes,
+            })
+        })
+    }
+
+    /// A shortest program without loops to each state of the checker's side
+    /// that is still running after at most `length` statements, in the order
+    /// of discovery.
+    pub fn state_cover(&mut self, length: usize) -> Result<Vec<Vec<String>>, String> {
+        let alphabet = self.alphabet()?;
+        self.with_paths(|oracle, paths| {
+            let path = &mut paths[0];
+            let mut seen = BTreeSet::from([path.states[path.initial].checker.clone()]);
+            let mut programs = vec![Vec::new()];
+            let mut queue = VecDeque::from([(path.initial, Vec::<String>::new())]);
+            while let Some((state, program)) = queue.pop_front() {
+                if program.len() == length {
+                    continue;
+                }
+                for statement in &alphabet {
+                    let next = oracle.step(path, state, oracle.index[statement])?;
+                    let next = next.ok_or(format!("`{statement}` is not allowed there"))?;
+                    let end = &path.states[next];
+                    if !end.stopped && seen.insert(end.checker.clone()) {
+                        let mut longer = program.clone();
+                        longer.push(statement.clone());
+                        programs.push(longer.clone());
+                        queue.push_back((next, longer));
+                    }
+                }
+            }
+            Ok(programs)
+        })
     }
 
     /// Visits every reachable state. Returns how many there are and how many
     /// of them are dangerous without a refusal.
     pub fn reachable(&mut self) -> Result<(usize, usize), String> {
-        let mut paths = std::mem::take(&mut self.paths);
-        let mut hazards = 0;
-        for path in &mut paths {
-            // The successors of a state are numbered after it is.
-            let mut state = 0;
-            while state < path.states.len() {
-                hazards += usize::from(path.states[state].hazard);
-                for statement in 0..self.statements.len() {
-                    self.step(path, state, statement)?;
+        self.with_paths(|oracle, paths| {
+            let (mut states, mut hazards) = (0, 0);
+            for path in paths {
+                // The successors of a state are numbered after it is.
+                let mut state = 0;
+                while state < path.states.len() {
+                    hazards += usize::from(path.states[state].hazard);
+                    for statement in 0..oracle.statements.len() {
+                        oracle.step(path, state, statement)?;
+                    }
+                    state += 1;
                 }
-                state += 1;
+                states += state;
             }
-        }
-        self.paths = paths;
-        Ok((self.states(), hazards))
+            Ok((states, hazards))
+        })
     }
 
     /// Distinct states met so far, both values of the condition together.

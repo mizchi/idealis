@@ -12,7 +12,10 @@ pub enum Real {
     Accepted,
     /// The code of an ownership refusal, such as `live_view`.
     Refused(String),
-    /// A diagnostic that is not about ownership: the rendering is wrong.
+    /// The checker did not refuse it, and the next stage says that it cannot
+    /// lower it. The kind, such as `LenderKilled`, without the program's names.
+    Unsupported(String),
+    /// A diagnostic that is not a refusal of these rules: the rendering is wrong.
     Other(String),
 }
 
@@ -24,20 +27,27 @@ const OWNERSHIP: [&str; 4] = [
     "view_escapes",
 ];
 
+/// How the stage after the checker starts a line about a program it gives up.
+const LOWER: &str = "[lower] unsupported ownership:";
 const FILE: &str = "programs.blood";
 const PACKAGE: &str = "Package {\n    name: \"ownership\"\n    version: \"0.1.0\"\n    entry: \"ownership.programs\"\n}\n";
 const BATCH: usize = 2000;
 
-/// The code and the function a diagnostic names.
-pub fn parse_diagnostic(text: &str) -> Result<(String, String), String> {
+/// The code and the function a diagnostic names. There is no code when Blood
+/// does not judge the function, as in `unsupported ownership`.
+pub fn parse_diagnostic(text: &str) -> Result<(Option<String>, String), String> {
     let line = text.lines().next().unwrap_or_default();
-    let parsed = || {
-        let code = line.split_once("rejected ")?.1.split_once(':')?.0;
-        let before = line.split_once(&format!(" at {FILE}:"))?.0;
+    let code = line.split_once("] rejected ").and_then(|(_, rest)| {
+        let (code, _) = rest.split_once(':')?;
+        Some(code.to_string())
+    });
+    let name = || {
+        let before = line.rsplit_once(&format!(" at {FILE}:"))?.0;
         let name = before.rsplit_once('(')?.1.strip_suffix(')')?;
-        Some((code.to_string(), name.rsplit_once(':')?.1.to_string()))
+        Some(name.rsplit_once(':')?.1.to_string())
     };
-    parsed().ok_or(format!("unreadable diagnostic: {line}"))
+    let name = name().ok_or(format!("unreadable diagnostic: {line}"))?;
+    Ok((code, name))
 }
 
 /// The verdict of each named function from the checker's JSON answer.
@@ -54,15 +64,20 @@ pub fn verdicts(answer: &str, names: &[String]) -> Result<Vec<Real>, String> {
         if !names.contains(&name) {
             return Err(format!("a diagnostic about `{name}`: {text}"));
         }
-        let real = if OWNERSHIP.contains(&code.as_str()) {
-            Real::Refused(code)
-        } else {
-            Real::Other(text.to_string())
+        let real = match code {
+            Some(code) if OWNERSHIP.contains(&code.as_str()) => Real::Refused(code),
+            None if text.starts_with(LOWER) => {
+                let line = text.lines().next().unwrap_or_default();
+                let kind = line.split(" (ownership:").next().unwrap_or(line);
+                Real::Unsupported(kind.trim_start_matches(LOWER).trim().to_string())
+            }
+            _ => Real::Other(text.to_string()),
         };
         // Blood reports one ownership refusal per function. Anything else
-        // wins, so a wrong rendering is never read as a refusal.
-        match found.get(&name) {
-            Some(Real::Other(_)) => {}
+        // wins, so a wrong rendering is never read as a refusal, and a
+        // refusal wins over the stage after it.
+        match (found.get(&name), &real) {
+            (Some(Real::Other(_)), _) | (Some(Real::Refused(_)), Real::Unsupported(_)) => {}
             _ => {
                 found.insert(name, real);
             }

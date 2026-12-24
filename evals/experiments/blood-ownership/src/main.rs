@@ -1,8 +1,9 @@
-use idealis_blood_ownership::measure::{Options, measure, record};
+use idealis_blood_ownership::measure::{Options, lint, measure, record};
 
 const USAGE: &str = "usage:
   idealis-blood-ownership measure <run-id> --blood <binary> --work <directory> --checker <idealis-check> --seed <hex> --private <file>
-  idealis-blood-ownership record --blood <binary> --work <directory>";
+  idealis-blood-ownership record --blood <binary> --work <directory>
+  idealis-blood-ownership lint --blood <binary> --work <directory>";
 
 fn run() -> Result<(), String> {
     let mut words = Vec::new();
@@ -29,6 +30,7 @@ fn run() -> Result<(), String> {
             private: path("private")?,
         }),
         ["record"] => record(path("blood")?, path("work")?),
+        ["lint"] => lint(path("blood")?, path("work")?),
         _ => Err(USAGE.into()),
     }
 }
