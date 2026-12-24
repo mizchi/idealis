@@ -46,7 +46,7 @@ pub(crate) struct Field {
     /// other commands do not see it.
     pub skolem: Option<usize>,
 }
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Unary {
     Not,
     No,
@@ -136,7 +136,7 @@ impl Binary {
         matches!(self, Self::Since | Self::Triggered)
     }
 }
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Quantifier {
     All,
     No,
@@ -147,13 +147,13 @@ pub(crate) enum Quantifier {
     /// which the body holds.
     Comprehension,
 }
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct Declaration {
     pub names: Vec<String>,
     pub domain: Expr,
     pub disjoint: bool,
 }
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) enum Expr {
     Name(String),
     /// `name[arguments]`: a pred/fun call, resolved after parsing; other
@@ -356,4 +356,9 @@ pub(crate) struct Module {
     /// The instances of `util/ordering` an enum opens: the prefixes of their
     /// names, which the outline shows only where the model reaches them.
     pub enum_orderings: BTreeSet<String>,
+    /// `(elem, first, next)` of each `pred/totalOrder[elem, first, next]`
+    /// that is the whole signature fact of a static `one sig` owning the
+    /// fields `first` and `next`, as `util/ordering`'s `Ord` is. The fact
+    /// holds unconditionally, so SAT may fix the order (plan 0183).
+    pub total_orders: Vec<(String, String, String)>,
 }

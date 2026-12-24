@@ -1,0 +1,38 @@
+{
+  "group": "orderings",
+  "jar": "org.alloytools.alloy.dist.jar",
+  "jarSha256": "6b8c1cb5bc93bedfc7c61435c4e1ab6e688a242dc702a394628d9a9801edb78d",
+  "java": "openjdk version \"21.0.13.1\" 2026-11-17",
+  "models": [
+    {
+      "id": "child-order",
+      "sha256": "7fe52a1649884061c9045e7d830ef4474e31fad8a2fb1f4840fa4217b8ffda75"
+    },
+    {
+      "id": "fixed",
+      "sha256": "eebfe0e4a19f300d84c6a033cdf3bc62cb07a0350d23be98bf30124af4605119"
+    },
+    {
+      "id": "lone-order",
+      "sha256": "eae00344e33c5871319c8dc76e23fd43ff15fe9b410ad9ddf020116d69715710"
+    },
+    {
+      "id": "parent-order",
+      "sha256": "acd64e1b4dc6371a287ef52b53a28f8ae7824b77a75d850841f452e375818953"
+    },
+    {
+      "id": "second-order",
+      "sha256": "36c38b529f55a4bb5657e548396e8fb55d4e806837f7bb0e833cccbc9f76daa4"
+    },
+    {
+      "id": "subset-order",
+      "sha256": "3edb425fa5c20ddd1fd5e3619294997dc9d4d9082c76d979014d091a35152008"
+    },
+    {
+      "id": "two-sigs",
+      "sha256": "a855f9053a39e2f6a3415bc014959f465cb1ec4dea8734349236d6d46a8ae9c9"
+    }
+  ],
+  "reference": "alloy-6.2.0",
+  "solver": "sat4j"
+}

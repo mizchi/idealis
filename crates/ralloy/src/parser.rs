@@ -63,6 +63,9 @@ pub(crate) fn parse_within(
     let varying = module.fields.iter().any(|field| field.var)
         || module.signatures.iter().any(|signature| signature.var);
     for (signature, body) in std::mem::take(&mut module.signature_facts) {
+        if let Some(order) = total_order(&module, &signature, &body, limits) {
+            module.total_orders.push(order);
+        }
         let fact = signature_fact(&module, &signature, body);
         module.facts.push(if varying || uses_temporal(&fact) {
             Expr::Unary(Unary::Always, Box::new(fact))
@@ -1590,6 +1593,61 @@ fn resolve(
 /// `sig A {...} { body }` is `all this: A | body`, where the fields of A and
 /// of the signatures it extends mean `this.field` unless a quantifier inside
 /// rebinds the name.
+/// `(elem, first, next)` when `body`, the signature fact of `owner`, is
+/// exactly `pred/totalOrder[elem, first, next]` over two static fields of
+/// `owner`, a static top-level `one sig`: the order then holds in every
+/// instance (plan 0183).
+fn total_order(
+    module: &Module,
+    owner: &str,
+    body: &Expr,
+    limits: Limits,
+) -> Option<(String, String, String)> {
+    let signature = module
+        .signatures
+        .iter()
+        .find(|signature| signature.name == owner)?;
+    if signature.mult != Mult::One || signature.var || signature.parent.is_some() {
+        return None;
+    }
+    let owned: Vec<&Field> = module
+        .fields
+        .iter()
+        .filter(|field| field.owner == owner && !field.var)
+        .collect();
+    for first in &owned {
+        let [elem] = first.columns.as_slice() else {
+            continue;
+        };
+        for next in &owned {
+            if next.columns != [elem.clone(), elem.clone()] {
+                continue;
+            }
+            let Ok(mut tokens) = tokenize(&format!(
+                "{{ pred/totalOrder[{elem}, {}, {}] }}",
+                first.name, next.name
+            )) else {
+                continue;
+            };
+            if expand_total_order(&mut tokens).is_err() {
+                continue;
+            }
+            let expected = Parser {
+                tokens,
+                position: 0,
+                depth: 0,
+                higher_order: false,
+                limits,
+                substituted: 0,
+            }
+            .block();
+            if expected.is_ok_and(|expected| expected == *body) {
+                return Some((elem.clone(), first.name.clone(), next.name.clone()));
+            }
+        }
+    }
+    None
+}
 fn signature_fact(module: &Module, signature: &str, body: Expr) -> Expr {
     let mut owners = vec![signature.to_owned()];
     while let Some((Parent::Extends, parent)) = module

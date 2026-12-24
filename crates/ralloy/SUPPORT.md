@@ -30,7 +30,7 @@
 
 ## Alloyとの差分テスト
 
-- [x] 公式Alloy 6.2.0の答えをroracleの`CheckReport`として保存し、`cargo test`で再生する。5 group・38モデル・178 commandすべてで一致する（0078〜0086）。時相の5モデル・25 commandも一致する（0090）。varを含むモデルのsignature factを各状態で確かめる1モデル・3 commandを足し、6モデル・28 commandが一致する（#414のreview）。導出するscopeの`scopes` groupの6モデル・19 commandも一致する（#211）。exactな子が親のscopeを上げる5モデル・14 commandと、上げた親のsubset sigの1モデル・5 commandを足し、12モデル・38 commandが一致する（#414のreview）。enumの順序の`enums` groupの6モデル・27 commandも一致する（#208）。順次とstepsの範囲の`sequence` groupの3モデル・33 commandも一致する（#204）。var sigの階層・field・scopeの`varsigs` groupの15モデル・76 commandも一致する（#207）。
+- [x] 公式Alloy 6.2.0の答えをroracleの`CheckReport`として保存し、`cargo test`で再生する。5 group・38モデル・178 commandすべてで一致する（0078〜0086）。時相の5モデル・25 commandも一致する（0090）。varを含むモデルのsignature factを各状態で確かめる1モデル・3 commandを足し、6モデル・28 commandが一致する（#414のreview）。導出するscopeの`scopes` groupの6モデル・19 commandも一致する（#211）。exactな子が親のscopeを上げる5モデル・14 commandと、上げた親のsubset sigの1モデル・5 commandを足し、12モデル・38 commandが一致する（#414のreview）。enumの順序の`enums` groupの6モデル・27 commandも一致する（#208）。順次とstepsの範囲の`sequence` groupの3モデル・33 commandも一致する（#204）。var sigの階層・field・scopeの`varsigs` groupの15モデル・76 commandも一致する（#207）。`util/ordering`と`pred/totalOrder`の、SATが鎖に固定する順序と固定しない順序の`orderings` groupの7モデル・32 commandも一致する（0183）。
 
 - [x] Alloy 6.2.0に同梱された83モデル（`tests/alloy/upstream`）を番号ごとに再生し、ralloyが答えるモデルはすべて一致する。一致するモデルの一覧を`upstream.ratchet.json`で固定する。Alloyと食い違うモデルは0件。ralloyが答えないモデル（未対応の構文、宣言数の上限、予算切れ）の理由ごとの件数はテストの出力にある。
 
@@ -40,6 +40,7 @@
 
 - [ ] 親が複数の`in`、`@field`、`run`で量化する`set`などの引数、skolem化できない高階量化、型で選ぶ名前の解決（fieldの和で済むもの以外）、5項以上の関係、`sum`、整数を関係として使う式、0による割り算。
 - [ ] 時相: `1.. steps`などの無限の検査、TSのcontractでのtraceの受け渡し、`util/ordering`のvar sig。型で選ぶ同名の解決の一般形。
+- [ ] `pred/totalOrder`のAlloyとの食い違い（0183で見つけ、変えていない）: 空の順序（`util/ordering[P]`で`0 P`など）をAlloyは解なしにするがralloyは許す。exactでないsigに自分で書いた順序を、Alloy（Kodkodの`breakTotalOrder`）はsigをscopeいっぱいにするが、ralloyは式の意味どおりに解く。
 - [ ] Alloy全体の構文・型検査、`div`・`rem`のSAT符号化。
 - [ ] lint: 量化の内側の前提、bit幅の桁あふれに依存する結果の検出（桁あふれを禁止する解析がない）。
 - [ ] 固定instanceの一致だけから未観測の実装履歴を保証すること。

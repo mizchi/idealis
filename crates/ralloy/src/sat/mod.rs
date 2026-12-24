@@ -156,6 +156,9 @@ struct Translator<'a> {
     bitwidth: usize,
     /// Whether the declarations break the symmetry of atoms (plan 0144a).
     symmetry: bool,
+    /// Signatures whose total order is fixed to the chain of their atoms
+    /// (plan 0183); breaking their symmetry again would contradict it.
+    chained: BTreeSet<String>,
 }
 
 pub(crate) fn analyze(module: &Module, command: &Command, body: &Expr, max_work: u64) -> Analysis {
@@ -230,7 +233,72 @@ const SYMMETRY_LENGTH: usize = 20;
 /// corpus takes.
 const PLAIN_SLICE: u64 = 100_000;
 
+fn constant(value: bool) -> Gate {
+    if value { TRUE } else { FALSE }
+}
+
 impl<'a> Translator<'a> {
+    /// The fields of total orders fixed to a chain, with the chain and
+    /// whether the field is `next` (`first` otherwise). An order is fixed
+    /// as Kodkod's SymmetryBreaker.breakTotalOrder bounds it: `first` to
+    /// the least atom and `next` to the atoms in index order. Any instance
+    /// becomes one with that chain by permuting the ordered signature's
+    /// atoms, so only a static top-level signature with an exact scope and
+    /// no signature inside it is fixed, owned by a `one sig` whose atom is
+    /// known, and a second order over the same signature stays free
+    /// (plan 0183).
+    fn chains(&mut self) -> BTreeMap<String, (Vec<u8>, bool)> {
+        let mut chains = BTreeMap::new();
+        for (elem, first, next) in &self.module.total_orders {
+            let module = self.module;
+            let Some(signature) = module.signatures.iter().find(|s| s.name == *elem) else {
+                continue;
+            };
+            let inside = module.signatures.iter().any(|other| {
+                other
+                    .parent
+                    .as_ref()
+                    .is_some_and(|(_, parent)| parent == elem)
+            });
+            let Some(owner) = module
+                .fields
+                .iter()
+                .find(|field| field.name == *first)
+                .map(|field| field.owner.as_str())
+            else {
+                continue;
+            };
+            let owned = |name: &str| {
+                module
+                    .fields
+                    .iter()
+                    .any(|field| field.name == name && field.owner == owner && !field.var)
+            };
+            let atoms = &self.signatures[elem.as_str()];
+            let exact = self.scopes.get(elem.as_str()).is_some_and(|scope| scope.1)
+                && atoms.tuples.values().all(|gate| *gate == TRUE);
+            let known = {
+                let owners = &self.signatures[owner];
+                owners.tuples.len() == 1 && owners.tuples.values().all(|gate| *gate == TRUE)
+            };
+            if signature.parent.is_some()
+                || signature.var
+                || inside
+                || !exact
+                || !known
+                || !owned(first)
+                || !owned(next)
+                || self.chained.contains(elem)
+            {
+                continue;
+            }
+            let chain: Vec<u8> = atoms.tuples.keys().map(|tuple| tuple[0]).collect();
+            self.chained.insert(elem.clone());
+            chains.insert(first.clone(), (chain.clone(), false));
+            chains.insert(next.clone(), (chain, true));
+        }
+        chains
+    }
     /// The atoms a field column (or owner) may hold: its signature, or every
     /// atom for a range of unrelated signatures (`A + B`) and a skolem
     /// relation over `univ`.
@@ -375,6 +443,7 @@ impl<'a> Translator<'a> {
                 .collect(),
             bitwidth: command.scope.integer_bitwidth,
             symmetry: false,
+            chained: BTreeSet::new(),
         };
         // The members of each var signature in each state.
         for &index in &module.hierarchy {
@@ -397,6 +466,7 @@ impl<'a> Translator<'a> {
                 translator.states[state].insert(signature.name.clone(), relation);
             }
         }
+        let chains = translator.chains();
         for field in &module.fields {
             let owner = translator.column(&field.owner);
             let columns: Vec<Relation> = field
@@ -426,9 +496,19 @@ impl<'a> Translator<'a> {
                             .collect();
                     }
                     for tuple in space {
+                        let gate = match chains.get(&field.name) {
+                            // `first`: the chain's first atom.
+                            Some((chain, false)) => constant(chain.first() == Some(&tuple[0])),
+                            // `next`: each atom's successor in the chain.
+                            Some((chain, true)) => constant(
+                                chain
+                                    .windows(2)
+                                    .any(|pair| pair[0] == tuple[0] && pair[1] == tuple[1]),
+                            ),
+                            None => translator.circuit.input(),
+                        };
                         let mut key = owner_atom.clone();
                         key.extend(&tuple);
-                        let gate = translator.circuit.input();
                         relation.tuples.insert(key, gate);
                     }
                 }
@@ -701,7 +781,9 @@ impl<'a> Translator<'a> {
             .module
             .signatures
             .iter()
-            .filter(|signature| signature.parent.is_none())
+            .filter(|signature| {
+                signature.parent.is_none() && !self.chained.contains(&signature.name)
+            })
             .map(|signature| {
                 self.signatures[&signature.name]
                     .tuples
@@ -1575,13 +1657,14 @@ impl<'a> Translator<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::{analyze, supported_for};
+    use super::{Translator, analyze, supported_for};
     use crate::{CheckReason, CheckStatus, Kind, Status, search::enumerate};
 
-    /// On every corpus command the backend covers, SAT answers like the
-    /// enumerator, and its instances pass the instance check.
-    #[test]
-    fn sat_agrees_with_the_enumerator_on_the_corpus() {
+    /// Compares SAT with the enumerator on every corpus command the backend
+    /// covers, and checks SAT's instances; `symmetric` breaks symmetry from
+    /// the start instead of after the plain slice. Returns the commands
+    /// compared, the instances checked and those beyond the enumerator.
+    fn differential(symmetric: bool) -> (usize, usize, usize) {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/alloy");
         let (mut compared, mut instances, mut beyond) = (0, 0, 0);
         let mut paths: Vec<_> = std::fs::read_dir(&root)
@@ -1605,9 +1688,16 @@ mod tests {
                     continue;
                 }
                 let label = format!("{} {}", path.display(), command.label);
-                let solved = analyze(&model.syntax, command, body, 50_000_000);
-                assert_ne!(solved.status, Status::Unknown, "{label}");
-                if let Some(instance) = &solved.instance {
+                let (status, instance) = if symmetric {
+                    let mut translator = Translator::new(&model.syntax, command, 50_000_000);
+                    translator.symmetry = true;
+                    translator.solve(command, body).expect(&label)
+                } else {
+                    let solved = analyze(&model.syntax, command, body, 50_000_000);
+                    (solved.status, solved.instance)
+                };
+                assert_ne!(status, Status::Unknown, "{label}");
+                if let Some(instance) = &instance {
                     let check = model.check_instance(index, instance, 50_000_000).unwrap();
                     let expected = match command.kind {
                         Kind::Run => (CheckStatus::Matched, None),
@@ -1621,11 +1711,34 @@ mod tests {
                     beyond += 1;
                     continue;
                 }
-                assert_eq!(solved.status, enumerated.status, "{label}");
+                assert_eq!(status, enumerated.status, "{label}");
                 compared += 1;
             }
         }
+        (compared, instances, beyond)
+    }
+
+    /// On every corpus command the backend covers, SAT answers like the
+    /// enumerator, and its instances pass the instance check.
+    #[test]
+    fn sat_agrees_with_the_enumerator_on_the_corpus() {
+        let (compared, instances, beyond) = differential(false);
         eprintln!("sat differential: {compared} compared, {instances} instances, {beyond} beyond");
+        assert!(
+            compared > 150 && instances > 90,
+            "{compared} {instances} {beyond}"
+        );
+    }
+
+    /// The same with symmetry broken from the start, so the lex-leader and
+    /// the orders fixed to a chain meet on every command, not only on the
+    /// ones the plain slice leaves undecided (plans 0144a, 0183).
+    #[test]
+    fn sat_with_symmetry_breaking_agrees_with_the_enumerator_on_the_corpus() {
+        let (compared, instances, beyond) = differential(true);
+        eprintln!(
+            "symmetric differential: {compared} compared, {instances} instances, {beyond} beyond"
+        );
         assert!(
             compared > 150 && instances > 90,
             "{compared} {instances} {beyond}"
