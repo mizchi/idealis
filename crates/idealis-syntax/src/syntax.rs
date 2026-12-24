@@ -6342,7 +6342,7 @@ impl Checker<'_> {
     }
     /// Whether an expression has exactly one element under the checked guards.
     fn singular(&self, expression: &Expr, bound: &Bound) -> bool {
-        if self.singletons.contains(expression) {
+        if includes::holds(&self.singletons, expression) {
             return true;
         }
         match expression {
@@ -6449,7 +6449,8 @@ impl Checker<'_> {
         };
         part || self.singletons.iter().any(|known| {
             matches!(known, Expr::Binary(SetOp::Intersection, value, domain)
-                if value.as_ref() == set && self.inside(domain, sort, bound))
+                if includes::holds(std::slice::from_ref(value), set)
+                    && self.inside(domain, sort, bound))
         })
     }
     /// Whether an integer fixed before any state is one of a range sort.
@@ -6521,7 +6522,7 @@ impl Checker<'_> {
     fn values(&self, set: &Expr, bound: &Bound) -> (bool, bool) {
         match set {
             Expr::None => (false, true),
-            Expr::If(condition, yes, no) if !self.singletons.contains(set) => {
+            Expr::If(condition, yes, no) if !includes::holds(&self.singletons, set) => {
                 let mut branch = self.clone();
                 branch.assume(condition, bound);
                 let yes = branch.values(yes, bound);
@@ -6530,7 +6531,7 @@ impl Checker<'_> {
             }
             Expr::Binary(SetOp::Join, key, relation)
                 if !matches!(relation.as_ref(), Expr::Name(_))
-                    && !self.singletons.contains(set) =>
+                    && !includes::holds(&self.singletons, set) =>
             {
                 if !self.singular(key, bound) {
                     return (false, false);
@@ -6657,10 +6658,8 @@ impl Checker<'_> {
     /// the set literal `{a, b}` is (#267).
     fn known_nonempty(&self, expression: &Expr, bound: &Bound) -> bool {
         let assumed = || {
-            self.singletons.contains(expression)
-                || self
-                    .singletons
-                    .contains(&Expr::Extremum(Extremum::Max, Box::new(expression.clone())))
+            let shown = |value: &Expr| includes::holds(&self.singletons, value);
+            shown(expression) || shown(&Expr::Extremum(Extremum::Max, Box::new(expression.clone())))
         };
         // Not through `singular`, which would prove the arms once more: a
         // singular arm is nonempty, so the arms alone decide, and nested
@@ -6839,6 +6838,36 @@ impl Checker<'_> {
         }
     }
 
+    /// What the guards of an included behavior show holds after it (#412).
+    /// `conditions` are those of each behavior; gives those it adds.
+    fn include_guards(
+        &mut self,
+        include: &Include,
+        conditions: &BTreeMap<String, Vec<Formula>>,
+        bound: &Bound,
+    ) -> Vec<Formula> {
+        let target = (self.model.actions.iter()).find(|action| action.name == include.behavior);
+        let Some(target) = target else {
+            return Vec::new();
+        };
+        let Some(conditions) = (conditions.get(&target.name))
+            .filter(|_| target.params.len() == include.arguments.len())
+        else {
+            return Vec::new();
+        };
+        let mut conditions = includes::conditions(target, include, conditions);
+        for condition in &mut conditions {
+            // The guards before this one may show what `choose` reads.
+            walk::formula_expressions(condition, &mut |expression| {
+                if let Expr::Choose(_, nonempty, set) = expression {
+                    *nonempty |= self.known_nonempty(set, bound);
+                }
+                true
+            });
+            self.assume(condition, bound);
+        }
+        conditions
+    }
     fn guard(&mut self, formula: &mut Formula, bound: &Bound, vars: bool) -> Result<(), Error> {
         if let Formula::And(parts) = formula {
             for part in parts {
@@ -10834,11 +10863,17 @@ fn check_in(
             }
         }
     }
-    // What the guards of each behavior show to be one value: a transition on
-    // it is judged only where they hold (#400), and so is one on a behavior
-    // that includes it (#404).
+    // What the guards of each behavior show to be one value. Its values and
+    // a transition on it (#400) are read only where they hold, and so are
+    // those of a behavior that includes it (#412).
     let mut known: BTreeMap<String, Vec<Expr>> = BTreeMap::new();
-    for (action, written) in model.actions.iter().zip(&mut target.actions) {
+    let mut conditions: BTreeMap<String, Vec<Formula>> = BTreeMap::new();
+    let clauses = includes::Clauses {
+        includes: &locations.includes,
+        alternatives: &locations.alternatives,
+    };
+    for place in includes::included_first(&model.actions, clauses) {
+        let (action, written) = (&model.actions[place], &mut target.actions[place]);
         locations.enter(&action.name);
         let mut checker = checker.clone();
         let mut bound = Bound::new();
@@ -10864,6 +10899,7 @@ fn check_in(
         let guard_names: BTreeSet<String> =
             guard_sources.iter().map(|(name, _)| name.clone()).collect();
         let guard_branches = locations.guard_binding_branches.remove(&action.name);
+        let mut shown = Vec::new();
         for include in locations
             .includes
             .get_mut(&action.name)
@@ -10882,6 +10918,7 @@ fn check_in(
                 }
             }
             checker.include_arguments(&action.name, include, &bound, true)?;
+            shown.extend(checker.include_guards(include, &conditions, &bound));
         }
         // The domain `d: S` is the guard `d in S` after the behavior's own
         // conditions (#321), unless the guard already has it (a model read
@@ -10929,6 +10966,7 @@ fn check_in(
             if !guard_locals.is_empty() {
                 guard_nodes(guard)?;
             }
+            showing(guard, &mut shown);
         }
         // The checked domain is the checked guard's set.
         written.domains.clear();
@@ -10938,7 +10976,6 @@ fn check_in(
             };
             written.domains.insert(param.clone(), domain.clone());
         }
-        known.insert(action.name.clone(), checker.singletons.clone());
         let clauses = includes::Clauses {
             includes: &locations.includes,
             alternatives: &locations.alternatives,
@@ -10958,10 +10995,12 @@ fn check_in(
                 if !guard_locals.is_empty() {
                     guard_nodes(condition)?;
                 }
+                showing(condition, &mut shown);
             }
             for include in &mut alternative.includes {
                 locations.current.set(Some(include.offset));
                 checker.include_arguments(&action.name, include, &bound, false)?;
+                shown.extend(checker.include_guards(include, &conditions, &bound));
             }
             alternative.known.clone_from(&checker.singletons);
             if let (Some(value), Some(result)) = (&mut alternative.returned, &written.result) {
@@ -10973,9 +11012,24 @@ fn check_in(
                 *value = own.value;
             }
         }
-        if let Some([only]) = locations.alternatives.get(&action.name).map(Vec::as_slice) {
-            known.insert(action.name.clone(), only.known.clone());
+        // The shared update and return, and a transition, are read in a step
+        // of any alternative.
+        if let Some([first, others @ ..]) =
+            (locations.alternatives.get(&action.name)).map(Vec::as_slice)
+        {
+            checker.singletons = (first.known.iter())
+                .filter(|value| {
+                    others
+                        .iter()
+                        .all(|other| includes::holds(&other.known, value))
+                })
+                .cloned()
+                .collect();
         }
+        known.insert(action.name.clone(), checker.singletons.clone());
+        // A behavior with several alternatives, which would mix theirs here,
+        // cannot be included.
+        conditions.insert(action.name.clone(), shown);
         locations.enter(&action.name);
         checker.readings = Some(&readings);
         let remaining = Cell::new(0);
@@ -11155,7 +11209,6 @@ fn check_in(
         &mut target.actions,
         &locations.includes,
         &mut locations.alternatives,
-        &mut known,
     )
     .map_err(|(error, offset)| {
         locations.current.set(offset.or(locations.current.get()));
@@ -11212,7 +11265,7 @@ fn check_in(
                 None => (Vec::new(), None),
             };
             for (known, _) in &steps {
-                singletons.retain(|value| known.contains(value));
+                singletons.retain(|value| includes::holds(known, value));
             }
             let checker = Checker {
                 singletons,
@@ -11377,6 +11430,21 @@ fn alternatives_agree(actions: &[Action]) -> Result<(), Error> {
         }
     }
     Ok(())
+}
+
+/// Adds the parts of a guard that `Checker::assume` learns from.
+fn showing(guard: &Formula, shown: &mut Vec<Formula>) {
+    match guard {
+        Formula::And(parts) => {
+            for part in parts {
+                showing(part, shown);
+            }
+        }
+        Formula::Mult(Mult::Some | Mult::One, _)
+        | Formula::Compare(Compare::In, ..)
+        | Formula::HasTag(..) => shown.push(guard.clone()),
+        _ => {}
+    }
 }
 
 /// Whether two values are written alike. What the guards around each show

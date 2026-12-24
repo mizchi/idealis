@@ -54,3 +54,24 @@ fn a_join_through_a_wider_field_picks_by_its_last_column() {
         Status::NoCounterexample
     );
 }
+
+/// A field on the left of a join is picked by the type on its right, and
+/// a closure or transpose of one by the type it joins (hotel3, chord).
+#[test]
+fn a_closure_a_transpose_and_a_field_on_the_left_pick_by_type() {
+    let parse = |source: &str| {
+        Model::parse(source)
+            .unwrap()
+            .analyze(0, 2_000_000)
+            .unwrap()
+            .status
+    };
+    for source in [
+        "sig K {} sig T {} sig R { keys: set K } sig G { keys: K -> T }
+         check { all t: T | keys.t in G -> K } for 3",
+        "sig N { next: N } sig D { next: lone D }
+         check { all n: N, d: D | n.*next in N and n.^next in N and d.~next in D } for 3",
+    ] {
+        assert_eq!(parse(source), Status::NoCounterexample, "{source}");
+    }
+}

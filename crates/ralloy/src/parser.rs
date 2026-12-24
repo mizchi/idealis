@@ -605,7 +605,8 @@ fn unite(
         params: BTreeMap<String, Vec<Option<String>>>,
         /// Per fun of a one-column result: the signature it is declared as.
         results: BTreeMap<String, String>,
-        /// Per field: its last column.
+        /// Per field, and fun of no parameters and several columns: its last
+        /// column.
         ranges: BTreeMap<String, String>,
         /// Per name of fields in several signatures: each owner and the
         /// field's name there.
@@ -615,7 +616,9 @@ fn unite(
     /// signature, or neither.
     enum Context {
         Free,
-        Joined,
+        /// A side of a join; the right side's knows the left's signature,
+        /// when it is one.
+        Joined(Option<String>),
         Typed(Option<String>),
     }
     /// A local name with the signature its domain is, if it is one.
@@ -661,6 +664,19 @@ fn unite(
             .fields
             .iter()
             .filter_map(|field| Some((field.name.clone(), field.columns.last()?.clone())))
+            .chain(
+                module
+                    .predicates
+                    .iter()
+                    .filter(|(_, predicate)| {
+                        predicate.function
+                            && predicate.params.is_empty()
+                            && predicate.result_columns > 1
+                    })
+                    .filter_map(|(name, predicate)| {
+                        Some((name.clone(), predicate.result_range.clone()?))
+                    }),
+            )
             .collect(),
         overloaded: fields,
     };
@@ -680,6 +696,43 @@ fn unite(
         })
         .collect();
     let names = Names { params, ..names };
+    /// The signature of a relation's last column: a field or fun, a join
+    /// ending in one, or a domain restriction of one.
+    fn last_column(relation: &Expr, names: &Names, bound: &Bound) -> Option<String> {
+        match relation {
+            Expr::Name(field) if !bound.iter().any(|(local, _)| local == field) => {
+                names.ranges.get(field).cloned()
+            }
+            Expr::Binary(Binary::Join, ..) => signature_of(relation, names, bound),
+            Expr::Binary(Binary::Domain, _, relation) => last_column(relation, names, bound),
+            _ => None,
+        }
+    }
+    /// Whether an expression is a set of atoms: a signature, a local name,
+    /// a fun of one column, or a set joined with a relation of two columns.
+    fn is_set(expression: &Expr, names: &Names, bound: &Bound) -> bool {
+        match expression {
+            Expr::Name(name) => {
+                names.signatures.contains_key(name) || bound.iter().any(|(local, _)| local == name)
+            }
+            Expr::Apply(name, _) => names.results.contains_key(name),
+            Expr::Binary(Binary::Join, left, right) => {
+                // A relation of two columns, or a name several modules
+                // declare that is one in each.
+                let binary = |name: &str| {
+                    names.fields.get(name).is_some_and(|(_, arity)| *arity == 2)
+                        || names.funs.get(name).is_some_and(|(_, arity)| *arity == 2)
+                };
+                is_set(left, names, bound)
+                    && matches!(right.as_ref(), Expr::Name(name)
+                    if binary(name)
+                        || names.placeholders.get(name).is_some_and(|&index| {
+                            names.overloads[index].1.iter().all(|candidate| binary(candidate))
+                        }))
+            }
+            _ => false,
+        }
+    }
     /// The signature of the atoms in an expression's last column, when it
     /// is one: a signature, a local name of one, a field, a join ending in
     /// a field, a fun of one column, or a difference, intersection or union
@@ -693,13 +746,7 @@ fn unite(
             },
             Expr::Apply(name, _) => names.results.get(name).cloned(),
             // The last column of a join is its right side's.
-            Expr::Binary(Binary::Join, _, right) => match right.as_ref() {
-                Expr::Name(field) if !bound.iter().any(|(local, _)| local == field) => {
-                    names.ranges.get(field).cloned()
-                }
-                Expr::Binary(Binary::Join, ..) => signature_of(right, names, bound),
-                _ => None,
-            },
+            Expr::Binary(Binary::Join, _, right) => last_column(right, names, bound),
             Expr::Binary(Binary::Difference, left, _) => signature_of(left, names, bound),
             // The nearest signature both sides extend.
             Expr::Binary(Binary::Union, left, right) => {
@@ -793,24 +840,68 @@ fn unite(
             *expression = Expr::Apply(candidate.clone(), vec![argument]);
             return Ok(());
         }
-        // `x.f` or `S <: f` of a field several signatures declare: the type
-        // of `x` or `S` picks the owner, as Alloy does.
-        if let Expr::Binary(Binary::Join | Binary::Domain, owner, field) = expression
-            && let Expr::Name(name) = field.as_ref()
-            && let Some(candidates) = names.overloaded.get(name)
-            && !bound.iter().any(|(local, _)| local == name)
-        {
-            walk(owner, names, bound, &Context::Free)?;
-            let kind = signature_of(owner, names, bound);
-            let mut picked = candidates.iter().filter(|(declared, _)| {
-                kind.as_ref()
-                    .is_some_and(|kind| !disjoint(&names.signatures, declared, kind))
-            });
-            let (Some((_, renamed)), None) = (picked.next(), picked.next()) else {
-                return Err(ambiguous_field(name));
+        // A field several signatures declare, joined with an expression
+        // whose type picks one, as Alloy does: `x.f`, `S <: f`, `x.^f` and
+        // `x.*f` by the owner, `x.~f` and `f.y` (`y` a set) by the last
+        // column.
+        if let Expr::Binary(op @ (Binary::Join | Binary::Domain), left, right) = expression {
+            let join = *op == Binary::Join;
+            let slot = match right.as_ref() {
+                Expr::Name(_) if overloaded_field(right, &names.overloaded, bound).is_some() => {
+                    Some((true, false))
+                }
+                Expr::Unary(Unary::Closure | Unary::Reflexive, inner)
+                    if join && overloaded_field(inner, &names.overloaded, bound).is_some() =>
+                {
+                    Some((true, false))
+                }
+                Expr::Unary(Unary::Transpose, inner)
+                    if join && overloaded_field(inner, &names.overloaded, bound).is_some() =>
+                {
+                    Some((true, true))
+                }
+                _ if join
+                    && is_set(right, names, bound)
+                    && overloaded_field(left, &names.overloaded, bound).is_some() =>
+                {
+                    Some((false, true))
+                }
+                _ => None,
             };
-            **field = Expr::Name(renamed.clone());
-            return Ok(());
+            if let Some((on_right, by_last)) = slot {
+                let (other, slot) = if on_right {
+                    (left, right)
+                } else {
+                    (right, left)
+                };
+                walk(other, names, bound, &Context::Free)?;
+                let kind = signature_of(other, names, bound);
+                let field = match slot.as_mut() {
+                    Expr::Unary(_, inner) => inner.as_mut(),
+                    field => field,
+                };
+                let Expr::Name(name) = field else {
+                    unreachable!("an overloaded field");
+                };
+                let mut picked =
+                    names.overloaded[name.as_str()]
+                        .iter()
+                        .filter(|(owner, renamed)| {
+                            let column = if by_last {
+                                names.ranges.get(renamed)
+                            } else {
+                                Some(owner)
+                            };
+                            kind.as_ref().zip(column).is_some_and(|(kind, column)| {
+                                !disjoint(&names.signatures, column, kind)
+                            })
+                        });
+                let (Some((_, renamed)), None) = (picked.next(), picked.next()) else {
+                    return Err(ambiguous_field(name));
+                };
+                *field = Expr::Name(renamed.clone());
+                return Ok(());
+            }
         }
         if let Some(name) = &used
             && names.overloaded.contains_key(name)
@@ -854,11 +945,13 @@ fn unite(
             // keep each candidate's atoms apart.
             Expr::Unary(op, child) => {
                 let kept = matches!(op, Unary::Transpose | Unary::Closure | Unary::Reflexive);
-                let joined = matches!(context, Context::Joined) && kept;
-                let context = if joined {
-                    Context::Joined
-                } else {
-                    Context::Free
+                // A closure starts from the left as the relation does; a
+                // transpose starts from its last column.
+                let context = match context {
+                    Context::Joined(left) if kept => {
+                        Context::Joined(left.clone().filter(|_| !matches!(op, Unary::Transpose)))
+                    }
+                    _ => Context::Free,
                 };
                 walk(child, names, bound, &context)?
             }
@@ -866,7 +959,10 @@ fn unite(
                 // A comparison or set operation other than union has a
                 // type where both sides share atoms; a union has any.
                 let (for_left, for_right) = match op {
-                    Binary::Join => (Context::Joined, Context::Joined),
+                    Binary::Join => (
+                        Context::Joined(None),
+                        Context::Joined(signature_of(left, names, bound)),
+                    ),
                     Binary::Equal
                     | Binary::NotEqual
                     | Binary::In
@@ -959,7 +1055,7 @@ fn unite(
         }
         // A set of one signature's atoms: the place's type picks the
         // candidate of that signature, as Alloy does.
-        if arities.contains(&1) && !matches!(context, Context::Joined) {
+        if arities.contains(&1) && !matches!(context, Context::Joined(_)) {
             let Context::Typed(Some(kind)) = context else {
                 return Err(refused());
             };
@@ -972,7 +1068,19 @@ fn unite(
                 _ => Err(refused()),
             };
         }
-        if !matches!(context, Context::Joined) {
+        // Where the left of the join has a signature, it picks the relation
+        // that starts there; the union would join the same.
+        if let Context::Joined(Some(kind)) = context {
+            let mut picked: Vec<_> = domains
+                .iter()
+                .zip(&terms)
+                .filter(|(domain, _)| !disjoint(&names.signatures, domain, kind))
+                .collect();
+            if let [(_, term)] = picked.as_mut_slice() {
+                return Ok(term.clone());
+            }
+        }
+        if !matches!(context, Context::Joined(_)) {
             return Err(Error::new(
                 ErrorKind::Unsupported,
                 format!("{written} is ambiguous outside a join; qualify it (Alloy picks by type)"),
@@ -1005,6 +1113,24 @@ fn unite(
         bound.clear();
     }
     Ok(())
+}
+
+/// The name of a field several signatures declare, when `expression` is
+/// one and no local name hides it.
+fn overloaded_field<'e>(
+    expression: &'e Expr,
+    names_overloaded: &BTreeMap<String, Vec<(String, String)>>,
+    bound: &[(String, Option<String>)],
+) -> Option<&'e str> {
+    match expression {
+        Expr::Name(name)
+            if names_overloaded.contains_key(name)
+                && !bound.iter().any(|(local, _)| local == name) =>
+        {
+            Some(name)
+        }
+        _ => None,
+    }
 }
 
 fn ambiguous_field(name: &str) -> Error {
@@ -1339,6 +1465,10 @@ pub(crate) fn substitute(expression: Expr, name: &str, value: &Expr) -> Expr {
 }
 /// Integer functions that are calls rather than box joins (plan 0082).
 pub(crate) const BUILTINS: [&str; 6] = ["plus", "minus", "mul", "div", "rem", "negate"];
+/// The callee of `e[x]` where `e` is not a name: its first argument is
+/// `e`. `resolve` turns it into joins; no name can be written so.
+const BOX: &str = "$box";
+
 fn resolve(
     expression: Expr,
     arities: &std::collections::BTreeMap<String, usize>,
@@ -1346,6 +1476,13 @@ fn resolve(
 ) -> Expr {
     let go = |expression: Expr| resolve(expression, arities, joins);
     match expression {
+        Expr::Apply(name, arguments) if name == BOX => {
+            let mut arguments = arguments.into_iter().map(go);
+            let head = arguments.next().expect("boxed expression");
+            arguments.fold(head, |joined, argument| {
+                Expr::Binary(Binary::Join, Box::new(argument), Box::new(joined))
+            })
+        }
         // The definition of an overloaded name with as many parameters as
         // the call has arguments.
         Expr::Apply(name, arguments)
@@ -1403,6 +1540,16 @@ fn resolve(
                 }
                 Expr::Name(name) if arities.get(&name).is_some_and(|arity| *arity > 0) => {
                     Expr::Apply(name, vec![left])
+                }
+                Expr::Apply(name, arguments) if name == BOX => {
+                    let mut arguments = arguments.into_iter().map(go);
+                    let head = arguments.next().expect("boxed expression");
+                    arguments.fold(
+                        Expr::Binary(Binary::Join, Box::new(left), Box::new(head)),
+                        |joined, argument| {
+                            Expr::Binary(Binary::Join, Box::new(argument), Box::new(joined))
+                        },
+                    )
                 }
                 // `a.r[x]` is the box join `(a.r)[x]`: the dot binds tighter
                 // than the box (Alloy's precedence), unless `r` is a call.
@@ -1480,6 +1627,17 @@ fn implicit_this(expression: Expr, fields: &BTreeSet<String>) -> Expr {
             Box::new(Expr::Name(name)),
         ),
         Expr::Name(_) | Expr::Number(_) => expression,
+        // `f[x]` of a field is the box join `(this.f)[x]`.
+        Expr::Apply(name, arguments) if fields.contains(&name) => Expr::Apply(
+            BOX.to_owned(),
+            std::iter::once(implicit_this(Expr::Name(name), fields))
+                .chain(
+                    arguments
+                        .into_iter()
+                        .map(|argument| implicit_this(argument, fields)),
+                )
+                .collect(),
+        ),
         Expr::Apply(name, arguments) => Expr::Apply(
             name,
             arguments
@@ -1821,7 +1979,7 @@ impl Parser {
                 };
                 // The result type is read but not used for evaluation; its
                 // columns tell names of several modules apart (`Declared`).
-                let (result_columns, result_domain) = if function {
+                let (result_columns, result_domain, result_range) = if function {
                     self.expect(":")?;
                     self.mult(Mult::One);
                     let result = self.expression(0)?;
@@ -1833,9 +1991,17 @@ impl Parser {
                         Expr::Name(name) => Some(name.clone()),
                         _ => None,
                     };
-                    (crate::ranges::declared_columns(&result), domain)
+                    let mut last = &result;
+                    while let Expr::Binary(Binary::Product | Binary::Arrow(..), _, right) = last {
+                        last = right;
+                    }
+                    let range = match last {
+                        Expr::Name(name) => Some(name.clone()),
+                        _ => None,
+                    };
+                    (crate::ranges::declared_columns(&result), domain, range)
                 } else {
-                    (0, None)
+                    (0, None, None)
                 };
                 let body = if function {
                     self.expect("{")?;
@@ -1852,6 +2018,7 @@ impl Parser {
                     higher_order: self.higher_order,
                     result_columns,
                     result_domain,
+                    result_range,
                 };
                 // A second pred or fun of the name with another number of
                 // parameters is kept as `name#arity`; calls pick it by their
@@ -2272,13 +2439,10 @@ impl Parser {
                 continue;
             }
             if self.take("[") {
-                let Expr::Name(name) = left else {
-                    return Err(Error::new(
-                        ErrorKind::Unsupported,
-                        "box join of a compound expression",
-                    ));
+                let (name, mut arguments) = match left {
+                    Expr::Name(name) => (name, Vec::new()),
+                    compound => (BOX.to_owned(), vec![compound]),
                 };
-                let mut arguments = Vec::new();
                 if !self.take("]") {
                     loop {
                         arguments.push(self.expression(0)?);
