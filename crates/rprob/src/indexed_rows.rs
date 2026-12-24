@@ -118,8 +118,30 @@ impl Layout {
         })
     }
 
+    /// The rows of both sides, or none if a key has two values: a digit
+    /// holds one.
+    fn union(&self, left: u64, right: u64) -> Option<u64> {
+        self.rows.iter().try_fold(0, |word, (_, weight)| {
+            let (left, right) = (self.digit(left, *weight), self.digit(right, *weight));
+            (left == 0 || right == 0 || left == right).then(|| word + left.max(right) * weight)
+        })
+    }
+
+    /// The rows as a relation stores them, or none if they break its
+    /// declaration: a key has two values, or lies outside its sort (#427).
+    pub(crate) fn store(&self, op: Operation, left: u64, right: u64) -> Option<u64> {
+        match op {
+            Operation::Product if right != 0 && left & !self.key_mask() != 0 => None,
+            Operation::Union => self.union(left, right),
+            _ => Some(self.evaluate(op, left, right)),
+        }
+    }
+
     pub(crate) fn evaluate(&self, op: Operation, left: u64, right: u64) -> u64 {
         match op {
+            Operation::Union => self
+                .union(left, right)
+                .expect("rows that meet are supported only in an assignment"),
             Operation::Product => self
                 .rows
                 .iter()
@@ -161,6 +183,7 @@ impl Layout {
 #[derive(Clone, Copy)]
 pub(crate) enum Operation {
     Product,
+    Union,
     WithoutKeys,
     Override,
     Difference,
