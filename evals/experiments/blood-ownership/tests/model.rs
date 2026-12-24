@@ -1,6 +1,6 @@
 //! The model against the documented examples and Blood's recorded verdicts.
 //! None of these tests needs the Blood compiler.
-use idealis_blood_ownership::{blood::Real, measure, oracle::Oracle, program, root};
+use idealis_blood_ownership::{blood::Real, measure, oracle::Oracle, program, refute, root};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
@@ -322,7 +322,7 @@ fn a_single_path_gives_the_same_refusal() {
 #[test]
 fn a_path_that_is_not_read_back_is_not_a_counterexample() {
     let report = |answer: Value| json!([{ "answers": [answer] }]);
-    let read = |answer: Value| idealis_blood_ownership::refute::read_answer(&report(answer));
+    let read = |answer: Value| refute::read_answer(&report(answer));
     assert_eq!(
         read(
             json!({ "verdict": "violated", "depth": 2, "trace": { "commands": [
@@ -357,4 +357,24 @@ fn a_run_id_is_claimed_once() {
     for error in claims.into_iter().filter_map(Result::err) {
         assert!(error.contains("use a new run ID"), "{error}");
     }
+}
+
+/// A run asks its copies: a build or an edit during it changes no answer.
+#[test]
+fn a_run_keeps_its_checker_and_model() {
+    let work = std::env::temp_dir().join(format!("blood-subject-{}", std::process::id()));
+    std::fs::create_dir_all(&work).unwrap();
+    let (checker, model) = (work.join("checker"), work.join("model"));
+    std::fs::write(&checker, "checker 1").unwrap();
+    std::fs::write(&model, "model 1").unwrap();
+    let copies = work.join("copies");
+    let subject = refute::Subject::copy(copies.clone(), &checker, &model).unwrap();
+    std::fs::write(&checker, "checker 2").unwrap();
+    std::fs::write(&model, "model 2").unwrap();
+    let read = |path| std::fs::read_to_string(path).unwrap();
+    assert_eq!(read(&subject.checker), "checker 1");
+    assert_eq!(read(&subject.model), "model 1");
+    drop(subject);
+    assert!(!copies.exists());
+    std::fs::remove_dir_all(&work).unwrap();
 }

@@ -2,13 +2,14 @@
 //! `idealis-check --checker sat`, one step more at a time, and the same
 //! question for the checkers that accept no dangerous program.
 use crate::measure::{SOUND, VARIANTS, claim, manifest, parallel_by, write};
-use crate::{blood::digest, crate_dir, root};
+use crate::{blood::digest, root};
 use serde_json::{Value, json};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 const QUESTION: &str = "RefusedBeforeHazard";
+const MODEL: &str = "evals/experiments/blood-ownership/ownership.ideal";
 /// The most steps a counterexample is looked for in.
 const STEPS: usize = 6;
 /// The steps the sound checkers are asked for.
@@ -48,16 +49,46 @@ fn statement(command: &Value) -> String {
     text
 }
 
-fn ask(checker: &Path, config: &str, steps: usize) -> Result<Value, String> {
+/// The checker and the model of a run, copied before its first question, so
+/// that a build or an edit during the run changes no answer. The copies go
+/// with the value.
+pub struct Subject {
+    directory: PathBuf,
+    pub checker: PathBuf,
+    pub model: PathBuf,
+}
+
+impl Subject {
+    pub fn copy(directory: PathBuf, checker: &Path, model: &Path) -> Result<Self, String> {
+        std::fs::create_dir(&directory).map_err(|e| format!("{}: {e}", directory.display()))?;
+        let subject = Self {
+            checker: directory.join("idealis-check"),
+            model: directory.join("ownership.ideal"),
+            directory,
+        };
+        for (from, to) in [(checker, &subject.checker), (model, &subject.model)] {
+            std::fs::copy(from, to).map_err(|e| format!("{}: {e}", from.display()))?;
+        }
+        Ok(subject)
+    }
+}
+
+impl Drop for Subject {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.directory);
+    }
+}
+
+fn ask(subject: &Subject, config: &str, steps: usize) -> Result<Value, String> {
     let started = Instant::now();
-    let mut child = Command::new(checker)
-        .arg(crate_dir().join("ownership.ideal"))
+    let mut child = Command::new(&subject.checker)
+        .arg(&subject.model)
         .args(["--config", config, "--question", QUESTION])
         .args(["--checker", "sat", "--sat-steps", &steps.to_string()])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("{}: {e}", checker.display()))?;
+        .map_err(|e| format!("{}: {e}", subject.checker.display()))?;
     while child.try_wait().map_err(|e| e.to_string())?.is_none() {
         if started.elapsed() > LIMIT {
             child.kill().map_err(|e| e.to_string())?;
@@ -83,8 +114,12 @@ fn ask(checker: &Path, config: &str, steps: usize) -> Result<Value, String> {
 pub fn refute(run: &str, checker: &Path) -> Result<(), String> {
     let directory = claim(&root().join("evals/runs"), run)?;
     let mut manifest = manifest("evals/plans/0184-sat-selection.md")?;
-    let sha256 = digest(checker)?;
-    manifest["checkerSha256"] = json!(sha256);
+    let copies = std::env::temp_dir().join(format!("blood-refute-{run}-{}", std::process::id()));
+    let subject = Subject::copy(copies, checker, &root().join(MODEL))?;
+    if manifest["sources"][MODEL] != json!(digest(&subject.model)?) {
+        return Err(format!("{MODEL} changed while the run started"));
+    }
+    manifest["checkerSha256"] = json!(digest(&subject.checker)?);
     let started = Instant::now();
     let broken = VARIANTS.iter().filter(|config| !SOUND.contains(config));
     let configs: Vec<(&str, bool)> = broken
@@ -99,7 +134,7 @@ pub fn refute(run: &str, checker: &Path) -> Result<(), String> {
         } else {
             SOUND_STEPS..=SOUND_STEPS
         } {
-            let answer = ask(checker, config, steps)?;
+            let answer = ask(&subject, config, steps)?;
             eprintln!("{config} {steps}: {}", answer["verdict"]);
             let more = answer["verdict"] == "holds";
             answers.push(answer);
@@ -110,9 +145,6 @@ pub fn refute(run: &str, checker: &Path) -> Result<(), String> {
         Ok::<_, String>(json!({ "config": config, "broken": broken, "answers": answers }))
     });
     let answers: Vec<Value> = answers.into_iter().collect::<Result<_, _>>()?;
-    if digest(checker)? != sha256 {
-        return Err(format!("{} changed during the run", checker.display()));
-    }
     let result = json!({
         "question": QUESTION,
         "configs": answers,
