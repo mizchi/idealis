@@ -1,0 +1,317 @@
+// Blood の所有権規則（2・3・4・5・8・9・11・16）を、1つの関数の本体について書く。
+// 検査器の側の状態と、実際のメモリの側の状態を別々に持ち、互いに読まない。
+// 検査器は関数全体を受理か拒否する。拒否した文で止まり、危険が起きても止まらない。
+// 文書: https://github.com/anomalyco/blood の docs/features/ownership-spec.md
+
+enum Place = S | A | B | Inner
+enum Holder = V | W
+enum Rule = UseAfterMove | WholeMove | LiveView | MutPlaceEmpty | ViewEscapes
+enum Flaw = DropsElse | OverwritesOnBranch | OmitsCallWrite | RebindForgets
+enum Hazard = DanglingRead | EmptyRead | EmptyReturn
+
+model Ownership {
+  // 効かせる規則と、検査器に入れる誤り。
+  const enforced: set Rule
+  const flaws: set Flaw
+  // 分岐の条件 `c`。検査器は値を知らず、関数の間で変わらない。
+  rel c: one Bool
+
+  // 検査器の側。
+  var origins: Holder -> set Place
+  var stale: set Holder
+  var moved: set Place
+  var wholeMoved: one Bool
+  var refused: lone Rule
+
+  // メモリの側。`points` は指すバッファを今持つ場所、`dangling` は指すバッファが消えた view。
+  var points: Holder -> lone Place
+  var dangling: set Holder
+  var empty: set Place
+  var hazard: lone Hazard
+
+  var done: one Bool
+
+  init {
+    no origins, no stale, no moved, not wholeMoved, no refused
+    no points, no dangling, no empty, no hazard
+    not done
+  }
+
+  derive running = bool { no refused, not done }
+  derive borrowers(xs: set Place) = select(h: Holder | some (h.origins & xs))
+  derive pointers(xs: set Place) = select(h: Holder | some (h.points & xs))
+
+  // 場所の値を使う文を拒否する規則。
+  derive refuseUse(xs: set Place) =
+    if { some (moved & xs), UseAfterMove in enforced } then UseAfterMove else none
+  // view を読む文を拒否する規則。
+  derive refuseView(h: Holder) =
+    if { h in stale, LiveView in enforced } then LiveView
+    else if { Inner in h.origins, ViewEscapes in enforced } then ViewEscapes
+    else none
+  // 場所の値を実際に読む文で起きる危険。最初の危険を残す。
+  derive emptyRead(xs: set Place) =
+    if { some hazard } then hazard else if { some (empty & xs) } then EmptyRead else none
+  // 場所に書く文を拒否する規則。
+  derive refuseWrite(x: Place) =
+    if { x in A + B, wholeMoved, WholeMove in enforced } then WholeMove else none
+
+  // `v = x[0..1]`
+  behavior borrow(h: Holder, x: S + A + B) {
+    guard { running = true }
+    update {
+      refused = refuseUse(x)
+      hazard = emptyRead(x)
+      origins[h] = x
+      stale = stale - h
+      points[h] = x
+      dangling = dangling - h
+    }
+  }
+
+  // `if c { v = s[0..1] } else { v = g.a[0..1] }`
+  behavior borrowEither(h: Holder) {
+    guard { running = true }
+    update {
+      let taken = if { c = true } then S else A
+      refused = refuseUse(S + A)
+      hazard = emptyRead(taken)
+      origins[h] = if { DropsElse in flaws } then S else S + A
+      stale = stale - h
+      points[h] = taken
+      dangling = dangling - h
+    }
+  }
+
+  // `v = pick(s, g.a, c)`。結果の由来は両方の引数。
+  behavior pick(h: Holder) {
+    guard { running = true }
+    update {
+      refused = refuseUse(S + A)
+      hazard = emptyRead(S + A)
+      origins[h] = if { DropsElse in flaws } then S else S + A
+      stale = stale - h
+      points[h] = if { c = true } then S else A
+      dangling = dangling - h
+    }
+  }
+
+  // `if c { v = x[0..1] }`
+  behavior borrowMaybe(h: Holder, x: S + A + B) {
+    guard { running = true }
+    update {
+      refused = refuseUse(x)
+      hazard = emptyRead(if { c = true } then x else none)
+      origins[h] = if { OverwritesOnBranch in flaws } then x else h.origins + x
+      stale = if { OverwritesOnBranch in flaws } then stale - h else stale
+      if { c = true } then {
+        points[h] = x
+        dangling = dangling - h
+      }
+    }
+  }
+
+  // `if c { let t = mk(); v = t[0..1] }`
+  behavior borrowInner(h: Holder) {
+    guard { running = true }
+    update {
+      origins[h] = h.origins + Inner
+      if { c = true } then {
+        points = withoutKeys(points, h)
+        dangling = dangling + h
+      }
+    }
+  }
+
+  // `to = from`。写すことも `from` の使用に数える。
+  behavior rebind(from: Holder, to: Holder) {
+    guard { running = true, from != to }
+    update {
+      refused = refuseView(from)
+      origins[to] = if { RebindForgets in flaws } then none else from.origins
+      stale = if { from in stale, not RebindForgets in flaws } then stale + to else stale - to
+      points[to] = from.points
+      dangling = if { from in dangling } then dangling + to else dangling - to
+    }
+  }
+
+  // `n = n + v.len()`
+  behavior useView(h: Holder) {
+    guard { running = true }
+    update {
+      refused = refuseView(h)
+      hazard = if { some hazard } then hazard else if { h in dangling } then DanglingRead else none
+    }
+  }
+
+  // `n = n + x.len()`
+  behavior read(x: S + A + B) {
+    guard { running = true }
+    update {
+      refused = refuseUse(x)
+      hazard = emptyRead(x)
+    }
+  }
+
+  // `x = mk()`
+  behavior write(x: S + A + B) {
+    guard { running = true }
+    update {
+      refused = refuseWrite(x)
+      stale = stale + borrowers(x)
+      moved = moved - x
+      points = withoutKeys(points, pointers(x))
+      dangling = dangling + pointers(x)
+      empty = empty - x
+    }
+  }
+
+  // `if c { x = mk() }`
+  behavior writeMaybe(x: S + A + B) {
+    guard { running = true }
+    update {
+      refused = refuseWrite(x)
+      stale = stale + borrowers(x)
+      if { c = true } then {
+        points = withoutKeys(points, pointers(x))
+        dangling = dangling + pointers(x)
+        empty = empty - x
+      }
+    }
+  }
+
+  // `n = n + eat(move x)`
+  behavior take(x: S + A + B) {
+    guard { running = true }
+    update {
+      refused = refuseUse(x)
+      hazard = emptyRead(x)
+      stale = stale + borrowers(x)
+      moved = moved + x
+      points = withoutKeys(points, pointers(x))
+      dangling = dangling + pointers(x)
+      empty = empty + x
+    }
+  }
+
+  // `if c { n = n + eat(move x) }`
+  behavior takeMaybe(x: S + A + B) {
+    guard { running = true }
+    update {
+      refused = refuseUse(x)
+      hazard = emptyRead(if { c = true } then x else none)
+      stale = stale + borrowers(x)
+      moved = moved + x
+      if { c = true } then {
+        points = withoutKeys(points, pointers(x))
+        dangling = dangling + pointers(x)
+        empty = empty + x
+      }
+    }
+  }
+
+  // `n = n + see_pair(g)`
+  behavior seeWhole() {
+    guard { running = true }
+    update {
+      refused = refuseUse(A + B)
+      hazard = emptyRead(A + B)
+    }
+  }
+
+  // `touch_b(mut g)`。呼び出される側は `g` のすべてのフィールドに値があると仮定し、`g.b` だけを書く。
+  behavior touchB() {
+    guard { running = true }
+    update {
+      refused = refuseUse(A + B)
+      hazard = emptyRead(A + B)
+      stale = if { OmitsCallWrite in flaws } then stale else stale + borrowers(B)
+      points = withoutKeys(points, pointers(B))
+      dangling = dangling + pointers(B)
+    }
+  }
+
+  // `n = n + eat_pair(move g)`
+  behavior takeWhole() {
+    guard { running = true }
+    update {
+      refused = refuseUse(A + B)
+      hazard = emptyRead(A + B)
+      stale = stale + borrowers(A + B)
+      moved = moved + A + B
+      wholeMoved = true
+      points = withoutKeys(points, pointers(A + B))
+      dangling = dangling + pointers(A + B)
+      empty = empty + A + B
+    }
+  }
+
+  // `g = Pair { a: mk(), b: mk() }`
+  behavior writeWhole() {
+    guard { running = true }
+    update {
+      stale = stale + borrowers(A + B)
+      moved = moved - (A + B)
+      wholeMoved = false
+      points = withoutKeys(points, pointers(A + B))
+      dangling = dangling + pointers(A + B)
+      empty = empty - (A + B)
+    }
+  }
+
+  // 関数の終わり。`g` は `mut` 引数なので、呼び出し側に値を返す。
+  behavior finish() {
+    guard { running = true }
+    update {
+      refused = if { some (moved & (A + B)), MutPlaceEmpty in enforced } then MutPlaceEmpty else none
+      hazard = if { some hazard } then hazard else if { some (empty & (A + B)) } then EmptyReturn else none
+      done = true
+    }
+  }
+
+  // 拒否されずに危険な操作へ達する実行はない。
+  invariant RefusedBeforeHazard { some hazard implies some refused }
+
+  reachable RefusesUseAfterMove { refused = UseAfterMove }
+  reachable RefusesWholeMove { refused = WholeMove }
+  reachable RefusesLiveView { refused = LiveView }
+  reachable RefusesMutPlaceEmpty { refused = MutPlaceEmpty }
+  reachable RefusesViewEscapes { refused = ViewEscapes }
+  // 空かもしれない場所を埋め直し、view を持ったまま受理される実行がある。
+  reachable AcceptsWithView { done = true, no refused, some points, no dangling }
+
+  config blood { enforced = Rule, no flaws }
+
+  config withoutUseAfterMove {
+    enforced = Rule - UseAfterMove, no flaws, checks { RefusedBeforeHazard }
+  } expect { RefusedBeforeHazard violated }
+  config withoutLiveView {
+    enforced = Rule - LiveView, no flaws, checks { RefusedBeforeHazard }
+  } expect { RefusedBeforeHazard violated }
+  config withoutMutPlaceEmpty {
+    enforced = Rule - MutPlaceEmpty, no flaws, checks { RefusedBeforeHazard }
+  } expect { RefusedBeforeHazard violated }
+  config withoutViewEscapes {
+    enforced = Rule - ViewEscapes, no flaws, checks { RefusedBeforeHazard }
+  } expect { RefusedBeforeHazard violated }
+  // フィールドごとに空かどうかを追えば、規則9は安全のためには要らない。
+  config withoutWholeMove {
+    enforced = Rule - WholeMove, no flaws, checks { RefusedBeforeHazard }
+  }
+
+  config dropsElse {
+    enforced = Rule, flaws = DropsElse, checks { RefusedBeforeHazard }
+  } expect { RefusedBeforeHazard violated }
+  config overwritesOnBranch {
+    enforced = Rule, flaws = OverwritesOnBranch, checks { RefusedBeforeHazard }
+  } expect { RefusedBeforeHazard violated }
+  config omitsCallWrite {
+    enforced = Rule, flaws = OmitsCallWrite, checks { RefusedBeforeHazard }
+  } expect { RefusedBeforeHazard violated }
+  config rebindForgets {
+    enforced = Rule, flaws = RebindForgets, checks { RefusedBeforeHazard }
+  } expect { RefusedBeforeHazard violated }
+
+  // 何も拒否しない検査器。メモリの側だけで、プログラムが危険かを見る。
+  config memory { no enforced, no flaws, checks { RefusedBeforeHazard } } expect { RefusedBeforeHazard violated }
+}
