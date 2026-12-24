@@ -25,6 +25,7 @@
 - [x] `update` の文の `if` の後の `else if { 条件 } then { … }` を `else { if … }` として読む。分岐の記録も入れ子と同じで、検査済みモデルと IR は入れ子で書いたものと同じ（#313）。[構文の試験](tests/else_if.rs) · [検査器の比較](../idealis-check/tests/else_if.rs)
 - [x] 同じ向きの順序の比較の連鎖（`0 <= n < 3`）を隣り合う比較の `and` として、`where` の連鎖を比較ごとの節として読む。向きの混ざった連鎖と `=`・`!=`・`in` を含む連鎖は構文エラー（#323）。[構文の試験](tests/chains.rs) · [検査器の比較](../idealis-check/tests/chains.rs)
 - [x] 条件の中で、両辺が Bool 値の `=`・`!=` を括弧なしで `and`・`or`・`implies` の隣に書くと、2つの読み方を示す型エラーにする。Bool でない比較は変わらない（#323）。[構文の試験](tests/bool_values.rs) · [検査器の比較](../idealis-check/tests/bool_values.rs)
+- [x] 左辺が数字・`-`・`#` で始まる `=`・`!=` を、両辺が整数で、どちらも複数にならないときだけ整数の比較にする。空かもしれない整数は型エラー。ほかの型の値（`1.held = Tea`）と、複数になりうる整数（`1.near = {2, 3}`）は、`(1.held) = Tea` と同じ集合の比較にする。`1.on` だけの Bool の条件も読む。整数の比較の IR は変わらない（#431）。[構文の試験](tests/number_left.rs) · [検査器の比較](../idealis-check/tests/range_sorts.rs)
 - [x] 性質の `expect holds|violated|reachable|unreachable` を読み、性質の種類と合わない期待を構文エラーにする。既定の期待を `Model::expected` で返す（0164）。[表記の試験](tests/surface.rs)
 - [x] `deadlock 名前 [expect holds|violated] [unless { 条件 }]` を読み、種類 `Deadlock` の性質として `invariant`・`reachable` と同じ並びに置く。式は `unless` の条件で、省くと偽。`expect` と構成の `expect` は `holds`・`violated` だけを受け付ける。モデルの `rule` の中にも書ける（#272）。[回帰試験](../idealis-check/tests/deadlock.rs)
 - [x] `config NAME { 固定, scope … } expect { 性質 判定 }` を読み、固定する名前（`rel` か列挙型のメンバーの `Member.rel`）、全メンバーの固定、構成名の重複、期待の性質と判定を位置つきで検査する。固定は構成ごとの範囲で型検査し、`Model::configured` が構成を下ろしたモデルを返す（0166）。[構成の試験](../idealis-check/tests/configs.rs)

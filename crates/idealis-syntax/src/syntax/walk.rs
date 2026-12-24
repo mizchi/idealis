@@ -5,7 +5,8 @@ use super::{Expr, Formula, Int};
 /// Where it returns `false`, the expressions inside are not visited.
 pub fn formula_expressions(formula: &mut Formula, visit: &mut dyn FnMut(&mut Expr) -> bool) {
     match formula {
-        Formula::Compare(_, left, right) | Formula::BesideConnective(_, left, right, _) => {
+        Formula::BesideConnective(comparison, _) => formula_expressions(comparison, visit),
+        Formula::Compare(_, left, right) => {
             expressions(left, visit);
             expressions(right, visit);
         }
