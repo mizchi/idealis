@@ -200,6 +200,9 @@ pub(crate) struct Predicate {
     /// The signature of the first column of a fun's declared result type,
     /// when it is one (`A -> B`).
     pub result_domain: Option<String>,
+    /// The signature of the last column of a fun's declared result type,
+    /// when it is one.
+    pub result_range: Option<String>,
 }
 /// The height of a tree every pass may walk: the root is one level, and
 /// the body of each pred or fun counts at each of its calls, as both
