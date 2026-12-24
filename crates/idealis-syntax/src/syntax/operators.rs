@@ -22,6 +22,8 @@ pub(super) struct Names {
     pub calls: BTreeSet<String>,
     pub binders: BTreeSet<String>,
     pub free: BTreeSet<String>,
+    /// The binders in the order each first stands.
+    pub order: Vec<String>,
 }
 
 impl Names {
@@ -52,7 +54,9 @@ impl Names {
         scope: &mut Vec<String>,
         inner: impl FnOnce(&mut Self, &mut Vec<String>),
     ) {
-        self.binders.insert(variable.to_owned());
+        if self.binders.insert(variable.to_owned()) {
+            self.order.push(variable.to_owned());
+        }
         scope.push(variable.to_owned());
         inner(self, scope);
         scope.pop();

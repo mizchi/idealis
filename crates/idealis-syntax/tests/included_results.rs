@@ -115,8 +115,8 @@ fn a_set_and_a_value_that_may_be_missing_keep_their_type() {
     );
 }
 
-/// The included behavior's guard shows that `payload` is one value, which
-/// the including one does not know; the declared type is enough.
+/// The included behavior's guard shows that `payload` is one value, in its
+/// own `return` and in the including behavior (#412).
 #[test]
 fn a_result_needs_no_guard_of_the_including_behavior() {
     let open = |value: &str, bonus: &str| {
@@ -136,8 +136,16 @@ fn a_result_needs_no_guard_of_the_including_behavior() {
     let checked = model(&open("take.got + 1", ""));
     let text = format!("{checked:?}");
     assert!(!text.contains("take"), "{text}");
-    // Written by hand, the including behavior has to look into the box too.
-    rejects(&open("payload(box, Full) + 1", ""), "exactly one integer");
+    same(
+        &open("take.got + 1", ""),
+        &open("payload(box, Full) + 1", ""),
+    );
+    // Without that guard, the including behavior has to look into the box.
+    rejects(
+        "behavior empty() { update { box = Empty() } }
+  behavior open() includes empty() -> sum: Int { return payload(box, Full) + 1 }",
+        "exactly one integer",
+    );
     let looked = "guard { is(box, Full) }";
     same(
         &open("take.got + 1", looked),
@@ -239,7 +247,7 @@ fn alternatives_share_the_result_of_a_header_include() {
     when { gold > 0 } includes purchase(item) or when { gold = 0 } includes skip()
     return purchase.ok
   }",
-        "purchase.ok: an alternative includes purchase, and all alternatives share the update and the return after them; return it in the alternative: includes purchase(…) { return purchase.ok }",
+        "purchase.ok: an alternative includes purchase, and all alternatives share the update and the return after them; read it in the update or the return of the alternative: includes purchase(…) { return purchase.ok }",
     );
 }
 

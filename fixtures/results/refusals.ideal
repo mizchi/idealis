@@ -1,0 +1,30 @@
+// A shop that counts the sales which the payment refused (#413): only the
+// alternative that includes the payment reads its answer.
+model Refusals {
+  enum Item = Bow | Sword
+  var gold: one Nat
+  var owned: set Item
+  var refused: one Nat
+  var visits: one Nat
+  init { gold = 3, no owned, refused = 0, visits = 0 }
+  behavior pay(item: Item) -> ok: Bool {
+    update { if { gold >= 2 } then { gold = gold - 2, owned = owned + item } }
+    return gold >= 2
+  }
+  behavior look(item: Item) { guard { item in owned } }
+  behavior buy(item: Item) -> bought: Bool {
+    guard { visits < 3 }
+    when { item not in owned, refused < 2 } includes pay(item) {
+      update { if { not pay.ok } then { refused = refused + 1 } }
+      return pay.ok
+    }
+    or when { gold > 0 } includes look(item) { return true }
+    update { visits = visits + 1 }
+  }
+  transition Counted on buy { bought or after(refused) = refused + 1 }
+  transition Kept on buy { bought implies after(refused) = refused }
+  transition Visited on buy { after(visits) = visits + 1 }
+  transition Never expect violated on buy { after(refused) = refused }
+  reachable Twice { refused = 2 }
+  scope Int = 0..3
+}

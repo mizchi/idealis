@@ -96,7 +96,8 @@ action      = [ "export" ] "action" hash_name parameters [ "includes" includes ]
 parameters  = "(" [ sep_list( name ":" ( name | expression ), "," ) ] ")" ;
 includes    = call { "," call } ;
 alternative = choice { "or" choice } ;
-choice      = "when" "{" conditions "}" "includes" includes [ "{" "return" value "}" ] ;
+choice      = "when" "{" conditions "}" "includes" includes [ "{" ( own_update [ "return" value ] | "return" value ) "}" ] ;
+own_update  = "update" "{" { let } updates "}" ;
 let         = "let" name "=" value ;
 updates     = { update_item [ "," ] } ;
 update_item = let
@@ -110,7 +111,9 @@ primed_assignment = hash_name "'" "=" value ;
 
 つの変数への代入は1回ですが、右が `one` か `lone` の関係には、同じブロックに `r[k1] = e1` と `r[k2] = e2` を書け、`withoutKeys(r, k1 + k2) + k1 -> e1 + k2 -> e2` と読みます。キーが重なり値が違えば `Declarations` の違反です。`update` の右辺は手の前の状態を読み、取り込んだ操作の代入後の値は `x'` で、変数の宣言の型として読みます（#312、#410）。
 
-`-> 名前: 型` は操作が呼び出し側に返す値の宣言で、本体の最後の `return` と必ず組で書きます（#395）。`return` の値も手の前の状態を読み、`x'` は手の後の値です。`update` と違い、取り込んだ操作だけでなく、自分の `update` の代入も読めます。代入しない変数の `x'` は今の値です。型が `T` なら値1つ、`lone T` なら多くて1つと分かる式に限ります。結果は状態ではないので、読めるのは次の2か所だけです。その操作を `on` に書いた `transition` では、結果の名前が `return` の値を表し、値の中の `x'` は `after(x)` です（#400）。その操作を `includes` で取り込んだ操作の `update` と `return` では、`purchase.ok` のように `操作.結果` と書きます（#404）。部品の操作なら `east.buy.bought` です。`return` は予約語ではありません。選択肢のある操作では、本体の最後の `return` をすべての選択肢で共有するか、`includes pay(item) { return pay.ok }` のように選択肢ごとに書きます（#409）。選択肢の `return` は、引数の後の `includes` とその選択肢が取り込んだ操作の結果を読めます。一部の選択肢だけに書くこと、両方を書くことは誤りです。
+`-> 名前: 型` は操作が呼び出し側に返す値の宣言で、本体の最後の `return` と必ず組で書きます（#395）。`return` の値も手の前の状態を読み、`x'` は手の後の値です。`update` と違い、取り込んだ操作だけでなく、自分の `update` の代入も読めます。代入しない変数の `x'` は今の値です。型が `T` なら値1つ、`lone T` なら多くて1つと分かる式に限ります。`some held` のように値があることを示す条件は、自分の `guard`、取り込んだ操作の `guard`、すべての選択肢の `when` のどれに書いても、`return` と `update` で使えます（#412）。結果は状態ではないので、読めるのは次の2か所だけです。その操作を `on` に書いた `transition` では、結果の名前が `return` の値を表し、値の中の `x'` は `after(x)` です（#400）。その操作を `includes` で取り込んだ操作の `update` と `return` では、`purchase.ok` のように `操作.結果` と書きます（#404）。部品の操作なら `east.buy.bought` です。`return` は予約語ではありません。選択肢のある操作では、本体の最後の `return` をすべての選択肢で共有するか、`includes pay(item) { return pay.ok }` のように選択肢ごとに書きます（#409）。選択肢の `return` は、引数の後の `includes` とその選択肢が取り込んだ操作の結果を読めます。一部の選択肢だけに書くこと、両方を書くことは誤りです。
+
+選択肢の波かっこには、`return` の前に `update { … }` も書けます（#413）。その選択肢の手だけが行う代入で、本体の最後の `update` があれば、同じ手で両方を行います。一部の選択肢だけに書けます。同じ変数を両方で代入するのは誤りです。右辺は選択肢の `return` と同じ結果を読め、`x'` はほかの `update` と同じく、取り込んだ操作が代入した値だけを読みます。
 
 ### 性質
 
