@@ -314,6 +314,30 @@ pub(crate) fn resolve_ranges(module: &mut Module) -> Result<(), Error> {
             (field.name.clone(), done.then(|| field.columns.clone()))
         })
         .collect();
+    // A name several signatures give a field means, in a range, the one of
+    // the range's own signature (`this.f`).
+    let mut own: BTreeMap<(String, String), Option<Vec<String>>> = module
+        .fields
+        .iter()
+        .map(|field| {
+            let done = field.range.is_none();
+            (
+                (field.owner.clone(), field.name.clone()),
+                done.then(|| field.columns.clone()),
+            )
+        })
+        .collect();
+    let view = |resolved: &BTreeMap<String, Option<Vec<String>>>,
+                own: &BTreeMap<(String, String), Option<Vec<String>>>,
+                owner: &str| {
+        let mut view = resolved.clone();
+        for ((declared, name), columns) in own {
+            if declared == owner {
+                view.insert(name.clone(), columns.clone());
+            }
+        }
+        view
+    };
     let mut general: Vec<usize> = Vec::new();
     for index in 0..module.fields.len() {
         let Some((explicit, range)) = module.fields[index].range.clone() else {
@@ -336,6 +360,10 @@ pub(crate) fn resolve_ranges(module: &mut Module) -> Result<(), Error> {
             field.arrow = (arrows.len() == 1).then(|| arrows[0]);
             field.columns = columns.clone();
             field.range = None;
+            own.insert(
+                (field.owner.clone(), field.name.clone()),
+                Some(columns.clone()),
+            );
             resolved.insert(field.name.clone(), Some(columns));
         } else {
             general.push(index);
@@ -347,8 +375,13 @@ pub(crate) fn resolve_ranges(module: &mut Module) -> Result<(), Error> {
         let mut waiting = Vec::new();
         for &index in &pending {
             let (_, range) = module.fields[index].range.as_ref().unwrap();
-            match columns(module, range, &resolved)? {
+            let owner = &module.fields[index].owner;
+            match columns(module, range, &view(&resolved, &own, owner))? {
                 Some(columns) => {
+                    own.insert(
+                        (owner.clone(), module.fields[index].name.clone()),
+                        Some(columns.clone()),
+                    );
                     resolved.insert(module.fields[index].name.clone(), Some(columns.clone()));
                     module.fields[index].columns = columns;
                 }
@@ -380,7 +413,7 @@ pub(crate) fn resolve_ranges(module: &mut Module) -> Result<(), Error> {
         };
         let name = Expr::Name(field.name.clone());
         let owner = field.owner.clone();
-        let known = resolved.clone();
+        let known = view(&resolved, &own, &owner);
         let arity = |side: &Expr| -> Result<usize, Error> {
             columns(module, side, &known)?
                 .map(|columns| columns.len())
