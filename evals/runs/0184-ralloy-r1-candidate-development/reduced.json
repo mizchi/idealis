@@ -1,0 +1,10 @@
+{
+  "source": "3552f67f7f27cb571a4841ec121ed300c3c09da2",
+  "note": "Raw outputs removed from this run; the listing digest is sha256 over `sha256sum` lines of the removed files sorted by path (LC_ALL=C).",
+  "removed": {
+    "files": 106,
+    "bytes": 47359,
+    "listingSha256": "b698c38d28c645c15b9dd7687dfb048391f371a63dd2ac12ba274f952b6c760d",
+    "large": []
+  }
+}

@@ -2,6 +2,12 @@
 
 実験の実装・計測・再生は [experiments/](experiments/)、回帰テストは [tests/](../tests/)、固定入力・期待値は [fixtures/](../fixtures/) に置く。実行時にケースを生成するコードは実験に含める。保存済みの計画・実行結果・考察は記録時のパスを保持する。
 
+[0184b: 消した変数に段0の値を与え、Solverの決定と後戻りを変えない](iterations/0184b-ralloy-variable-elimination-fixed-values.md)は、0184の消去から`Solver`の消した変数の印をなくし、消した変数にtrailの外で段0の値を与えた。`Solver::new`・`decide`・`backjump`は基準と同じソースになる。正しさ・人工故障・workは0184と同じ（`upstream_work`の出力はbyte単位で同じ）で、速度は`core`の13ケースすべてで両組の比が1.1以下になり、`adopt`。`buffer` #2は予算100,000,000で16,360,672 workで、#205の5,000,000にはまだ届かない。同じbinaryどうしでも1割近く違うrunがあり、0184・0184aの`hold`が揺れによる可能性は確かめていない。
+
+[0184a: 有界変数消去を、1段目の経路を変えずに入れる](iterations/0184a-ralloy-variable-elimination-first-stage.md)は、0184の消去を、消した変数の印を消したときだけ確保し、何も消していなければ基準と同じ走査で決定する形で測り直した。正しさ・人工故障・workは0184と同じ（`upstream_work`の出力はbyte単位で同じ）。速度は0184で超えた2ケースが1.1以下になったが、`core-dag-closure`の開発組が1.109で`hold`。`core-dense-graph`は両計画とも2番目のrunが最も遅く、変更の影響かrunの順かは区別できていない。変更を外し、`Solver`の決定と後戻りを基準と同じにする0184bで測る。
+
+[0184: SATの2段目で、CNFのゲートの変数を有界変数消去で消す](iterations/0184-ralloy-variable-elimination.md)は、#205の1段目として、ralloyのCDCLに入力でない変数のSatELite式の消去を足し、0144aの2段目だけで使った。予算100,000,000で、`buffer` #2は32,919,270から16,360,672、#4は11,356,557から5,266,826、`addressBook3d` #4は14,378,438から8,165,083 workになった。予算5,000,000で答えの変わったcommandはない。人工故障3件はすべて検出した。速度は`core-iff-implies`（確認組1.271）と`core-preds`（1.117）が閾値1.1を超え、`hold`。消去の動かない1段目でも遅くなったので、変更を外し、1段目の経路を基準と同じに保つ0184aで測り直す。
+
 [0183: util/orderingの全順序を、SATで1本の鎖に固定する](iterations/0183-ralloy-fixed-orders.md)は、ralloyのSATで、`util/ordering`の`first`・`next`を、Kodkodの`breakTotalOrder`と同じく番号順の鎖の定数にし、そのsigを0144のlex-leaderから外した。固定するのは、最上位・静的・exactで子のないsigの順序だけである。upstreamでAlloyと一致するモデルは51から52になった（`opt_spantree`。#1は10,335,355から712,503 work）。食い違いは0のまま。人工故障は、条件を外しても振る舞いが変わらない1件（等価な変異）を除いて検出した。速度は13ケースすべてで両組の比が1.1以下で、`adopt`。途中で見つかった、instanceの検査がtuple空間64を超えるfieldを読めない問題は#418で直した。
 
 [0183: Blood のループと view を持つ構造体](iterations/0183-blood-loops-structs.md)は、0182 のモデルにループと規則13を足した。最初の予想は規則13の読み方が外れ、開発用 seed で719件の不一致が出た。フィールドごとに由来を追い、`k` を丸ごと返す関数では全体に付ける読み方に直すと、確認用 seed の標本10万件を含むすべての集合で不一致は0件になった。危険に達しないことは帰納法で示した（到達する状態のすべてに及ぶ。3秒以内）。所有権の検査器の次の段が `unsupported` で止めるプログラムは、一致にも不一致にも数えず別の表にした。plan の基準では `adopt`（0182 のモデルの代わりに残す）。新しいバグは見つけていない。

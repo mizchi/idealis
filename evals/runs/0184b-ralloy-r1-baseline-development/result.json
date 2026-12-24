@@ -1,0 +1,124 @@
+{
+  "status": "complete",
+  "plan": "0184b-ralloy-variable-elimination-fixed-values",
+  "stage": "baseline-development",
+  "results": [
+    {
+      "name": "core-cardinality-formulas",
+      "medianNs": 8630.246616161618,
+      "confidence": {
+        "confidence_level": 0.95,
+        "lower_bound": 8550.053743315508,
+        "upper_bound": 8879.802159090908
+      }
+    },
+    {
+      "name": "core-dag-closure",
+      "medianNs": 136281.94929577466,
+      "confidence": {
+        "confidence_level": 0.95,
+        "lower_bound": 134614.8157444668,
+        "upper_bound": 136739.26291079813
+      }
+    },
+    {
+      "name": "core-dense-graph",
+      "medianNs": 170231.92191358027,
+      "confidence": {
+        "confidence_level": 0.95,
+        "lower_bound": 156169.8584455668,
+        "upper_bound": 188639.29166666666
+      }
+    },
+    {
+      "name": "core-exact-scopes",
+      "medianNs": 8720.599111519608,
+      "confidence": {
+        "confidence_level": 0.95,
+        "lower_bound": 8687.318190870097,
+        "upper_bound": 8841.412853134676
+      }
+    },
+    {
+      "name": "core-graph-cycles",
+      "medianNs": 14148.98255733628,
+      "confidence": {
+        "confidence_level": 0.95,
+        "lower_bound": 14073.439689173541,
+        "upper_bound": 14254.729331306991
+      }
+    },
+    {
+      "name": "core-iff-implies",
+      "medianNs": 37793.36042402827,
+      "confidence": {
+        "confidence_level": 0.95,
+        "lower_bound": 37248.17646428954,
+        "upper_bound": 38720.771277132764
+      }
+    },
+    {
+      "name": "core-multiplicity",
+      "medianNs": 77185.78481182797,
+      "confidence": {
+        "confidence_level": 0.95,
+        "lower_bound": 75605.95852534563,
+        "upper_bound": 77554.49274193548
+      }
+    },
+    {
+      "name": "core-pigeonhole",
+      "medianNs": 39284.863185799906,
+      "confidence": {
+        "confidence_level": 0.95,
+        "lower_bound": 39224.39177040111,
+        "upper_bound": 39419.19190871369
+      }
+    },
+    {
+      "name": "core-preds",
+      "medianNs": 21003.660066718992,
+      "confidence": {
+        "confidence_level": 0.95,
+        "lower_bound": 20906.524429416735,
+        "upper_bound": 21077.24542124542
+      }
+    },
+    {
+      "name": "core-quantifiers",
+      "medianNs": 16525.48513975914,
+      "confidence": {
+        "confidence_level": 0.95,
+        "lower_bound": 16418.798440207975,
+        "upper_bound": 16696.60239745812
+      }
+    },
+    {
+      "name": "core-restrictions",
+      "medianNs": 21235.42202121023,
+      "confidence": {
+        "confidence_level": 0.95,
+        "lower_bound": 21059.68231441048,
+        "upper_bound": 21638.013919213976
+      }
+    },
+    {
+      "name": "core-set-algebra",
+      "medianNs": 525509.9047783933,
+      "confidence": {
+        "confidence_level": 0.95,
+        "lower_bound": 514174.9312865497,
+        "upper_bound": 566263.2263157894
+      }
+    },
+    {
+      "name": "core-sig-multiplicity",
+      "medianNs": 9671.4495595073,
+      "confidence": {
+        "confidence_level": 0.95,
+        "lower_bound": 9635.94559326028,
+        "upper_bound": 9826.353353658538
+      }
+    }
+  ]
+}

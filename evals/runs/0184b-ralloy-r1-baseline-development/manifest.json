@@ -1,0 +1,28 @@
+{
+  "plan": "0184b-ralloy-variable-elimination-fixed-values",
+  "stage": "baseline-development",
+  "library": "26a3ef751",
+  "binary": {
+    "path": "/tmp/claude-0/s/767942556729/scratchpad/0184b/bench/bench-baseline",
+    "sha256": "b0e9cb2400768a3184b8ac5ce77e1b76034ef0a2192b261e3efdac30a0e07e8c"
+  },
+  "benchSource": "e01f08be4338afdc96f78af4602e7b6438250f6ac5c5d05cfcfbafbc25b518b5",
+  "environment": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "logicalCpus": 4,
+    "os": "6.18.44-fc-v5705",
+    "loadAverage": [
+      0.16,
+      0.63,
+      1.06
+    ],
+    "dedicatedHost": false
+  },
+  "conditions": {
+    "samples": 20,
+    "warmupSeconds": 1,
+    "measurementSeconds": 2,
+    "statistic": "median",
+    "confidence": 0.95
+  }
+}
