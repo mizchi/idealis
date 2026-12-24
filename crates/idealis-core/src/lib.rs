@@ -151,7 +151,7 @@ fn check_compiled(
     match workers {
         None => program.check(bounds),
         #[cfg(not(target_arch = "wasm32"))]
-        Some(workers) => program.check_parallel(bounds, workers),
+        Some(workers) => program.check_adaptive(bounds, workers),
         #[cfg(target_arch = "wasm32")]
         Some(_) => Err(CoreError::protocol(&format!(
             "{request} workers is not supported on wasm32"
@@ -161,6 +161,14 @@ fn check_compiled(
 
 fn default_ir_version() -> u8 {
     1
+}
+
+/// A request allows workers; where they pay is for the search to decide.
+fn requested(options: Option<SafetyOptions>) -> SafetyOptions {
+    SafetyOptions {
+        adaptive_workers: true,
+        ..options.unwrap_or_default()
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -697,14 +705,14 @@ impl Engine {
                 bounds,
                 workers,
             } => Ok(Message::Safety {
-                result: program.check_parallel(bounds, workers)?,
+                result: program.check_adaptive(bounds, workers)?,
             }),
             Request::CheckSafety {
                 program,
                 bounds,
                 options,
             } => Ok(Message::Safety {
-                result: program.check_with_options(bounds, options.unwrap_or_default())?,
+                result: program.check_with_options(bounds, requested(options))?,
             }),
             Request::CheckSafetyCoverage { program, bounds } => Ok(Message::SafetyCoverage {
                 report: program.check_with_coverage(bounds)?,
@@ -727,7 +735,7 @@ impl Engine {
             } => Ok(Message::Safety {
                 result: self
                     .get_safety_program(handle)?
-                    .check_with_options(bounds, options.unwrap_or_default())?,
+                    .check_with_options(bounds, requested(options))?,
             }),
             Request::CheckPreparedSafetyBatch { handle, jobs } => {
                 let program = self.get_safety_program(handle)?;
@@ -739,9 +747,7 @@ impl Engine {
                 let results = jobs
                     .into_iter()
                     .map(|job| {
-                        match program
-                            .check_with_options(job.bounds, job.options.unwrap_or_default())
-                        {
+                        match program.check_with_options(job.bounds, requested(job.options)) {
                             Ok(result) => SafetyBatchResult::Safety { result },
                             Err(error) => SafetyBatchResult::Error {
                                 code: error.code.into(),

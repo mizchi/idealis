@@ -411,6 +411,10 @@ pub struct SafetyOptions {
     pub workers: usize,
     pub symmetry_actions: bool,
     pub partial_order: bool,
+    /// Expands on the workers only where the work so far says that it pays. Not
+    /// part of the JSON: a request says how many workers it may use.
+    #[serde(skip)]
+    pub adaptive_workers: bool,
 }
 
 impl Default for SafetyOptions {
@@ -419,6 +423,7 @@ impl Default for SafetyOptions {
             workers: 1,
             symmetry_actions: false,
             partial_order: false,
+            adaptive_workers: false,
         }
     }
 }

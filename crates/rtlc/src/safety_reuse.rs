@@ -220,6 +220,7 @@ impl Reuse {
 
     /// Allocates the whole table at once, so that it does not leave smaller
     /// ones behind as it grows.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn reserve(&mut self) {
         self.stored.entries.reserve(self.capacity / ENTRY_SIZE);
     }

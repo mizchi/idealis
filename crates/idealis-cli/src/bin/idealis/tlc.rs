@@ -95,6 +95,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<u8> {
         },
         SafetyOptions {
             workers,
+            adaptive_workers: true,
             ..Default::default()
         },
     );
