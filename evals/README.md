@@ -2,6 +2,8 @@
 
 実験の実装・計測・再生は [experiments/](experiments/)、回帰テストは [tests/](../tests/)、固定入力・期待値は [fixtures/](../fixtures/) に置く。実行時にケースを生成するコードは実験に含める。保存済みの計画・実行結果・考察は記録時のパスを保持する。
 
+[0184: `sat` で set selection を検査し、所有権モデルの反例を出す](iterations/0184-sat-selection.md)は、`sat` が断っていた `select` と9値以上の enum に答えるようにした。Blood の所有権モデルでは、壊れた検査器15構成のうち14構成で、反例が `idealis-check` から出る（2〜4手、全構成で51秒）。残る1構成（6手）は SAT の仕事量の上限で答えが出ず、plan の基準で `partial`。途中で、`choose` の中の数が桁あふれして `sat` が `holds` と誤答する既存のバグを見つけて直した。
+
 [0183: util/orderingの全順序を、SATで1本の鎖に固定する](iterations/0183-ralloy-fixed-orders.md)は、ralloyのSATで、`util/ordering`の`first`・`next`を、Kodkodの`breakTotalOrder`と同じく番号順の鎖の定数にし、そのsigを0144のlex-leaderから外した。固定するのは、最上位・静的・exactで子のないsigの順序だけである。upstreamでAlloyと一致するモデルは51から52になった（`opt_spantree`。#1は10,335,355から712,503 work）。食い違いは0のまま。人工故障は、条件を外しても振る舞いが変わらない1件（等価な変異）を除いて検出した。速度は13ケースすべてで両組の比が1.1以下で、`adopt`。途中で見つかった、instanceの検査がtuple空間64を超えるfieldを読めない問題は#418で直した。
 
 [0183: Blood のループと view を持つ構造体](iterations/0183-blood-loops-structs.md)は、0182 のモデルにループと規則13を足した。最初の予想は規則13の読み方が外れ、開発用 seed で719件の不一致が出た。フィールドごとに由来を追い、`k` を丸ごと返す関数では全体に付ける読み方に直すと、確認用 seed の標本10万件を含むすべての集合で不一致は0件になった。危険に達しないことは帰納法で示した（到達する状態のすべてに及ぶ。3秒以内）。所有権の検査器の次の段が `unsupported` で止めるプログラムは、一致にも不一致にも数えず別の表にした。plan の基準では `adopt`（0182 のモデルの代わりに残す）。新しいバグは見つけていない。

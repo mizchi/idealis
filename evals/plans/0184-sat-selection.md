@@ -38,16 +38,16 @@
 
 保存してある反例（`fixtures/blood-ownership/witnesses.json`）を、ループに入る・次の回へ進む・出る・関数を終える手も1手と数えて直した手数は次のとおり。最短はこれ以下になる。
 
-| 構成                  | 手数 | 構成               | 手数 |
-| --------------------- | ---: | ------------------ | ---: |
-| `withoutUseAfterMove` |    2 | `oneTurn`          |    4 |
-| `withoutLiveView`     |    3 | `forgetsZeroTurns` |    6 |
+| 構成                   | 手数 | 構成               | 手数 |
+| ---------------------- | ---: | ------------------ | ---: |
+| `withoutUseAfterMove`  |    2 | `oneTurn`          |    4 |
+| `withoutLiveView`      |    3 | `forgetsZeroTurns` |    6 |
 | `withoutMutPlaceEmpty` |    2 | `turnLives`        |    5 |
-| `withoutViewEscapes`  |    2 | `fieldForgets`     |    3 |
-| `dropsElse`           |    3 | `keepForgets`      |    4 |
-| `overwritesOnBranch`  |    4 | `omitsStore`       |    4 |
-| `omitsCallWrite`      |    3 | `memory`           |    2 |
-| `rebindForgets`       |    4 |                    |      |
+| `withoutViewEscapes`   |    2 | `fieldForgets`     |    3 |
+| `dropsElse`            |    3 | `keepForgets`      |    4 |
+| `overwritesOnBranch`   |    4 | `omitsStore`       |    4 |
+| `omitsCallWrite`       |    3 | `memory`           |    2 |
+| `rebindForgets`        |    4 |                    |      |
 
 ## 判断
 
