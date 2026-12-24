@@ -3,7 +3,7 @@
 //! a conditional, are one assignment of both rows, as they are in one block
 //! (plan 0172).
 
-use super::{Expr, SetOp};
+use super::{Expr, Model, SetOp, Shape};
 use crate::UpdateBranch;
 
 /// Whether an assignment, as parsed, changes rows of its relation and
@@ -39,13 +39,23 @@ pub(super) fn unchanged<'a>(
     }
 }
 
-/// `withoutKeys(r, k1 + k2) + k1 -> e1 + k2 -> e2`, and `r` for no rows.
-pub(super) fn lowered(relation: &str, rows: Vec<(Expr, Expr)>) -> Expr {
+/// How the keys of two rows of `relation` are joined: `k1 + k2`, but as in
+/// `{k1, k2}` where they are integers, which `+` adds (#430).
+pub(super) fn key_union(model: &Model, relation: &str) -> SetOp {
+    match model.relation(relation).map(|relation| &relation.shape) {
+        Some(Shape::Binary { from, .. }) if model.is_integer_sort(from) => SetOp::SetUnion,
+        _ => SetOp::Union,
+    }
+}
+
+/// `withoutKeys(r, k1 + k2) + k1 -> e1 + k2 -> e2` with the `key_union` of
+/// `r`, and `r` for no rows.
+pub(super) fn lowered(relation: &str, rows: Vec<(Expr, Expr)>, key_union: SetOp) -> Expr {
     let binary = |operator, left, right| Expr::Binary(operator, Box::new(left), Box::new(right));
     let all = Expr::Name(relation.to_owned());
     let keys = (rows.iter())
         .map(|(key, _)| key.clone())
-        .reduce(|left, right| binary(SetOp::Union, left, right));
+        .reduce(|left, right| binary(key_union, left, right));
     let Some(keys) = keys else {
         return all;
     };
@@ -107,7 +117,7 @@ pub(super) fn changed(relation: &str, value: &Expr) -> Option<usize> {
     match value {
         Expr::Name(name) => (name == relation).then_some(0),
         Expr::If(_, yes, no) => Some(changed(relation, yes)?.max(changed(relation, no)?)),
-        _ => Some(chain(relation, value)?.len()),
+        _ => Some(chain(relation, value)?.0.len()),
     }
 }
 
@@ -118,16 +128,17 @@ pub(super) fn without(relation: &str, value: &Expr, row: usize) -> Expr {
         return Expr::If(condition.clone(), arm(yes), arm(no));
     }
     match chain(relation, value) {
-        Some(mut rows) if row < rows.len() => {
+        Some((mut rows, key_union)) if row < rows.len() => {
             rows.remove(row);
-            lowered(relation, rows)
+            lowered(relation, rows, key_union)
         }
         _ => value.clone(),
     }
 }
 
-/// The rows of `withoutKeys(r, k1 + k2) + k1 -> e1 + k2 -> e2`.
-fn chain(relation: &str, value: &Expr) -> Option<Vec<(Expr, Expr)>> {
+/// The rows of `withoutKeys(r, k1 + k2) + k1 -> e1 + k2 -> e2`, and how it
+/// joins the keys.
+fn chain(relation: &str, value: &Expr) -> Option<(Vec<(Expr, Expr)>, SetOp)> {
     let (mut rows, mut rest) = (Vec::new(), value);
     let (all, removed) = loop {
         match rest {
@@ -143,18 +154,20 @@ fn chain(relation: &str, value: &Expr) -> Option<Vec<(Expr, Expr)>> {
         }
     };
     rows.reverse();
-    let mut keys = removed.as_ref();
+    let (mut keys, mut key_union) = (removed.as_ref(), SetOp::Union);
     for (key, _) in rows.iter().skip(1).rev() {
-        let Expr::Binary(SetOp::Union | SetOp::SetUnion, left, last) = keys else {
+        let Expr::Binary(union @ (SetOp::Union | SetOp::SetUnion), left, last) = keys else {
             return None;
         };
+        key_union = *union;
         if last.as_ref() != key {
             return None;
         }
         keys = left;
     }
     let same = keys == &rows.first()?.0;
-    (same && matches!(all.as_ref(), Expr::Name(name) if name == relation)).then_some(rows)
+    (same && matches!(all.as_ref(), Expr::Name(name) if name == relation))
+        .then_some((rows, key_union))
 }
 
 /// How many rows a checked assignment has at most, those of one arm.
@@ -176,7 +189,7 @@ pub(super) struct Combined {
 }
 
 impl Combined {
-    pub fn new(relation: &str, values: impl IntoIterator<Item = Expr>) -> Self {
+    pub fn new(relation: &str, values: impl IntoIterator<Item = Expr>, key_union: SetOp) -> Self {
         let mut all = Vec::new();
         let parts = (values.into_iter())
             .map(|value| {
@@ -189,7 +202,7 @@ impl Combined {
             relation: relation.to_owned(),
             parts,
             rows: all.len(),
-            value: lowered(relation, all),
+            value: lowered(relation, all, key_union),
         }
     }
 

@@ -5842,7 +5842,8 @@ impl Checker<'_> {
         let relation = relation.clone();
         let rows = std::mem::take(rows);
         let count = rows.len();
-        *expression = rows::lowered(&relation, rows);
+        let key_union = rows::key_union(self.model, &relation);
+        *expression = rows::lowered(&relation, rows, key_union);
         let ty = self.expecting(expression, &expected, bound, vars)?;
         let mut union = &*expression;
         for _ in 0..count {
@@ -11616,7 +11617,8 @@ impl Guarded<'_> {
             .map(|(var, _)| {
                 let parts = written.assignments.iter().filter(|(other, _)| other == var);
                 let parts = parts.map(|(_, value)| value.clone());
-                (var.clone(), rows::Combined::new(var, parts))
+                let key_union = rows::key_union(model, var);
+                (var.clone(), rows::Combined::new(var, parts, key_union))
             })
             .collect();
         for branch in &mut *branches {

@@ -342,3 +342,104 @@ fn a_mutant_drops_each_row_of_a_step_and_all_of_them() {
         ]
     );
 }
+
+/// Three slots, of which `fill` writes two.
+fn slots(relation: &str, behaviors: &str) -> String {
+    format!(
+        "model Slots {{
+  entity Slot = 1..3
+  var held: Slot -> {relation} Nat
+  var last: one Nat
+  init {{ held = Slot -> 0, last = 0 }}
+  {behaviors}
+  reachable Two {{ all s: 1..2 | 2 in s.held }}
+  invariant Third {{ 0 in 3.held }}
+  scope Int = 0..4
+}}\n"
+    )
+}
+
+/// The integers of a range sort are keys, so two of them are not added
+/// (#430): `held[1] = … held[2] = …` left the rows of 1 and 2, and removed
+/// the row of 3.
+#[test]
+fn two_rows_with_the_keys_of_a_range_sort_replace_both() {
+    let by_hand =
+        "behavior fill() { update { held = withoutKeys(held, {1, 2}) + 1 -> 2 + 2 -> 2 } }";
+    for relation in ["one", "lone"] {
+        let expected = answers(
+            &write("range", "by-hand.ideal", &slots(relation, by_hand)),
+            "all",
+        );
+        assert_eq!(
+            expected
+                .iter()
+                .filter(|answer| answer.contains("reference"))
+                .collect::<Vec<_>>(),
+            [
+                "Declarations reference holds null",
+                "Third reference holds null",
+                "Two reference reachable 1",
+            ]
+        );
+        for (name, behaviors) in [
+            (
+                "literals",
+                "behavior fill() { update { held[1] = 2 held[2] = 2 } }",
+            ),
+            (
+                "computed",
+                "behavior fill(s: Slot) { guard { s = 1 } update { held[s] = 2 held[s + 1] = 2 } }",
+            ),
+            (
+                "arguments",
+                "behavior fill(a: Slot, b: Slot) { guard { a = 2, b = 1 } update { held[a] = 2 held[b] = 2 } }",
+            ),
+            (
+                "arm",
+                "behavior fill() { update { if { last = 0 } then { held[1] = 2 held[2] = 2 } else { held[1] = 2 } } }",
+            ),
+            (
+                "arms",
+                "behavior fill() { update { held[1] = 2 if { last = 0 } then { held[2] = 2 } } }",
+            ),
+            (
+                "included",
+                "behavior first() { update { held[1] = 2 } }
+  behavior fill() includes first() { update { held[2] = 2 } }
+  not step first",
+            ),
+        ] {
+            let source = slots(relation, behaviors);
+            let path = write("range", &format!("{name}-{relation}.ideal"), &source);
+            // `rprob` does not take a computed key.
+            let found = answers(&path, "all");
+            let answered: Vec<_> = (expected.iter())
+                .filter(|answer| name != "computed" || !answer.contains(" rprob "))
+                .cloned()
+                .collect();
+            assert_eq!(found, answered, "{name} {relation}");
+        }
+    }
+}
+
+/// The IR is checked again when it is read, so the keys must not turn into a
+/// sum there either, also those that `includes` puts together.
+#[test]
+fn the_ir_keeps_the_keys_of_a_range_sort_apart() {
+    let one = "behavior fill() { update { held[1] = 2 held[2] = 2 held[3] = 0 } }";
+    let included = "behavior first() { update { held[1] = 2 held[3] = 0 } }
+  behavior fill() includes first() { update { held[2] = 2 } }
+  not step first";
+    for (behaviors, rows) in [(one, 3), (included, 3)] {
+        let model = idealis_model::parse(&slots("one", behaviors)).unwrap();
+        let ir = idealis_check::ir::to_ir(&model).unwrap();
+        let text = serde_json::to_string(&ir).unwrap();
+        let (back, _) = idealis_check::ir::parse(&text).unwrap();
+        assert_eq!(idealis_check::ir::to_ir(&back).unwrap(), ir, "{behaviors}");
+        let dropped = (idealis_check::mutate::mutants(&back).into_iter())
+            .filter(|(id, _)| id.starts_with("update-drop:fill.held#"))
+            .count();
+        assert_eq!(dropped, rows, "{behaviors}");
+    }
+}
