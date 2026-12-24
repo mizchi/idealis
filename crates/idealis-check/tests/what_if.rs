@@ -482,3 +482,169 @@ fn a_step_that_breaks_the_declaration_still_computes() {
     assert_eq!(answers(&path, "rprob"), expected);
     std::fs::remove_file(path).unwrap();
 }
+
+/// A copy of the rows a step computes, without some of them (#425), in a
+/// store whose places are the sort `places`, the third of them `third`.
+fn copied(places: &str, third: &str, spare: &str) -> String {
+    format!(
+        "model Store {{
+  {places}
+  var count: Place -> one Nat
+  var spare: Place -> lone Nat
+  init {{ count = Place -> 1, no spare }}
+  behavior take(from: Place) {{ guard {{ from.count > 0 }} update {{ count[from] = from.count - 1 }} }}
+  behavior stash(from: Place, to: Place) includes take(from) {{ update {{ spare = {spare} }} }}
+  behavior refill() {{ guard {{ {third}.count = 0 }} update {{ count = Place -> 2 }} }}
+  invariant One {{ all p: Place | #(p.spare) <= 1 }}
+  invariant Copied {{ all p: Place | p.spare in p.count }}
+  reachable Empty {{ some p: Place | p.spare = 0 }}
+  reachable Two {{ all p: Place | p != {third} implies p.spare = 2 }}
+  reachable Third {{ some {third}.spare }}
+  reachable Nothing {{ no spare and {third}.count = 0 }}
+  scope Int = 0..4
+}}\n"
+    )
+}
+
+#[test]
+fn computed_rows_are_stored_without_some_of_them() {
+    for (sort, places, third) in [
+        ("enum", "enum Place = Shelf | Cart | Bin", "Bin"),
+        ("range", "entity Place = 1..3", "3"),
+    ] {
+        // `from + 3` is one integer.
+        let both = |left: &str, right: &str| match sort {
+            "enum" => format!("{left} + {right}"),
+            _ => format!("{{{left}, {right}}}"),
+        };
+        let (last, ends) = (both("from", third), both("from", "to"));
+        for (name, spare, by_hand) in [
+            (
+                "removed",
+                format!("withoutKeys(count', {last})"),
+                format!("if {{ p in {last} }} then none else p.count"),
+            ),
+            (
+                "removed-computed",
+                format!("withoutKeys(count', {third})"),
+                format!(
+                    "if {{ p = {third} }} then none else if {{ p = from }} then p.count - 1 else p.count"
+                ),
+            ),
+            (
+                "difference",
+                "count' - from -> 0".to_owned(),
+                "if { p = from } then (if { p.count = 1 } then none else p.count - 1) else p.count"
+                    .to_owned(),
+            ),
+            (
+                "intersection",
+                "count' & count".to_owned(),
+                "if { p = from } then none else p.count".to_owned(),
+            ),
+            (
+                "part",
+                format!("map(q: {ends} | q.(count'))"),
+                "if { p = from } then p.count - 1 else if { p = to } then p.count else none"
+                    .to_owned(),
+            ),
+            (
+                "replaced",
+                format!("withoutKeys(count', {ends}) + to -> (to.count + 1)"),
+                "if { p = to } then p.count + 1 else if { p = from } then none else p.count"
+                    .to_owned(),
+            ),
+            (
+                "chosen",
+                "(if { from = to } then count' else count) - from -> 0".to_owned(),
+                "if { p != from or p.count = 0 } then p.count else if { from = to and p.count = 1 } then none else if { from = to } then p.count - 1 else p.count"
+                    .to_owned(),
+            ),
+            // The row that is removed is not stored, so its value may leave
+            // the scope.
+            (
+                "past-the-scope",
+                "withoutKeys(count ++ from -> (from.count + 9), from) + from -> 0".to_owned(),
+                "if { p = from } then 0 else p.count".to_owned(),
+            ),
+        ] {
+            let by_hand = format!("map(p: Place | {by_hand})");
+            agree(
+                &format!("{name}-{sort}"),
+                &copied(places, third, &spare),
+                Some(&copied(places, third, &by_hand)),
+            );
+        }
+    }
+}
+
+/// A key outside the range breaks the declaration, whatever else the step
+/// removes, and a key that is only removed may lie outside.
+#[test]
+fn a_stored_key_outside_its_range_is_not_lost() {
+    let store = |spare: &str| copied("entity Place = 1..3", "3", spare);
+    // An integer that is written out is a key of the range or is not.
+    agree(
+        "written-key",
+        &store("withoutKeys(count', 2) + 2 -> (to.count + 1)"),
+        Some(&store(
+            "map(p: Place | if { p = 2 } then to.count + 1 else if { p = from } then p.count - 1 else p.count)",
+        )),
+    );
+    agree(
+        "listed-keys",
+        &store("map(p: {from, 2} | p.(count'))"),
+        Some(&store(
+            "map(p: Place | if { p = from } then p.count - 1 else if { p = 2 } then p.count else none)",
+        )),
+    );
+    for outside in ["to + 1", "4"] {
+        let rows = format!("withoutKeys(count', to) + ({outside}) -> (to.count + 1)");
+        let path = write("outside", &store(&rows));
+        let expected = answers(&path, "reference");
+        assert!(
+            expected.contains(&"Declarations violated 1".to_owned()),
+            "{expected:?}"
+        );
+        let got = answers(&path, "rprob");
+        assert!(
+            got == expected || got[0].contains("no checker answers"),
+            "{got:?}"
+        );
+        std::fs::remove_file(path).unwrap();
+    }
+    agree(
+        "removed-outside",
+        &store("withoutKeys(count', to + 1)"),
+        None,
+    );
+}
+
+/// A key of a range sort that is written as an integer reads the row that the
+/// step changes, as a key with a name does.
+#[test]
+fn a_key_written_as_an_integer_reads_the_row_after_the_step() {
+    let read = |last: &str| {
+        format!(
+            "model Read {{
+  entity Place = 1..3
+  var count: Place -> one Nat
+  var last: lone Nat
+  init {{ count = Place -> 1, no last }}
+  behavior take(from: Place) {{ guard {{ from.count > 0 }} update {{ count[from] = from.count - 1 }} }}
+  behavior look(from: Place) includes take(from) {{ update {{ last = {last} }} }}
+  invariant Read {{ some last implies last <= 1 }}
+  reachable Zero {{ last = 0 }}
+  reachable One {{ last = 1 and 1.count = 0 }}
+  reachable Stale {{ last = 1 and 2.count = 0 }}
+  scope Int = 0..4
+}}\n"
+        )
+    };
+    agree(
+        "literal-key",
+        &read("2.(count')"),
+        Some(&read("if { from = 2 } then 2.count - 1 else 2.count")),
+    );
+    agree("literal-outside", &read("4.(count')"), Some(&read("none")));
+}

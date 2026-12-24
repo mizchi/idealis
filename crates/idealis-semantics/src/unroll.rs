@@ -2,8 +2,8 @@
 //! expression builds (#387), for a checker without its own form of either.
 use crate::{fixed_initial_values, initial::Fixed, with_fixed_values};
 use idealis_syntax::{
-    Compare, Expr, Fold, Formula, Int, IntCompare, Model, Mult, Phase, SetOp, Shape, fold_steps,
-    integer_bounds,
+    Compare, Expr, Fold, Formula, INT, Int, IntCompare, Model, Mult, Phase, SetOp, Shape,
+    fold_steps, integer_bounds,
 };
 use std::borrow::Cow;
 
@@ -395,29 +395,18 @@ impl Unroller<'_> {
         }
     }
 
-    /// A stored relation to integers that overrides rows it computed before:
-    /// `(r ++ a -> x) ++ b -> y` becomes one row for each key, since a row
-    /// that is overridden is not stored and may leave the scope.
+    /// A stored relation to integers whose computed rows are not all rows it
+    /// keeps: `(r ++ a -> x) ++ b -> y` and `withoutKeys(r ++ a -> x, b)`
+    /// become one row for each key, since a row that is overridden or
+    /// removed is not stored and may leave the scope.
     fn stored(&mut self, name: &str, value: &mut Expr) -> Result<(), String> {
         const KEY: &str = "_rmodel_row";
-        fn overrides_twice(value: &Expr) -> bool {
-            match value {
-                Expr::If(_, yes, no) => overrides_twice(yes) || overrides_twice(no),
-                _ => replaced(value).is_some_and(|(base, _)| !matches!(base, Expr::Name(_))),
-            }
-        }
         let Some(Shape::Binary { from, to, .. }) =
             self.model.relation(name).map(|relation| &relation.shape)
         else {
             return Ok(());
         };
-        // An integer key outside a range sort would be lost here.
-        if !overrides_twice(value)
-            || !self.computes_values(value)
-            || !self.model.is_integer_sort(to)
-            || self.model.is_integer_sort(from)
-            || self.model.is_value(from)
-        {
+        if !self.model.is_integer_sort(to) || self.keeps_rows(value) || !self.keys_in(value, from) {
             return Ok(());
         }
         self.sorts.push((KEY.to_owned(), from.clone()));
@@ -433,6 +422,81 @@ impl Unroller<'_> {
             );
         }
         Ok(())
+    }
+
+    /// Whether a checker that computes an integer only to store it can store
+    /// the relation as it is written: it keeps every row that it computes.
+    fn keeps_rows(&self, value: &Expr) -> bool {
+        // The conditionals around the whole value choose what to store.
+        if let Expr::If(_, yes, no) = value {
+            return self.keeps_rows(yes) && self.keeps_rows(no);
+        }
+        fn kept(unroller: &Unroller<'_>, value: &Expr) -> bool {
+            !unroller.computes_values(value)
+                || match value {
+                    Expr::Binary(SetOp::Product, ..) => true,
+                    Expr::Binary(SetOp::Union, left, right) => {
+                        kept(unroller, left) && kept(unroller, right)
+                    }
+                    Expr::Binary(SetOp::Override, base, added) => {
+                        !unroller.computes_values(base) && kept(unroller, added)
+                    }
+                    Expr::Map(_, sort, domain, _) => {
+                        matches!(domain.as_ref(), Expr::Name(whole) if whole == sort)
+                    }
+                    _ => false,
+                }
+        }
+        kept(self, value)
+    }
+
+    /// Whether every key that a relation adds is one of the atoms of `sort`,
+    /// so that counting them finds every row. A range sort holds integers,
+    /// and a key outside it breaks the declaration, so it must not be lost.
+    fn keys_in(&self, relation: &Expr, sort: &str) -> bool {
+        if self.model.is_value(sort) {
+            return false;
+        }
+        if !self.model.is_integer_sort(sort) {
+            return true;
+        }
+        let within = |found: &str| found == sort || self.model.subsort(found, sort);
+        // Whether `named` holds for each part of a set of keys.
+        fn all(keys: &Expr, named: &impl Fn(&Expr) -> bool) -> bool {
+            match keys {
+                Expr::None => true,
+                Expr::If(_, left, right)
+                | Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) => {
+                    all(left, named) && all(right, named)
+                }
+                key => named(key),
+            }
+        }
+        let bounds = self.model.range_bounds(sort);
+        let named = |key: &Expr| match key {
+            Expr::Name(whole) if within(whole) => true,
+            Expr::Literal(value) => bounds.is_some_and(|(low, high)| (low..=high).contains(value)),
+            key => self.sort(key).is_some_and(|found| within(&found)),
+        };
+        match relation {
+            Expr::None => true,
+            Expr::Name(name) => (self.model.relation(name)).is_some_and(
+                |relation| matches!(&relation.shape, Shape::Binary { from, .. } if within(from)),
+            ),
+            Expr::If(_, left, right)
+            | Expr::Binary(SetOp::Union | SetOp::SetUnion | SetOp::Override, left, right) => {
+                self.keys_in(left, sort) && self.keys_in(right, sort)
+            }
+            // What these take away has no row in the result.
+            Expr::Binary(
+                SetOp::WithoutKeys | SetOp::Difference | SetOp::SetDifference | SetOp::Intersection,
+                left,
+                _,
+            ) => self.keys_in(left, sort),
+            Expr::Binary(SetOp::Product, keys, _) => all(keys, &named),
+            Expr::Map(_, bound, keys, _) => within(bound) || all(keys, &named),
+            _ => false,
+        }
     }
 
     /// Whether an expression gives a relation, or a value of one, that holds
@@ -531,6 +595,15 @@ impl Unroller<'_> {
                 let (left, right) = (read(self, left)?, read(self, right)?);
                 Expr::Binary(SetOp::Union, Box::new(left), Box::new(right))
             }
+            // One key has the same rows on both sides or not.
+            Expr::Binary(
+                op @ (SetOp::Difference | SetOp::SetDifference | SetOp::Intersection),
+                left,
+                right,
+            ) => {
+                let (left, right) = (read(self, left)?, read(self, right)?);
+                Expr::Binary(*op, Box::new(left), Box::new(right))
+            }
             Expr::Binary(SetOp::WithoutKeys, base, removed) => {
                 let other = read(self, base)?;
                 self.spend(size(removed))?;
@@ -546,8 +619,10 @@ impl Unroller<'_> {
 
     /// The sort of an expression that is one value by its form.
     fn sort(&self, key: &Expr) -> Option<String> {
-        let Expr::Name(name) = key else {
-            return None;
+        let name = match key {
+            Expr::Name(name) => name,
+            Expr::Literal(_) => return Some(INT.to_owned()),
+            _ => return None,
         };
         (self.sorts.iter().rev())
             .find_map(|(bound, sort)| (bound == name).then(|| sort.clone()))
