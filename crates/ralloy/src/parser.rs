@@ -554,7 +554,29 @@ fn unite(
     companions: &BTreeMap<String, Vec<String>>,
     overloads: &[(String, Vec<String>)],
 ) -> Result<(), Error> {
-    if companions.is_empty() && overloads.is_empty() {
+    // Fields of one name in several signatures are told apart by owner;
+    // each use picks one by the type it joins (`fields`).
+    let mut owners: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for field in &module.fields {
+        owners
+            .entry(field.name.clone())
+            .or_default()
+            .push(field.owner.clone());
+    }
+    owners.retain(|_, owners| {
+        owners.len() > 1 && owners.iter().collect::<BTreeSet<_>>().len() == owners.len()
+    });
+    let mut fields: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+    for field in &mut module.fields {
+        if owners.contains_key(&field.name) {
+            let renamed = format!("{}.{}", field.owner, field.name);
+            fields
+                .entry(std::mem::replace(&mut field.name, renamed.clone()))
+                .or_default()
+                .push((field.owner.clone(), renamed));
+        }
+    }
+    if companions.is_empty() && overloads.is_empty() && fields.is_empty() {
         return Ok(());
     }
     let placeholders: BTreeMap<String, usize> = overloads
@@ -574,8 +596,11 @@ fn unite(
         params: BTreeMap<String, Vec<Option<String>>>,
         /// Per fun of a one-column result: the signature it is declared as.
         results: BTreeMap<String, String>,
-        /// Per field of one column after its owner: that column.
+        /// Per field: its last column.
         ranges: BTreeMap<String, String>,
+        /// Per name of fields in several signatures: each owner and the
+        /// field's name there.
+        overloaded: BTreeMap<String, Vec<(String, String)>>,
     }
     /// Where a name is used: a side of a join, a place whose type is a
     /// signature, or neither.
@@ -626,9 +651,9 @@ fn unite(
         ranges: module
             .fields
             .iter()
-            .filter(|field| field.columns.len() == 1)
-            .map(|field| (field.name.clone(), field.columns[0].clone()))
+            .filter_map(|field| Some((field.name.clone(), field.columns.last()?.clone())))
             .collect(),
+        overloaded: fields,
     };
     let params = module
         .predicates
@@ -646,18 +671,24 @@ fn unite(
         })
         .collect();
     let names = Names { params, ..names };
-    /// The signature an expression's atoms belong to, when its type is
-    /// one: a signature, a local name of one, or a difference or
-    /// intersection with one.
+    /// The signature of the atoms in an expression's last column, when it
+    /// is one: a signature, a local name of one, a field, a join ending in
+    /// a field, a fun of one column, or a difference, intersection or union
+    /// of these.
     fn signature_of(expression: &Expr, names: &Names, bound: &Bound) -> Option<String> {
         match expression {
             Expr::Name(name) => match bound.iter().rev().find(|(local, _)| local == name) {
                 Some((_, kind)) => kind.clone(),
-                None => names.signatures.contains_key(name).then(|| name.clone()),
+                None if names.signatures.contains_key(name) => Some(name.clone()),
+                None => names.ranges.get(name).cloned(),
             },
             Expr::Apply(name, _) => names.results.get(name).cloned(),
+            // The last column of a join is its right side's.
             Expr::Binary(Binary::Join, _, right) => match right.as_ref() {
-                Expr::Name(field) => names.ranges.get(field).cloned(),
+                Expr::Name(field) if !bound.iter().any(|(local, _)| local == field) => {
+                    names.ranges.get(field).cloned()
+                }
+                Expr::Binary(Binary::Join, ..) => signature_of(right, names, bound),
                 _ => None,
             },
             Expr::Binary(Binary::Difference, left, _) => signature_of(left, names, bound),
@@ -752,6 +783,31 @@ fn unite(
             let argument = std::mem::replace(argument.as_mut(), Expr::Block(Vec::new()));
             *expression = Expr::Apply(candidate.clone(), vec![argument]);
             return Ok(());
+        }
+        // `x.f` or `S <: f` of a field several signatures declare: the type
+        // of `x` or `S` picks the owner, as Alloy does.
+        if let Expr::Binary(Binary::Join | Binary::Domain, owner, field) = expression
+            && let Expr::Name(name) = field.as_ref()
+            && let Some(candidates) = names.overloaded.get(name)
+            && !bound.iter().any(|(local, _)| local == name)
+        {
+            walk(owner, names, bound, &Context::Free)?;
+            let kind = signature_of(owner, names, bound);
+            let mut picked = candidates.iter().filter(|(declared, _)| {
+                kind.as_ref()
+                    .is_some_and(|kind| !disjoint(&names.signatures, declared, kind))
+            });
+            let (Some((_, renamed)), None) = (picked.next(), picked.next()) else {
+                return Err(ambiguous_field(name));
+            };
+            **field = Expr::Name(renamed.clone());
+            return Ok(());
+        }
+        if let Some(name) = &used
+            && names.overloaded.contains_key(name)
+            && !bound.iter().any(|(local, _)| local == name)
+        {
+            return Err(ambiguous_field(name));
         }
         if let Some(name) = used {
             if let Some(&index) = names.placeholders.get(&name) {
@@ -940,6 +996,15 @@ fn unite(
         bound.clear();
     }
     Ok(())
+}
+
+fn ambiguous_field(name: &str) -> Error {
+    Error::new(
+        ErrorKind::Unsupported,
+        format!(
+            "the field {name} of several signatures, outside a join with one of them (Alloy picks by type)"
+        ),
+    )
 }
 
 /// Whether two signatures can share no atom: neither is the other or its
