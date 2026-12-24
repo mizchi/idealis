@@ -1712,8 +1712,13 @@ struct Alternative {
     /// `{ return e }`, the value of its own steps (#409): every alternative
     /// of a behavior has one, or none does.
     returned: Option<Expr>,
+    /// `{ update { … } }`, which only its own steps do, next to the shared
+    /// one (#413).
+    update: Option<Update>,
     /// What its steps show to be one value, once it is checked.
     known: Vec<Expr>,
+    /// The value of each `a.r` that its steps have, once it is checked.
+    results: BTreeMap<String, Expr>,
     offset: usize,
     /// Where its `return` is.
     return_offset: usize,
@@ -1730,6 +1735,31 @@ struct LocalDefinitions {
     remaining: usize,
 }
 
+/// The bindings, if there are any, whose expansion may take `remaining`.
+fn local_definitions(
+    (definitions, offsets): Definitions,
+    remaining: usize,
+) -> Option<LocalDefinitions> {
+    (!definitions.is_empty()).then_some(LocalDefinitions {
+        definitions,
+        offsets,
+        remaining,
+    })
+}
+
+/// `update { … }` as parsed: its bindings, its assignments, and the
+/// conditionals in both.
+struct Update {
+    definitions: Definitions,
+    binding_branches: BTreeMap<String, Vec<BindingBranch>>,
+    assignments: Vec<(String, Expr)>,
+    branches: Vec<crate::UpdateBranch>,
+    /// The size its expansion may take.
+    remaining: usize,
+    offset: usize,
+}
+
+#[derive(Clone)]
 struct BindingBranch {
     branch: crate::UpdateBranch,
     path: Vec<usize>,
@@ -3292,20 +3322,11 @@ impl Parser {
         Ok((definitions, offsets))
     }
 
-    fn save_bindings(
-        &mut self,
-        declaration: &str,
-        (definitions, offsets): (Vec<(String, Expr)>, Vec<usize>),
-    ) {
-        if !definitions.is_empty() {
-            self.locations.bindings.insert(
-                declaration.to_owned(),
-                LocalDefinitions {
-                    definitions,
-                    offsets,
-                    remaining: MAX_NODES - self.nodes,
-                },
-            );
+    fn save_bindings(&mut self, declaration: &str, definitions: Definitions) {
+        if let Some(definitions) = local_definitions(definitions, MAX_NODES - self.nodes) {
+            self.locations
+                .bindings
+                .insert(declaration.to_owned(), definitions);
         }
     }
     /// After `eventually`, take `always` when a name follows.
@@ -3525,22 +3546,16 @@ impl Parser {
                     .alternatives
                     .insert(action.name.clone(), alternatives);
             }
-            if self.take("update") {
-                self.expect("{")?;
-                let mut binding_branches = BTreeMap::new();
-                let definitions = self.local_definitions(Some(&mut binding_branches))?;
-                if !binding_branches.is_empty() {
+            if self.peek() == "update" {
+                let update = self.update()?;
+                if !update.binding_branches.is_empty() {
                     self.locations
                         .binding_branches
-                        .insert(action.name.clone(), binding_branches);
+                        .insert(action.name.clone(), update.binding_branches);
                 }
-                let mut branches = Vec::new();
-                self.in_update = true;
-                let assignments = self.update_assignments(&mut Vec::new(), &mut branches);
-                self.in_update = false;
-                action.assignments = assignments?;
-                self.save_branches(&action.name, branches);
-                self.save_bindings(&action.name, definitions);
+                action.assignments = update.assignments;
+                self.save_branches(&action.name, update.branches);
+                self.save_bindings(&action.name, update.definitions);
             }
             action.result = match (declared, chosen) {
                 (Some((name, shape)), Some(value)) => {
@@ -3699,8 +3714,30 @@ impl Parser {
         Ok(formulas)
     }
 
+    /// `update { let n = e  x = f … }`.
+    fn update(&mut self) -> Result<Update, Error> {
+        let offset = self.offset("expected update")?;
+        self.expect("update")?;
+        self.expect("{")?;
+        let mut binding_branches = BTreeMap::new();
+        let definitions = self.local_definitions(Some(&mut binding_branches))?;
+        let mut branches = Vec::new();
+        self.in_update = true;
+        let assignments = self.update_assignments(&mut Vec::new(), &mut branches);
+        self.in_update = false;
+        Ok(Update {
+            definitions,
+            binding_branches,
+            assignments: assignments?,
+            branches,
+            remaining: MAX_NODES - self.nodes,
+            offset,
+        })
+    }
+
     /// `when { c } includes a(…) or when { d } includes b(…) …` (#275), each
-    /// with a `return` of its own or none of them (#409).
+    /// with a `return` of its own or none of them (#409), and any of them
+    /// with an `update` of its own (#413).
     fn alternatives(
         &mut self,
         behavior: &str,
@@ -3715,15 +3752,25 @@ impl Parser {
                 "a when condition cannot bind names; put let bindings at the start of guard",
                 &mut Vec::new(),
             )?;
+            if self.peek() == "{" {
+                return Err(Error::syntax(format!(
+                    "{behavior}: an alternative includes a behavior, which gives its step a name; declare a behavior with this update and include it"
+                )));
+            }
             self.expect("includes")?;
             let includes = self.include_list()?;
             let mut return_offset = offset;
-            let returned = if self.take("{") {
+            let (mut update, mut returned) = (None, None);
+            if self.take("{") {
+                if self.peek() == "update" {
+                    update = Some(self.update()?);
+                }
                 return_offset = self.offset("unterminated behavior")?;
-                Some(self.alternative_return(behavior, declared)?)
-            } else {
-                None
-            };
+                if self.peek() == "return" || update.is_none() {
+                    returned = Some(self.alternative_return(behavior, declared)?);
+                }
+                self.expect("}")?;
+            }
             if (alternatives.first())
                 .is_some_and(|one| one.returned.is_some() != returned.is_some())
             {
@@ -3735,7 +3782,9 @@ impl Parser {
                 condition,
                 includes,
                 returned,
+                update,
                 known: Vec::new(),
+                results: BTreeMap::new(),
                 offset,
                 return_offset,
             });
@@ -3747,33 +3796,31 @@ impl Parser {
         Ok(alternatives)
     }
 
-    /// `return e }` after the `{` of an alternative.
+    /// `return e` in the braces of an alternative.
     fn alternative_return(
         &mut self,
         behavior: &str,
         declared: Option<&(String, Shape)>,
     ) -> Result<Expr, Error> {
-        if matches!(self.peek(), "guard" | "update") {
-            let part = self.peek();
+        if self.peek() == "guard" {
             return Err(Error::syntax(format!(
-                "{behavior}: an alternative has only a return of its own; {}",
-                if part == "guard" {
-                    "write its conditions in when { … }"
-                } else {
-                    "write one update after the alternatives, or include a behavior with this update"
-                }
+                "{behavior}: an alternative has no guard of its own; write its conditions in when {{ … }}"
             )));
         }
         if !self.take("return") {
             return Err(Error::syntax(format!(
-                "{behavior}: an alternative with {{ … }} returns a value; write return in it"
+                "{behavior}: an alternative with {{ … }} has an update, a return or both; write one in it, or leave the braces out"
             )));
         }
         if declared.is_none() {
             return Err(undeclared_result(behavior));
         }
         let value = self.returned_value()?;
-        self.expect("}")?;
+        if matches!(self.peek(), "guard" | "update" | "return") {
+            return Err(Error::syntax(format!(
+                "{behavior}: return comes last in an alternative"
+            )));
+        }
         Ok(value)
     }
 
@@ -6331,7 +6378,7 @@ impl Checker<'_> {
                 "{behavior} is included more than once, so {behavior}.{read} may be the result of either"
             ),
             (_, includes::Reading::Alternative) => format!(
-                "{behavior}.{read}: an alternative includes {behavior}, and all alternatives share the update and the return after them; return it in the alternative: includes {behavior}(…) {{ return {behavior}.{read} }}"
+                "{behavior}.{read}: an alternative includes {behavior}, and all alternatives share the update and the return after them; read it in the update or the return of the alternative: includes {behavior}(…) {{ return {behavior}.{read} }}"
             ),
             (_, includes::Reading::Another) => {
                 format!("{behavior}.{read}: another alternative includes {behavior}, not this one")
@@ -6944,18 +6991,19 @@ impl Checker<'_> {
     }
 
     /// `result` for a `return`, with the bindings of the guard in place.
-    /// Those of the update are unknown here.
+    /// Those of the `updates` are unknown here.
     fn returned(
         &mut self,
         behavior: &str,
         result: &mut ActionResult,
         bound: &Bound,
-        update: Option<&LocalDefinitions>,
+        updates: &[&Option<LocalDefinitions>],
     ) -> Result<(), Error> {
         let reads = operators::Names::of(&result.value).free;
         self.result(behavior, result, bound).map_err(|error| {
             // A field or a result right of `.` may have the name of one.
-            (update.iter().flat_map(|update| &update.definitions))
+            (updates.iter().copied().flatten())
+                .flat_map(|update| &update.definitions)
                 .find(|(name, _)| reads.contains(name))
                 .map_or(error, |(name, _)| {
                     Error::kind(format!(
@@ -10983,6 +11031,11 @@ fn check_in(
         let readings = clauses.readings(&action.name);
         let own_readings = clauses.own_readings(&action.name);
         let definitions = locations.bindings.remove(&action.name);
+        let guard = Guarded {
+            bound: &bound,
+            locals: &guard_locals,
+            sources: &guard_sources,
+        };
         for (alternative, readings) in (locations.alternatives.get_mut(&action.name))
             .into_iter()
             .flatten()
@@ -11003,12 +11056,34 @@ fn check_in(
                 shown.extend(checker.include_guards(include, &conditions, &bound));
             }
             alternative.known.clone_from(&checker.singletons);
+            checker.readings = Some(readings);
+            let mut own_definitions = None;
+            if let Some(update) = &mut alternative.update {
+                own_definitions =
+                    local_definitions(std::mem::take(&mut update.definitions), update.remaining);
+                guard.shadows(&action.name, own_definitions.as_ref(), &locations.current)?;
+                let mut own = Action {
+                    assignments: std::mem::take(&mut update.assignments),
+                    ..empty(&action.name)
+                };
+                let mut bindings = guard_branches.clone().unwrap_or_default();
+                bindings.append(&mut update.binding_branches);
+                locations.current.set(Some(update.offset));
+                update.branches.extend(guard.update(
+                    &checker,
+                    &mut own,
+                    own_definitions.clone(),
+                    bindings,
+                    &locations.current,
+                )?);
+                update.assignments = own.assignments;
+            }
             if let (Some(value), Some(result)) = (&mut alternative.returned, &written.result) {
                 locations.current.set(Some(alternative.return_offset));
-                checker.readings = Some(readings);
                 let mut own = result.clone();
                 own.value.clone_from(value);
-                checker.returned(&action.name, &mut own, &bound, definitions.as_ref())?;
+                let updates = [&own_definitions, &definitions];
+                checker.returned(&action.name, &mut own, &bound, &updates)?;
                 *value = own.value;
             }
         }
@@ -11032,37 +11107,17 @@ fn check_in(
         conditions.insert(action.name.clone(), shown);
         locations.enter(&action.name);
         checker.readings = Some(&readings);
-        let remaining = Cell::new(0);
-        if let Some((name, offset)) = definitions
-            .iter()
-            .flat_map(|definitions| {
-                definitions
-                    .definitions
-                    .iter()
-                    .map(|(name, _)| name)
-                    .zip(&definitions.offsets)
-            })
-            .find(|(name, _)| guard_locals.contains_key(name.as_str()))
-        {
-            locations.current.set(Some(*offset));
-            let behavior = &action.name;
-            return Err(Error::kind(format!(
-                "{behavior}: update binding {name} shadows a binding of {behavior}'s guard; rename one"
-            )));
-        }
+        guard.shadows(&action.name, definitions.as_ref(), &locations.current)?;
         if let Some(result) = &mut written.result {
             if let Some(first) = own_returns(&locations.alternatives, &action.name).first() {
                 result.value.clone_from(first.value);
             } else {
                 let offset = locations.returns.get(&written.behavior).copied();
                 locations.current.set(offset.or(locations.current.get()));
-                checker.returned(&action.name, result, &bound, definitions.as_ref())?;
+                checker.returned(&action.name, result, &bound, &[&definitions])?;
                 locations.enter(&action.name);
             }
         }
-        // A conditional in a guard binding is a branch of the update that
-        // reads it, as one in an update binding is; aliases may cross from
-        // the update bindings to the guard's.
         let mut bindings = guard_branches.unwrap_or_default();
         bindings.extend(
             locations
@@ -11070,122 +11125,15 @@ fn check_in(
                 .remove(&action.name)
                 .unwrap_or_default(),
         );
-        let source_definitions: Vec<(String, Expr)> = if bindings.is_empty() {
-            Vec::new()
-        } else {
-            guard_sources
-                .into_iter()
-                .chain(
-                    definitions
-                        .iter()
-                        .flat_map(|definitions| definitions.definitions.iter().cloned()),
-                )
-                .collect()
-        };
-        let locals = checker.local_values(
-            definitions,
-            &bound,
-            &remaining,
-            BindingSite::Update,
-            &locations.current,
-        )?;
-        if !locals.is_empty() {
-            checker.local_bindings = Some(((&locals, &remaining), BindingSite::Update));
-        }
-        let mut assigned = BTreeSet::new();
-        for (var, value) in written.assignments.iter_mut() {
-            let var = &*var;
-            let named = written.named.get_mut(var);
-            let by_name = named.is_some();
-            let value = named.unwrap_or(value);
-            let relation = model
-                .relation(var)
-                .filter(|relation| relation.var)
-                .ok_or_else(|| Error::kind(format!("{}: {var} is not a var", action.name)))?;
-            // Keys that meet with different values leave two rows, which only
-            // a `one` or `lone` right side reports; a `set` would merge them
-            // without notice (plan 0172, the user's decision).
-            let merged_rows = matches!(value, Expr::Row(_, rows) if rows.len() > 1)
-                && !matches!(
-                    relation.shape,
-                    Shape::Binary {
-                        mult: Mult::One | Mult::Lone,
-                        ..
-                    }
-                );
-            if !assigned.insert(var) || merged_rows {
-                // Readers wrote `r[k1] = …` and `r[k2] = …` for two rows
-                // (plan 0172, round 3); one assignment can change both.
-                let hint = match relation.shape {
-                    Shape::Binary { .. } => format!(
-                        ": assign it once; to change two rows, write {var} = {var} - (k1 -> old1 + k2 -> old2) + (k1 -> new1 + k2 -> new2)"
-                    ),
-                    Shape::Unary { .. } => ": assign it once".into(),
-                };
-                return Err(Error::kind(format!(
-                    "{}: {var} assigned twice{hint}",
-                    action.name
-                )));
-            }
-            let expected = Checker::shape(&relation.shape);
-            // The parser expands includes, which replaces `x'`, and so does
-            // `put_assigned` below. Elsewhere a model built outside the
-            // parser (the JSON IR) has nothing to replace it with.
-            checker.primed = checker.source_calls || by_name;
-            let value = checker.expecting(value, &expected, &bound, true);
-            checker.primed = false;
-            let value = value?;
-            if !checker.fits_storage(&value, &expected) {
-                let what = if value.arity() == expected.arity() {
-                    format!(
-                        "another sort ({} for {})",
-                        value.describe(),
-                        expected.describe()
-                    )
-                } else {
-                    "another arity".to_owned()
-                };
-                return Err(Error::kind(format!(
-                    "{}: {var} assigned a value of {what}",
-                    action.name
-                )));
-            }
-        }
-        includes::put_assigned(written)?;
-        if !locals.is_empty() || !guard_locals.is_empty() {
-            for (_, value) in &written.assignments {
-                binding_value_nodes(value, "update expression")?;
-            }
-        }
-        if !bindings.is_empty() {
-            let definitions = source_definitions
-                .iter()
-                .map(|(name, expression)| (name.as_str(), expression))
-                .collect();
-            for ((name, source), (_, checked)) in
-                action.assignments.iter().zip(&written.assignments)
-            {
-                record_binding_sites(
-                    source,
-                    checked,
-                    &definitions,
-                    &mut bindings,
-                    name,
-                    &mut Vec::new(),
-                );
-            }
-            let branches = locations
+        let branches =
+            guard.update(&checker, written, definitions, bindings, &locations.current)?;
+        if !branches.is_empty() {
+            let all = locations
                 .update_branches
                 .entry(action.name.clone())
                 .or_default();
-            branches.extend(
-                bindings
-                    .into_values()
-                    .flatten()
-                    .map(|entry| entry.branch)
-                    .filter(|branch| !branch.sites.is_empty()),
-            );
-            branches.sort_by_key(|branch| branch.offset);
+            all.extend(branches);
+            all.sort_by_key(|branch| branch.offset);
         }
     }
     alternatives_agree(&target.actions)?;
@@ -11386,18 +11334,39 @@ fn results_in_place(
             locations.enter(&action.name);
         }
         checker.primed = true;
-        for (var, value) in &action.assignments {
-            let (mut value, read) = includes::with_results(value, results);
-            if read.is_empty() {
-                continue;
+        let update = |checker: &Checker, assignments: &[(String, Expr)], results| {
+            for (var, value) in assignments {
+                let (mut value, read) = includes::with_results(value, results);
+                if read.is_empty() {
+                    continue;
+                }
+                binding_value_nodes(&value, "update expression")
+                    .and_then(|_| {
+                        let relation = checker.model.relation(var).expect("a checked assignment");
+                        let expected = Checker::shape(&relation.shape);
+                        checker.expecting(&mut value, &expected, &bound, true)
+                    })
+                    .map_err(|error| in_place(&read, error))?;
             }
-            binding_value_nodes(&value, "update expression")
-                .and_then(|_| {
-                    let relation = checker.model.relation(var).expect("a checked assignment");
-                    checker.expecting(&mut value, &Checker::shape(&relation.shape), &bound, true)
-                })
-                .map_err(|error| in_place(&read, error))?;
+            Ok(())
+        };
+        for alternative in locations
+            .alternatives
+            .get(&action.name)
+            .into_iter()
+            .flatten()
+        {
+            if let Some(own) = &alternative.update {
+                locations.current.set(Some(own.offset));
+                let checker = Checker {
+                    singletons: alternative.known.clone(),
+                    ..checker.clone()
+                };
+                update(&checker, &own.assignments, &alternative.results)?;
+            }
         }
+        locations.enter(&action.name);
+        update(&checker, &action.assignments, results)?;
     }
     Ok(())
 }
@@ -11430,6 +11399,173 @@ fn alternatives_agree(actions: &[Action]) -> Result<(), Error> {
         }
     }
     Ok(())
+}
+
+/// A behavior without anything in it.
+fn empty(name: &str) -> Action {
+    Action {
+        name: name.to_owned(),
+        behavior: name.to_owned(),
+        params: Vec::new(),
+        domains: BTreeMap::new(),
+        guards: Vec::new(),
+        assignments: Vec::new(),
+        named: BTreeMap::new(),
+        result: None,
+    }
+}
+
+/// What the guard of a behavior gives to the updates of its steps.
+struct Guarded<'a> {
+    bound: &'a Bound,
+    /// Its bindings, checked and as written.
+    locals: &'a BTreeMap<String, BindingValue>,
+    sources: &'a [(String, Expr)],
+}
+
+impl Guarded<'_> {
+    /// An update may not bind a name that the guard binds.
+    fn shadows(
+        &self,
+        behavior: &str,
+        definitions: Option<&LocalDefinitions>,
+        current: &Cell<Option<usize>>,
+    ) -> Result<(), Error> {
+        let own = definitions.into_iter().flat_map(|own| {
+            let names = own.definitions.iter().map(|(name, _)| name);
+            names.zip(&own.offsets)
+        });
+        for (name, offset) in own {
+            if self.locals.contains_key(name) {
+                current.set(Some(*offset));
+                return Err(Error::kind(format!(
+                    "{behavior}: update binding {name} shadows a binding of {behavior}'s guard; rename one"
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    /// Checks the update of `written`, the one that every step of a behavior
+    /// does or that of one alternative (#413). `bindings` holds the
+    /// conditionals in its bindings and in those of the guard: each is a
+    /// branch of the update that reads it, and aliases may cross from the
+    /// update's bindings to the guard's. Gives those branches.
+    fn update(
+        &self,
+        checker: &Checker,
+        written: &mut Action,
+        definitions: Option<LocalDefinitions>,
+        mut bindings: BTreeMap<String, Vec<BindingBranch>>,
+        current: &Cell<Option<usize>>,
+    ) -> Result<Vec<crate::UpdateBranch>, Error> {
+        let (model, bound) = (checker.model, self.bound);
+        let source = if bindings.is_empty() {
+            Vec::new()
+        } else {
+            written.assignments.clone()
+        };
+        let source_definitions: Vec<(String, Expr)> = if bindings.is_empty() {
+            Vec::new()
+        } else {
+            let own = definitions.iter().flat_map(|own| &own.definitions);
+            self.sources.iter().chain(own).cloned().collect()
+        };
+        let remaining = Cell::new(0);
+        let locals =
+            checker.local_values(definitions, bound, &remaining, BindingSite::Update, current)?;
+        let mut checker = checker.clone();
+        if !locals.is_empty() {
+            checker.local_bindings = Some(((&locals, &remaining), BindingSite::Update));
+        }
+        let mut assigned = BTreeSet::new();
+        for (var, value) in written.assignments.iter_mut() {
+            let var = &*var;
+            let named = written.named.get_mut(var);
+            let by_name = named.is_some();
+            let value = named.unwrap_or(value);
+            let relation = model
+                .relation(var)
+                .filter(|relation| relation.var)
+                .ok_or_else(|| Error::kind(format!("{}: {var} is not a var", written.name)))?;
+            // Keys that meet with different values leave two rows, which only
+            // a `one` or `lone` right side reports; a `set` would merge them
+            // without notice (plan 0172, the user's decision).
+            let merged_rows = matches!(value, Expr::Row(_, rows) if rows.len() > 1)
+                && !matches!(
+                    relation.shape,
+                    Shape::Binary {
+                        mult: Mult::One | Mult::Lone,
+                        ..
+                    }
+                );
+            if !assigned.insert(var) || merged_rows {
+                // Readers wrote `r[k1] = …` and `r[k2] = …` for two rows
+                // (plan 0172, round 3); one assignment can change both.
+                let hint = match relation.shape {
+                    Shape::Binary { .. } => format!(
+                        ": assign it once; to change two rows, write {var} = {var} - (k1 -> old1 + k2 -> old2) + (k1 -> new1 + k2 -> new2)"
+                    ),
+                    Shape::Unary { .. } => ": assign it once".into(),
+                };
+                return Err(Error::kind(format!(
+                    "{}: {var} assigned twice{hint}",
+                    written.name
+                )));
+            }
+            let expected = Checker::shape(&relation.shape);
+            // The parser expands includes, which replaces `x'`, and so does
+            // `put_assigned` below. Elsewhere a model built outside the
+            // parser (the JSON IR) has nothing to replace it with.
+            checker.primed = checker.source_calls || by_name;
+            let value = checker.expecting(value, &expected, bound, true);
+            checker.primed = false;
+            let value = value?;
+            if !checker.fits_storage(&value, &expected) {
+                let what = if value.arity() == expected.arity() {
+                    format!(
+                        "another sort ({} for {})",
+                        value.describe(),
+                        expected.describe()
+                    )
+                } else {
+                    "another arity".to_owned()
+                };
+                return Err(Error::kind(format!(
+                    "{}: {var} assigned a value of {what}",
+                    written.name
+                )));
+            }
+        }
+        includes::put_assigned(written)?;
+        if !locals.is_empty() || !self.locals.is_empty() {
+            for (_, value) in &written.assignments {
+                binding_value_nodes(value, "update expression")?;
+            }
+        }
+        if !bindings.is_empty() {
+            let definitions = source_definitions
+                .iter()
+                .map(|(name, expression)| (name.as_str(), expression))
+                .collect();
+            for ((name, source), (_, checked)) in source.iter().zip(&written.assignments) {
+                record_binding_sites(
+                    source,
+                    checked,
+                    &definitions,
+                    &mut bindings,
+                    name,
+                    &mut Vec::new(),
+                );
+            }
+        }
+        let mut branches: Vec<crate::UpdateBranch> = (bindings.into_values().flatten())
+            .map(|entry| entry.branch)
+            .filter(|branch| !branch.sites.is_empty())
+            .collect();
+        branches.sort_by_key(|branch| branch.offset);
+        Ok(branches)
+    }
 }
 
 /// Adds the parts of a guard that `Checker::assume` learns from.

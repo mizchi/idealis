@@ -288,7 +288,10 @@ impl Model {
         sat: bool,
     ) -> Result<Option<Analysis>, Error> {
         let (metadata, body, syntax) = self.get_command(command)?;
-        if !sat::supported_for(&syntax, body) || !sat && syntax.temporal_for(body) {
+        if !sat::supported_for(&syntax, body)
+            || !sat
+                && (syntax.temporal_for(body) || search::wide_field(&syntax, metadata).is_some())
+        {
             return Ok(None);
         }
         Ok(Some(if sat {
