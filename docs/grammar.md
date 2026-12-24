@@ -109,7 +109,7 @@ cases       = hash_name ( [ "(" name ")" ] | { "|" hash_name } ) "=>" ;
 primed_assignment = hash_name "'" "=" value ;
 ```
 
-つの変数への代入は1回ですが、右が `one` か `lone` の関係には、同じブロックに `r[k1] = e1` と `r[k2] = e2` を書け、`withoutKeys(r, k1 + k2) + k1 -> e1 + k2 -> e2` と読みます。キーが重なり値が違えば `Declarations` の違反です。`update` の右辺は手の前の状態を読み、取り込んだ操作の代入後の値は `x'` で、変数の宣言の型として読みます（#312、#410）。
+つの変数への代入は1回ですが、右が `one` か `lone` の関係には、同じブロックに `r[k1] = e1` と `r[k2] = e2` を書け、`withoutKeys(r, k1 + k2) + k1 -> e1 + k2 -> e2` と読みます。キーが重なり値が違えば `Declarations` の違反です。`update` の右辺は手の前の状態を読み、取り込んだ操作の代入後の値は `x'` で、変数の宣言の型として読みます（#312、#410）。`update` の `let` でも同じように読めます（#417）。`x'` は変数の名前の直後に書きます。
 
 `-> 名前: 型` は操作が呼び出し側に返す値の宣言で、本体の最後の `return` と必ず組で書きます（#395）。`return` の値も手の前の状態を読み、`x'` は手の後の値です。`update` と違い、取り込んだ操作だけでなく、自分の `update` の代入も読めます。代入しない変数の `x'` は今の値です。型が `T` なら値1つ、`lone T` なら多くて1つと分かる式に限ります。`some held` のように値があることを示す条件は、自分の `guard`、取り込んだ操作の `guard`、すべての選択肢の `when` のどれに書いても、`return` と `update` で使えます（#412）。結果は状態ではないので、読めるのは次の2か所だけです。その操作を `on` に書いた `transition` では、結果の名前が `return` の値を表し、値の中の `x'` は `after(x)` です（#400）。その操作を `includes` で取り込んだ操作の `update` と `return` では、`purchase.ok` のように `操作.結果` と書きます（#404）。部品の操作なら `east.buy.bought` です。`return` は予約語ではありません。選択肢のある操作では、本体の最後の `return` をすべての選択肢で共有するか、`includes pay(item) { return pay.ok }` のように選択肢ごとに書きます（#409）。選択肢の `return` は、引数の後の `includes` とその選択肢が取り込んだ操作の結果を読めます。一部の選択肢だけに書くこと、両方を書くことは誤りです。
 
@@ -131,7 +131,7 @@ fairness_set = "with" "{" { fairness [ "," ] } "}" ;
 fairness    = ( "weak" | "strong" ) ( name [ "(" "*" ")" ] | "(" name { "|" name } ")" ) ;
 ```
 
-`reachable` の期待は `reachable` か `unreachable`、ほかの性質の期待は `holds` か `violated` です。`transition` の本体では、印のない状態の名前は手の前の値（`before(x)` と同じ）で、手の後の値は `after(x)` で読みます。`transition` の本体に `x'` は書けません（`update` の右辺の `x'` は取り込んだ操作の代入後の値、`action` の `x'` は代入先です）。`let` で付けた名前は手の前の値で、`after(…)` の中でも手の前の値のままです。`after(prev.load)` は `prev.after(load)` と同じで、`prev` は手の前、`load` は手の後で読みます。判定がつなぎ方で決まる部品の性質の期待は、その部品を置く行に `instance east = Worker expect { WithinHead violated }` と書きます。部品の中で `expect` を書いた性質には書けません。構成ごとに判定が変わるときは、根のモデルの `config 名前 { … } expect { east.WithinHead violated }` に書きます。`with { … }` はモデルの `fairness` を置き換えます。項目は空白・改行・カンマのどれで区切ってもかまいません。`unchecked` を付けた性質は、それを選ぶ `config` でだけ検査します。
+`reachable` の期待は `reachable` か `unreachable`、ほかの性質の期待は `holds` か `violated` です。`transition` の本体では、印のない状態の名前は手の前の値（`before(x)` と同じ）で、手の後の値は `after(x)` で読みます。`transition` の本体に `x'` は書けません（`update` の右辺と `let` の `x'` は取り込んだ操作の代入後の値、`action` の `x'` は代入先です）。`let` で付けた名前は手の前の値で、`after(…)` の中でも手の前の値のままです。`after(prev.load)` は `prev.after(load)` と同じで、`prev` は手の前、`load` は手の後で読みます。判定がつなぎ方で決まる部品の性質の期待は、その部品を置く行に `instance east = Worker expect { WithinHead violated }` と書きます。部品の中で `expect` を書いた性質には書けません。構成ごとに判定が変わるときは、根のモデルの `config 名前 { … } expect { east.WithinHead violated }` に書きます。`with { … }` はモデルの `fairness` を置き換えます。項目は空白・改行・カンマのどれで区切ってもかまいません。`unchecked` を付けた性質は、それを選ぶ `config` でだけ検査します。
 
 ### 探索の範囲と構成
 

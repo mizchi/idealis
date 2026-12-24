@@ -495,6 +495,8 @@ struct Expander<'a> {
     /// behavior may not bind.
     guard_names: &'a BTreeMap<String, Vec<String>>,
     branches: &'a BTreeMap<String, Vec<UpdateBranch>>,
+    /// What the bindings of each shared update read as `x'` (#417).
+    primed: &'a BTreeMap<String, super::PrimedBindings>,
     done: BTreeMap<String, Expanded>,
     split: BTreeMap<String, Vec<Expanded>>,
 }
@@ -516,11 +518,25 @@ pub(super) fn expand(
     model: &mut Model,
     clauses: Clauses,
     results: &Results,
-    guard_names: &BTreeMap<String, Vec<String>>,
     not_steps: &[(String, usize)],
-    update_branches: &mut BTreeMap<String, Vec<UpdateBranch>>,
-    declared: &mut BTreeMap<String, usize>,
+    locations: &mut super::Locations,
 ) -> Result<Expansion, Failure> {
+    let super::Locations {
+        guard_names,
+        update_branches,
+        primed,
+        named: declared,
+        ..
+    } = locations;
+    for (name, primed) in &*primed {
+        // `finish` finds the others.
+        if clauses.header(name).is_empty()
+            && clauses.alternatives(name).is_empty()
+            && let Some((var, offset)) = primed.first()
+        {
+            return Err((Error::kind(unassigned(name, var)), Some(*offset)));
+        }
+    }
     let Clauses {
         includes,
         alternatives,
@@ -547,6 +563,7 @@ pub(super) fn expand(
         results,
         guard_names,
         branches: update_branches,
+        primed,
         done: BTreeMap::new(),
         split: BTreeMap::new(),
     };
@@ -897,6 +914,13 @@ impl Expander<'_> {
             .map(|(var, _)| var.clone())
             .collect();
         let apart = alternative.and_then(|one| Some((one.update.as_ref()?, &one.results)));
+        let primed = (apart.iter().flat_map(|(update, _)| &update.primed))
+            .chain(self.primed.get(name).into_iter().flatten());
+        for (var, offset) in primed {
+            if !after.contains(var) {
+                return Err((Error::kind(unassigned(name, var)), Some(*offset)));
+            }
+        }
         let shared = self.results.get(name).unwrap_or(&nothing);
         let updates: Vec<(&[(String, Expr)], _, _)> = (apart.iter())
             .map(|(update, results)| (update.assignments.as_slice(), *results, Some(update.offset)))
@@ -1253,7 +1277,7 @@ impl<'a> Rename<'a> {
 }
 
 /// The variables that a value reads as `x'`.
-fn primes(value: &Expr) -> BTreeSet<String> {
+pub(super) fn primes(value: &Expr) -> BTreeSet<String> {
     let mut read = BTreeSet::new();
     walk::expressions(&mut value.clone(), &mut |expression| {
         if let Expr::At(Phase::After, inner) = expression

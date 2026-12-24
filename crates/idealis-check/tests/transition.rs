@@ -256,7 +256,9 @@ fn after_syntax_is_rejected_outside_a_transition_and_when_nested() {
     ] {
         let error = idealis_model::parse(&changed).unwrap_err();
         assert!(
-            error.message.contains("only allowed in a transition"),
+            error
+                .message
+                .contains("before(x) and after(x) in a transition property"),
             "{error}"
         );
     }

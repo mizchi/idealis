@@ -481,6 +481,20 @@ fn no_in_update_asks_for_none() {
     );
 }
 
+/// `twice'` is no assignment to an undeclared variable (#417).
+#[test]
+fn a_prime_after_something_that_is_no_variable_keeps_its_message() {
+    for update in ["x = twice'", "let next = twice'  x = 0"] {
+        let explanation = counter(&format!(
+            "  derive twice = x + x\n  behavior bad() {{\n    update {{ {update} }}\n  }}"
+        ));
+        assert_eq!(
+            explanation.summary,
+            "twice': only a var has a value after the step, and twice is not one"
+        );
+    }
+}
+
 #[test]
 fn comparing_a_wrapped_number_with_an_integer_points_at_value() {
     let equal = counter("  invariant E { s = x }");

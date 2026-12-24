@@ -1613,6 +1613,8 @@ struct Locations {
     guard_names: BTreeMap<String, Vec<String>>,
     update_branches: BTreeMap<String, Vec<crate::UpdateBranch>>,
     binding_branches: BTreeMap<String, BTreeMap<String, Vec<BindingBranch>>>,
+    /// What the bindings of each behavior's update read as `x'`.
+    primed: BTreeMap<String, PrimedBindings>,
     /// Conditionals in guard bindings (#282), branches of the update that
     /// reads them.
     guard_binding_branches: BTreeMap<String, BTreeMap<String, Vec<BindingBranch>>>,
@@ -1754,10 +1756,16 @@ struct Update {
     binding_branches: BTreeMap<String, Vec<BindingBranch>>,
     assignments: Vec<(String, Expr)>,
     branches: Vec<crate::UpdateBranch>,
+    /// What its bindings read as `x'`, once it is checked.
+    primed: PrimedBindings,
     /// The size its expansion may take.
     remaining: usize,
     offset: usize,
 }
+
+/// Each `x` that a `let` of an update reads as `x'` (#417), and the offset of
+/// the `let`.
+type PrimedBindings = Vec<(String, usize)>;
 
 #[derive(Clone)]
 struct BindingBranch {
@@ -3720,16 +3728,17 @@ impl Parser {
         self.expect("update")?;
         self.expect("{")?;
         let mut binding_branches = BTreeMap::new();
-        let definitions = self.local_definitions(Some(&mut binding_branches))?;
         let mut branches = Vec::new();
         self.in_update = true;
-        let assignments = self.update_assignments(&mut Vec::new(), &mut branches);
+        let definitions = self.local_definitions(Some(&mut binding_branches))?;
+        let assignments = self.update_assignments(&mut Vec::new(), &mut branches)?;
         self.in_update = false;
         Ok(Update {
             definitions,
             binding_branches,
-            assignments: assignments?,
+            assignments,
             branches,
+            primed: Vec::new(),
             remaining: MAX_NODES - self.nodes,
             offset,
         })
@@ -7493,10 +7502,21 @@ impl Checker<'_> {
                 })?;
                 return self.expression(expression, bound, vars);
             }
+            Expr::At(Phase::After, inner) if self.primed => {
+                // Checking a derive or a binding puts its value there.
+                let written = inner.clone();
+                self.expression(inner, bound, vars)?;
+                return Err(Error::kind(match *written {
+                    Expr::Name(name) => format!(
+                        "{name}': only a var has a value after the step, and {name} is not one"
+                    ),
+                    _ => "(…)': only a var has a value after the step; write ' after the name of each var".into(),
+                }));
+            }
             Expr::At(phase, inner) => {
                 if !self.transition {
                     return Err(Error::kind(
-                        "expected a state expression; before, after and prime are only allowed in a transition property, without nesting",
+                        "expected a state expression; x' is read in the update and the return of a behavior, before(x) and after(x) in a transition property, without nesting",
                     ));
                 }
                 let state = self.state_checker(*phase);
@@ -9186,10 +9206,8 @@ pub(crate) fn parse(
             alternatives: &alternatives,
         },
         &results,
-        &parser.locations.guard_names,
         &not_steps,
-        &mut parser.locations.update_branches,
-        &mut parser.locations.named,
+        &mut parser.locations,
     )
     .map_err(|(error, offset)| ParseDiagnostic { error, offset })?;
     if configs.is_empty() && !alternatives.is_empty() {
@@ -11069,13 +11087,15 @@ fn check_in(
                 let mut bindings = guard_branches.clone().unwrap_or_default();
                 bindings.append(&mut update.binding_branches);
                 locations.current.set(Some(update.offset));
-                update.branches.extend(guard.update(
+                let (branches, primed) = guard.update(
                     &checker,
                     &mut own,
                     own_definitions.clone(),
                     bindings,
                     &locations.current,
-                )?);
+                )?;
+                update.branches.extend(branches);
+                update.primed = primed;
                 update.assignments = own.assignments;
             }
             if let (Some(value), Some(result)) = (&mut alternative.returned, &written.result) {
@@ -11125,8 +11145,11 @@ fn check_in(
                 .remove(&action.name)
                 .unwrap_or_default(),
         );
-        let branches =
+        let (branches, primed) =
             guard.update(&checker, written, definitions, bindings, &locations.current)?;
+        if !primed.is_empty() {
+            locations.primed.insert(action.name.clone(), primed);
+        }
         if !branches.is_empty() {
             let all = locations
                 .update_branches
@@ -11450,7 +11473,8 @@ impl Guarded<'_> {
     /// does or that of one alternative (#413). `bindings` holds the
     /// conditionals in its bindings and in those of the guard: each is a
     /// branch of the update that reads it, and aliases may cross from the
-    /// update's bindings to the guard's. Gives those branches.
+    /// update's bindings to the guard's. Gives those branches, and what the
+    /// update's bindings read as `x'`.
     fn update(
         &self,
         checker: &Checker,
@@ -11458,7 +11482,7 @@ impl Guarded<'_> {
         definitions: Option<LocalDefinitions>,
         mut bindings: BTreeMap<String, Vec<BindingBranch>>,
         current: &Cell<Option<usize>>,
-    ) -> Result<Vec<crate::UpdateBranch>, Error> {
+    ) -> Result<(Vec<crate::UpdateBranch>, PrimedBindings), Error> {
         let (model, bound) = (checker.model, self.bound);
         let source = if bindings.is_empty() {
             Vec::new()
@@ -11471,10 +11495,22 @@ impl Guarded<'_> {
             let own = definitions.iter().flat_map(|own| &own.definitions);
             self.sources.iter().chain(own).cloned().collect()
         };
+        let places: Vec<(String, usize)> = (definitions.iter())
+            .flat_map(|own| own.definitions.iter().zip(&own.offsets))
+            .map(|((name, _), offset)| (name.clone(), *offset))
+            .collect();
         let remaining = Cell::new(0);
+        // Only the source has bindings, whose `x'` the parser replaces.
+        let mut checker = checker.clone();
+        checker.primed = true;
         let locals =
             checker.local_values(definitions, bound, &remaining, BindingSite::Update, current)?;
-        let mut checker = checker.clone();
+        let primed = (places.into_iter())
+            .flat_map(|(name, offset)| {
+                let read = includes::primes(&locals[&name].expression).into_iter();
+                read.map(move |var| (var, offset))
+            })
+            .collect();
         if !locals.is_empty() {
             checker.local_bindings = Some(((&locals, &remaining), BindingSite::Update));
         }
@@ -11564,7 +11600,7 @@ impl Guarded<'_> {
             .filter(|branch| !branch.sites.is_empty())
             .collect();
         branches.sort_by_key(|branch| branch.offset);
-        Ok(branches)
+        Ok((branches, primed))
     }
 }
 

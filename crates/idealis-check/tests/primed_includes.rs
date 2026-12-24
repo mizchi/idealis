@@ -92,6 +92,55 @@ fn coverage_reports_each_branch_once_with_the_primed_value_in_place() {
     );
 }
 
+/// A `let` of the update stands for its value, `x'` included (#417).
+#[test]
+fn a_binding_reads_the_included_change_as_an_assignment_does() {
+    let dir = std::env::temp_dir().join(format!("idealis-primed-let-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let write = |file: &str, text: &str| {
+        let path = dir.join(file);
+        std::fs::write(&path, text).unwrap();
+        path
+    };
+    let left = std::fs::read_to_string(fixture("left.ideal")).unwrap();
+    let written = left
+        .replace("      let left = from.(count')\n", "")
+        .replace("last = left", "last = from.(count')")
+        .replace("if { left < 2 }", "if { from.(count') < 2 }");
+    let bound = verdicts(&fixture("left.ideal"));
+    assert_eq!(bound, verdicts(&write("written.ideal", &written)));
+    // Four questions and the declarations, by four checkers.
+    assert_eq!((bound.0.len(), bound.1.len()), (20, 0), "{bound:?}");
+
+    // The state of a component, and a conditional in the binding.
+    let root = std::fs::read_to_string(fixture("root.ideal")).unwrap();
+    let value = "if { m.phase' = 2 } then true else reached";
+    let path = write(
+        "root.ideal",
+        &root.replace(
+            &format!("reached = {value}"),
+            &format!("let done = {value}\n      reached = done"),
+        ),
+    );
+    assert_eq!(verdicts(&path), verdicts(&fixture("by-hand.ideal")));
+    let (_, stdout) = run(&["coverage", path.to_str().unwrap()]);
+    let report: Value = serde_json::from_str(&stdout).unwrap();
+    let mut branches: Vec<_> = (report["actions"].as_array().unwrap().iter())
+        .flat_map(|action| action["branches"].as_array().unwrap())
+        .map(|branch| {
+            let source = branch["source"].as_str().unwrap();
+            let place = source.rsplit_once("root.ideal:").unwrap().1;
+            (place, branch["binding"].as_str())
+        })
+        .collect();
+    branches.sort_unstable();
+    assert_eq!(
+        branches,
+        [("12:9", None), ("23:25", Some("done")), ("9:7", None)]
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// `top'` is `one Nat` as `top` is declared, though the `max` it is assigned
 /// may be empty for all the checker can tell; and `owned'` is a set of
 /// `Item`, though `none` has no sort (#410).
