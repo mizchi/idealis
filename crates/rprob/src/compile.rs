@@ -32,6 +32,69 @@ fn indexed_expression() -> Unsupported {
     Unsupported::new("indexed values require scalar slots and supported scalar expressions")
 }
 
+fn rows_expression(relation: &idealis_syntax::Relation) -> Unsupported {
+    Unsupported::new(format!(
+        "the values of {} are numbered, which supports rows built with \
+         ->, +, ++, -, &, withoutKeys, map and if",
+        relation.name
+    ))
+}
+
+fn key_outside(relation: &idealis_syntax::Relation) -> Unsupported {
+    Unsupported::new(format!(
+        "a key of {} may lie outside its sort, which is supported only in an assignment",
+        relation.name
+    ))
+}
+
+fn indexed_rows(
+    layout: &Arc<indexed_rows::Layout>,
+    op: indexed_rows::Operation,
+    left: Term,
+    right: Term,
+) -> Term {
+    if let (Term::Const(left), Term::Const(right)) = (&left, &right)
+        && let Some(rows) = layout.store(op, *left, *right)
+    {
+        return Term::Const(rows);
+    }
+    Term::IndexedRows(Arc::clone(layout), op, Box::new(left), Box::new(right))
+}
+
+/// The keys of rows that an expression lists, or none if it has others.
+fn added_keys(rows: &Expr) -> Option<Vec<&Expr>> {
+    fn parts<'e>(keys: &'e Expr, found: &mut Vec<&'e Expr>) {
+        match keys {
+            Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) => {
+                parts(left, found);
+                parts(right, found);
+            }
+            key => found.push(key),
+        }
+    }
+    match rows {
+        Expr::None => Some(Vec::new()),
+        Expr::Binary(SetOp::Product, keys, _) => {
+            let mut found = Vec::new();
+            parts(keys, &mut found);
+            Some(found)
+        }
+        Expr::Binary(SetOp::Union, left, right) | Expr::If(_, left, right) => {
+            let mut keys = added_keys(left)?;
+            keys.extend(added_keys(right)?);
+            Some(keys)
+        }
+        _ => None,
+    }
+}
+
+/// Whether a set of keys names `key` as one of its parts.
+fn names(keys: &Expr, key: &Expr) -> bool {
+    keys == key
+        || matches!(keys, Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right)
+            if names(left, key) || names(right, key))
+}
+
 #[derive(Clone, Copy)]
 enum Width {
     Empty,
@@ -246,11 +309,12 @@ impl Term {
                 .encode(fields.iter().map(|field| field.evaluate_write(env).ok()))
                 .ok_or_else(|| Escape::of(fields, env)),
             Self::IndexedRows(layout, op, left, right) => {
-                let left = left.evaluate_write(env)?;
-                if matches!(op, indexed_rows::Operation::Product) && left == 0 {
+                let left = left.evaluate_write(env);
+                if matches!(op, indexed_rows::Operation::Product) && left == Ok(0) {
                     return Ok(0);
                 }
-                Ok(layout.evaluate(*op, left, right.evaluate_write(env)?))
+                let (left, right) = Escape::both(left, right.evaluate_write(env))?;
+                (layout.store(*op, left, right)).ok_or(Escape::Declaration)
             }
             Self::Variant(case, value) => {
                 case.encode(value.evaluate_write(env)?).ok_or(Escape::Scope)
@@ -312,9 +376,10 @@ impl Term {
 /// as the other checkers decide the scope first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Escape {
-    /// A field of a range sort holds an integer outside its range, which
-    /// breaks the declaration (#385).
-    Range,
+    /// The value breaks the declaration: a field of a range sort holds an
+    /// integer outside its range (#385), or a relation of numbered values
+    /// has a key with two values or outside its sort (#427).
+    Declaration,
     /// An integer or a length leaves the scope.
     Scope,
 }
@@ -1291,7 +1356,7 @@ impl<'m> Compiler<'m> {
                         )
                     })
             }
-            Expr::None => true,
+            Expr::None | Expr::Literal(_) => true,
             Expr::At(_, inner) => self.single_key(inner, bound),
             Expr::If(_, yes, no) => self.single_key(yes, bound) && self.single_key(no, bound),
             _ => false,
@@ -1310,7 +1375,7 @@ impl<'m> Compiler<'m> {
                 self.indexed_relation(expr)
             }
             Expr::Binary(
-                SetOp::Override | SetOp::Difference | SetOp::Intersection,
+                SetOp::Union | SetOp::Override | SetOp::Difference | SetOp::Intersection,
                 left,
                 right,
             )
@@ -1321,6 +1386,68 @@ impl<'m> Compiler<'m> {
         }
     }
 
+    /// Whether no key of the rows on one side of `+` has a row on the other,
+    /// as their form shows.
+    fn rows_apart(
+        &self,
+        left: &Expr,
+        right: &Expr,
+        bound: &Bindings,
+        after: bool,
+    ) -> Result<bool, Unsupported> {
+        for (rows, others) in [(right, left), (left, right)] {
+            if let Some(keys) = added_keys(rows) {
+                let mut apart = true;
+                for key in keys {
+                    apart = apart && self.lacks_key(others, key, bound, after)?;
+                }
+                if apart {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
+
+    /// Whether the form of a relation shows that `key` has no row in it.
+    fn lacks_key(
+        &self,
+        relation: &Expr,
+        key: &Expr,
+        bound: &Bindings,
+        after: bool,
+    ) -> Result<bool, Unsupported> {
+        self.spend()?;
+        let support = |keys: &Expr| {
+            self.lower_term(keys, bound, after)
+                .map(|(_, _, support)| support)
+        };
+        Ok(match relation {
+            Expr::None => true,
+            Expr::Binary(SetOp::WithoutKeys, base, removed) => {
+                names(removed, key)
+                    || matches!(self.lower_term(removed, bound, after)?.1,
+                        Term::Const(removed) if support(key)? & !removed == 0)
+                    || self.lacks_key(base, key, bound, after)?
+            }
+            Expr::Binary(SetOp::Product, keys, _) | Expr::Map(_, _, keys, _) => {
+                support(keys)? & support(key)? == 0
+            }
+            Expr::Binary(SetOp::Union | SetOp::Override, left, right)
+            | Expr::If(_, left, right) => {
+                self.lacks_key(left, key, bound, after)?
+                    && self.lacks_key(right, key, bound, after)?
+            }
+            Expr::Binary(SetOp::Difference | SetOp::Intersection, left, _) => {
+                self.lacks_key(left, key, bound, after)?
+            }
+            _ => false,
+        })
+    }
+
+    /// The rows of a relation to numbered values, one digit for each key.
+    /// `write` allows rows that no digits hold, which break the declaration
+    /// of the relation that an assignment stores them in.
     fn indexed_rows_term(
         &self,
         relation: &idealis_syntax::Relation,
@@ -1329,6 +1456,7 @@ impl<'m> Compiler<'m> {
         after: bool,
         write: bool,
     ) -> Result<Term, Unsupported> {
+        use indexed_rows::Operation;
         let layout = &self.indexed_rows[relation.name.as_str()];
         let Shape::Binary { from, to, .. } = &relation.shape else {
             return Err(indexed_expression());
@@ -1361,14 +1489,59 @@ impl<'m> Compiler<'m> {
                 Box::new(self.indexed_rows_term(relation, yes, bound, after, write)?),
                 Box::new(self.indexed_rows_term(relation, no, bound, after, write)?),
             ),
+            Expr::Map(name, sort, domain, body) => {
+                self.enumerable_domain(name, sort, Some(domain))?;
+                let every = matches!(domain.as_ref(), Expr::Name(whole) if whole == sort);
+                let mut nested = bound.clone();
+                let mut rows = Term::Const(0);
+                for &atom in self.sort(sort)? {
+                    if atom & !layout.key_mask() != 0 && !write {
+                        return Err(key_outside(relation));
+                    }
+                    nested.insert(name.clone(), Binding::Constant(atom));
+                    let value = self.indexed_term(to, body, &nested, after, write)?;
+                    let mut row =
+                        indexed_rows(layout, Operation::Product, Term::Const(atom), value);
+                    if !every {
+                        let key = Expr::Name(name.clone());
+                        let member = Formula::Compare(Compare::In, key, domain.as_ref().clone());
+                        row = Term::If(
+                            Box::new(self.predicate(&member, &nested, after)?),
+                            Box::new(row),
+                            Box::new(Term::Const(0)),
+                        );
+                    }
+                    rows = indexed_rows(layout, Operation::Union, rows, row);
+                }
+                rows
+            }
             Expr::Binary(op, left, right) => {
-                use indexed_rows::Operation;
                 let (op, left, right) = match op {
-                    SetOp::Product => (
-                        Operation::Product,
-                        self.term(left, bound, after)?.1,
-                        self.indexed_term(to, right, bound, after, write)?,
-                    ),
+                    SetOp::Product => {
+                        let (_, keys, support) = self.lower_term(left, bound, after)?;
+                        if support & !layout.key_mask() != 0 && !write {
+                            return Err(key_outside(relation));
+                        }
+                        (
+                            Operation::Product,
+                            keys,
+                            self.indexed_term(to, right, bound, after, write)?,
+                        )
+                    }
+                    SetOp::Union => {
+                        if !write && !self.rows_apart(left, right, bound, after)? {
+                            return Err(Unsupported::new(format!(
+                                "the rows of {} that + joins may give one key two values, \
+                                 which is supported only in an assignment",
+                                relation.name
+                            )));
+                        }
+                        (
+                            Operation::Union,
+                            self.indexed_rows_term(relation, left, bound, after, write)?,
+                            self.indexed_rows_term(relation, right, bound, after, write)?,
+                        )
+                    }
                     SetOp::WithoutKeys => (
                         Operation::WithoutKeys,
                         self.indexed_rows_term(relation, left, bound, after, false)?,
@@ -1389,16 +1562,11 @@ impl<'m> Compiler<'m> {
                             write && *op == SetOp::Override,
                         )?,
                     ),
-                    _ => return Err(indexed_expression()),
+                    _ => return Err(rows_expression(relation)),
                 };
-                match (&left, &right) {
-                    (Term::Const(left), Term::Const(right)) => {
-                        Term::Const(layout.evaluate(op, *left, *right))
-                    }
-                    _ => Term::IndexedRows(Arc::clone(layout), op, Box::new(left), Box::new(right)),
-                }
+                indexed_rows(layout, op, left, right)
             }
-            _ => return Err(indexed_expression()),
+            _ => return Err(rows_expression(relation)),
         })
     }
 
@@ -2583,7 +2751,7 @@ impl<'m> Compiler<'m> {
     ) -> Result<Term, Unsupported> {
         let term = self.value_write(expr, self.model.is_integer_sort(sort), bound, after)?;
         let escape = if self.model.range(sort).is_some() {
-            Escape::Range
+            Escape::Declaration
         } else if sort == idealis_syntax::NAT {
             // A negative integer of the scope has a bit, but not as a Nat.
             Escape::Scope
