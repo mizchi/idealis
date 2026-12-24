@@ -1,0 +1,108 @@
+{
+  "smt": {
+    "sets": {
+      "cdcl": {
+        "mismatches": 0,
+        "outcomes": {
+          "error (syntax)": 651,
+          "error (type)": 323,
+          "error (unsupported)": 145,
+          "sat": 1413,
+          "unknown (work)": 471,
+          "unsat": 997
+        },
+        "requests": 4000
+      },
+      "cdcl-linear": {
+        "mismatches": 0,
+        "outcomes": {
+          "error (syntax)": 569,
+          "error (type)": 355,
+          "error (unsupported)": 114,
+          "sat": 1451,
+          "unknown (work)": 501,
+          "unsat": 1010
+        },
+        "requests": 4000
+      },
+      "hard": {
+        "mismatches": 0,
+        "outcomes": {
+          "sat": 61,
+          "unknown (work)": 14,
+          "unsat": 94
+        },
+        "requests": 169
+      },
+      "saved": {
+        "mismatches": 0,
+        "outcomes": {
+          "error (unsupported)": 534,
+          "sat": 1376,
+          "script-results": 1411,
+          "unsat": 912
+        },
+        "requests": 4233
+      },
+      "script": {
+        "mismatches": 0,
+        "outcomes": {
+          "error (protocol)": 17,
+          "error (resource)": 1,
+          "error (syntax)": 214,
+          "error (type)": 132,
+          "error (unsupported)": 45,
+          "script-results": 591
+        },
+        "requests": 1000
+      },
+      "session": {
+        "mismatches": 0,
+        "outcomes": {
+          "error (protocol)": 466,
+          "error (syntax)": 280,
+          "error (type)": 249,
+          "error (unsupported)": 40,
+          "prepared": 972,
+          "released": 464,
+          "sat": 1544,
+          "unknown (work)": 718,
+          "unsat": 1053,
+          "updated": 6972
+        },
+        "requests": 12758
+      },
+      "solve": {
+        "mismatches": 0,
+        "outcomes": {
+          "error (syntax)": 668,
+          "error (type)": 360,
+          "error (unsupported)": 150,
+          "sat": 1405,
+          "unknown (work)": 728,
+          "unsat": 689
+        },
+        "requests": 4000
+      }
+    },
+    "smallestMismatches": []
+  },
+  "syntax": {
+    "damaged": {
+      "errors": 1030,
+      "mismatches": 0,
+      "requests": 2000,
+      "smallestMismatches": [],
+      "trees": 956,
+      "unsupportedProofs": 14
+    },
+    "sources": {
+      "errors": 267,
+      "mismatches": 0,
+      "requests": 22768,
+      "smallestMismatches": [],
+      "trees": 22291,
+      "unsupportedProofs": 210
+    }
+  }
+}

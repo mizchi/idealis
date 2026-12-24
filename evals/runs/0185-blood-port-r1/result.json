@@ -1,0 +1,1706 @@
+{
+  "milliseconds": {
+    "Hanoi": {
+      "blood": {
+        "all": [
+          26.3,
+          26.2,
+          26.2
+        ],
+        "median": 26.2
+      },
+      "rust": {
+        "all": [
+          39.4,
+          39.2,
+          40.3
+        ],
+        "median": 39.4
+      },
+      "tlc": {
+        "all": [
+          779.3,
+          783.1,
+          787.9
+        ],
+        "median": 783.1
+      }
+    },
+    "Jugs": {
+      "blood": {
+        "all": [
+          22.0,
+          22.1,
+          22.0
+        ],
+        "median": 22.0
+      },
+      "rust": {
+        "all": [
+          20.1,
+          20.4,
+          20.3
+        ],
+        "median": 20.3
+      },
+      "tlc": {
+        "all": [
+          814.8,
+          812.2,
+          810.6
+        ],
+        "median": 812.2
+      }
+    },
+    "Paxos": {
+      "blood": {
+        "all": [
+          62.9,
+          63.0,
+          63.3
+        ],
+        "median": 63.0
+      },
+      "rust": {
+        "all": [
+          63.6,
+          63.5,
+          63.3
+        ],
+        "median": 63.5
+      },
+      "tlc": {
+        "all": [
+          888.7,
+          890.8,
+          891.4
+        ],
+        "median": 890.8
+      }
+    },
+    "Philosophers": {
+      "blood": {
+        "all": [
+          20.0,
+          20.1,
+          19.9
+        ],
+        "median": 20.0
+      },
+      "rust": {
+        "all": [
+          18.0,
+          18.4,
+          18.1
+        ],
+        "median": 18.1
+      },
+      "tlc": {
+        "all": [
+          803.2,
+          798.8,
+          807.5
+        ],
+        "median": 803.2
+      }
+    },
+    "Queens": {
+      "blood": {
+        "all": [
+          83.0,
+          81.5,
+          81.5
+        ],
+        "median": 81.5
+      },
+      "rust": {
+        "all": [
+          71.2,
+          70.5,
+          71.2
+        ],
+        "median": 71.2
+      },
+      "tlc": {
+        "all": [
+          861.7,
+          861.8,
+          865.1
+        ],
+        "median": 861.8
+      }
+    },
+    "Votes": {
+      "blood": {
+        "all": [
+          89.7,
+          90.0,
+          89.7
+        ],
+        "median": 89.7
+      },
+      "rust": {
+        "all": [
+          231.2,
+          230.5,
+          230.5
+        ],
+        "median": 230.5
+      },
+      "tlc": {
+        "all": [
+          1050.5,
+          1123.1,
+          1095.3
+        ],
+        "median": 1095.3
+      }
+    },
+    "smt hard": {
+      "blood": {
+        "all": [
+          513.8,
+          514.2,
+          515.4
+        ],
+        "median": 514.2
+      },
+      "requests": 169,
+      "rust": {
+        "all": [
+          859.8,
+          859.2,
+          899.2
+        ],
+        "median": 859.8
+      }
+    },
+    "syntax sources": {
+      "blood": {
+        "all": [
+          272.6,
+          271.1,
+          271.8
+        ],
+        "median": 271.8
+      },
+      "requests": 22768,
+      "rust": {
+        "all": [
+          689.3,
+          690.3,
+          689.2
+        ],
+        "median": 689.3
+      }
+    }
+  },
+  "models": {
+    "corpus": {
+      "agreedByRustAndTlc": 58,
+      "differences": 0,
+      "matches": 57,
+      "mismatches": [],
+      "models": 103,
+      "otherLastStates": 0,
+      "otherModels": {
+        "asTlc": [
+          {
+            "blood": {
+              "depth": 16,
+              "lastState": null,
+              "name": null,
+              "states": 6816,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "model": "fixtures/tcommit/TCommit.cfg",
+            "rust": {
+              "error": "Unsupported TLA input: standalone analysis of proofs or nested modules"
+            },
+            "tlc": {
+              "depth": 17,
+              "milliseconds": "00s",
+              "name": null,
+              "states": 6816,
+              "traceLength": null,
+              "verdict": "complete"
+            }
+          },
+          {
+            "blood": {
+              "depth": 1,
+              "lastState": null,
+              "name": null,
+              "states": 2,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-action-frame-binder-actual/Differential.cfg",
+            "rust": {
+              "error": "protocol: Invalid bound variable slot"
+            },
+            "tlc": {
+              "depth": 2,
+              "milliseconds": "00s",
+              "name": null,
+              "states": 2,
+              "traceLength": null,
+              "verdict": "complete"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": null,
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-action-frame-enabled-value/Differential.cfg",
+            "rust": {
+              "error": "Unsupported TLA input: operator <=>"
+            },
+            "tlc": {
+              "depth": 1,
+              "milliseconds": "00s",
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": null,
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-action-frame-except-control/Differential.cfg",
+            "rust": {
+              "error": "Unsupported TLA input: EXCEPT @ arguments across a nested EXCEPT require safety IR v2"
+            },
+            "tlc": {
+              "depth": 1,
+              "milliseconds": "00s",
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": [
+                {
+                  "type": "int",
+                  "value": "0"
+                }
+              ],
+              "name": "Safe",
+              "states": 1,
+              "traceLength": 1,
+              "verdict": "invariant"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-action-frame-except/Differential.cfg",
+            "rust": {
+              "error": "Unsupported TLA input: EXCEPT @ arguments across a nested EXCEPT require safety IR v2"
+            },
+            "tlc": {
+              "depth": null,
+              "milliseconds": "00s",
+              "name": "Safe",
+              "states": null,
+              "traceLength": 1,
+              "verdict": "invariant"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": null,
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-action-frame-generative/Differential.cfg",
+            "rust": {
+              "error": "protocol: Invalid bound variable slot"
+            },
+            "tlc": {
+              "depth": 1,
+              "milliseconds": "00s",
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": null,
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-binder-filter/Differential.cfg",
+            "rust": {
+              "error": "protocol: Invalid bound variable slot"
+            },
+            "tlc": {
+              "depth": 1,
+              "milliseconds": "00s",
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": null,
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-binder-function/Differential.cfg",
+            "rust": {
+              "error": "protocol: Invalid bound variable slot"
+            },
+            "tlc": {
+              "depth": 1,
+              "milliseconds": "00s",
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": null,
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-binder-map-set/Differential.cfg",
+            "rust": {
+              "error": "protocol: Invalid bound variable slot"
+            },
+            "tlc": {
+              "depth": 1,
+              "milliseconds": "00s",
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": null,
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-binder-quantifier/Differential.cfg",
+            "rust": {
+              "error": "protocol: Invalid bound variable slot"
+            },
+            "tlc": {
+              "depth": 1,
+              "milliseconds": "00s",
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": null,
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-binder-tuple-pattern/Differential.cfg",
+            "rust": {
+              "error": "protocol: Invalid bound variable slot"
+            },
+            "tlc": {
+              "depth": 1,
+              "milliseconds": "00s",
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": null,
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-chain-20/Differential.cfg",
+            "rust": {
+              "error": "Unsupported TLA input: expression or operator nesting exceeds 40"
+            },
+            "tlc": {
+              "depth": 1,
+              "milliseconds": "00s",
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": null,
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-chain-30/Differential.cfg",
+            "rust": {
+              "error": "Unsupported TLA input: expression or operator nesting exceeds 40"
+            },
+            "tlc": {
+              "depth": 1,
+              "milliseconds": "00s",
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": null,
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-chain-60/Differential.cfg",
+            "rust": {
+              "error": "Unsupported TLA input: expression or operator nesting exceeds 40"
+            },
+            "tlc": {
+              "depth": 1,
+              "milliseconds": "00s",
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": [
+                {
+                  "type": "int",
+                  "value": "0"
+                }
+              ],
+              "name": "Safe",
+              "states": 1,
+              "traceLength": 1,
+              "verdict": "invariant"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-choose-domain-caller-step3f-state-violation/Differential.cfg",
+            "rust": {
+              "depth": 0,
+              "lastState": [
+                {
+                  "type": "int",
+                  "value": "0"
+                }
+              ],
+              "name": "Safe",
+              "states": 1,
+              "traceLength": 1,
+              "verdict": "invariant"
+            },
+            "tlc": {
+              "depth": null,
+              "milliseconds": "00s",
+              "name": "Safe",
+              "states": null,
+              "traceLength": 1,
+              "verdict": "invariant"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": [
+                {
+                  "type": "int",
+                  "value": "0"
+                }
+              ],
+              "name": "Safe",
+              "states": 1,
+              "traceLength": 1,
+              "verdict": "invariant"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-choose-old-domain-argument-step3f-state-violation/Differential.cfg",
+            "rust": {
+              "error": "Unsupported TLA input: EXCEPT @ arguments across a nested EXCEPT require safety IR v2"
+            },
+            "tlc": {
+              "depth": null,
+              "milliseconds": "00s",
+              "name": "Safe",
+              "states": null,
+              "traceLength": 1,
+              "verdict": "invariant"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": null,
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-choose-old-domain-argument-step3f/Differential.cfg",
+            "rust": {
+              "error": "Unsupported TLA input: EXCEPT @ arguments across a nested EXCEPT require safety IR v2"
+            },
+            "tlc": {
+              "depth": 1,
+              "milliseconds": "00s",
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": [
+                {
+                  "type": "int",
+                  "value": "0"
+                }
+              ],
+              "name": "Safe",
+              "states": 1,
+              "traceLength": 1,
+              "verdict": "invariant"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-choose-old-predicate-argument-step3f-state-violation/Differential.cfg",
+            "rust": {
+              "error": "Unsupported TLA input: EXCEPT @ arguments across a nested EXCEPT require safety IR v2"
+            },
+            "tlc": {
+              "depth": null,
+              "milliseconds": "00s",
+              "name": "Safe",
+              "states": null,
+              "traceLength": 1,
+              "verdict": "invariant"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": null,
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-choose-old-predicate-argument-step3f/Differential.cfg",
+            "rust": {
+              "error": "Unsupported TLA input: EXCEPT @ arguments across a nested EXCEPT require safety IR v2"
+            },
+            "tlc": {
+              "depth": 1,
+              "milliseconds": "00s",
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": [
+                {
+                  "type": "int",
+                  "value": "0"
+                }
+              ],
+              "name": "Safe",
+              "states": 1,
+              "traceLength": 1,
+              "verdict": "invariant"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-choose-predicate-caller-step3f-state-violation/Differential.cfg",
+            "rust": {
+              "depth": 0,
+              "lastState": [
+                {
+                  "type": "int",
+                  "value": "0"
+                }
+              ],
+              "name": "Safe",
+              "states": 1,
+              "traceLength": 1,
+              "verdict": "invariant"
+            },
+            "tlc": {
+              "depth": null,
+              "milliseconds": "00s",
+              "name": "Safe",
+              "states": null,
+              "traceLength": 1,
+              "verdict": "invariant"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": [
+                {
+                  "type": "int",
+                  "value": "0"
+                }
+              ],
+              "name": "Safe",
+              "states": 1,
+              "traceLength": 1,
+              "verdict": "property"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-framed-exists-negated-step3f-b20/Differential.cfg",
+            "rust": {
+              "depth": 0,
+              "lastState": [
+                {
+                  "type": "int",
+                  "value": "0"
+                }
+              ],
+              "name": "Safe",
+              "states": 1,
+              "traceLength": 1,
+              "verdict": "property"
+            },
+            "tlc": {
+              "depth": null,
+              "milliseconds": "00s",
+              "name": "Safe",
+              "states": null,
+              "traceLength": 1,
+              "verdict": "property"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": [
+                {
+                  "type": "int",
+                  "value": "0"
+                }
+              ],
+              "name": "Safe",
+              "states": 1,
+              "traceLength": 1,
+              "verdict": "property"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-framed-forall-negated-step3f-b20/Differential.cfg",
+            "rust": {
+              "depth": 0,
+              "lastState": [
+                {
+                  "type": "int",
+                  "value": "0"
+                }
+              ],
+              "name": "Safe",
+              "states": 1,
+              "traceLength": 1,
+              "verdict": "property"
+            },
+            "tlc": {
+              "depth": null,
+              "milliseconds": "00s",
+              "name": "Safe",
+              "states": null,
+              "traceLength": 1,
+              "verdict": "property"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": null,
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-generative-binder-exact/Differential.cfg",
+            "rust": {
+              "error": "protocol: Invalid bound variable slot"
+            },
+            "tlc": {
+              "depth": 1,
+              "milliseconds": "00s",
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": null,
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-generative-binder/Differential.cfg",
+            "rust": {
+              "error": "protocol: Invalid bound variable slot"
+            },
+            "tlc": {
+              "depth": 1,
+              "milliseconds": "00s",
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": null,
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-generative-except-control/Differential.cfg",
+            "rust": {
+              "error": "Unsupported TLA input: EXCEPT @ arguments across a nested EXCEPT require safety IR v2"
+            },
+            "tlc": {
+              "depth": 1,
+              "milliseconds": "00s",
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": [
+                {
+                  "type": "int",
+                  "value": "0"
+                }
+              ],
+              "name": "Safe",
+              "states": 1,
+              "traceLength": 1,
+              "verdict": "invariant"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-generative-except/Differential.cfg",
+            "rust": {
+              "error": "Unsupported TLA input: EXCEPT @ arguments across a nested EXCEPT require safety IR v2"
+            },
+            "tlc": {
+              "depth": null,
+              "milliseconds": "00s",
+              "name": "Safe",
+              "states": null,
+              "traceLength": 1,
+              "verdict": "invariant"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": null,
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-generative-membership-alias/Differential.cfg",
+            "rust": {
+              "error": "Unsupported TLA input: operator Nat"
+            },
+            "tlc": {
+              "depth": 1,
+              "milliseconds": "00s",
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": null,
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-generative-membership/Differential.cfg",
+            "rust": {
+              "error": "Unsupported TLA input: operator Nat"
+            },
+            "tlc": {
+              "depth": 1,
+              "milliseconds": "00s",
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": null,
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-lexical-capture/Differential.cfg",
+            "rust": {
+              "error": "protocol: Invalid bound variable slot"
+            },
+            "tlc": {
+              "depth": 1,
+              "milliseconds": "00s",
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": null,
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-notin-formal-step3f/Differential.cfg",
+            "rust": {
+              "error": "Unsupported TLA input: operator Nat"
+            },
+            "tlc": {
+              "depth": 1,
+              "milliseconds": "00s",
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": null,
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-work-60/Differential.cfg",
+            "rust": {
+              "error": "Unsupported TLA input: expression or operator nesting exceeds 40"
+            },
+            "tlc": {
+              "depth": 1,
+              "milliseconds": "00s",
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            }
+          },
+          {
+            "blood": {
+              "depth": 1,
+              "lastState": null,
+              "name": null,
+              "states": 2,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "model": "fixtures/tlc-upstream-parity/AssignmentNext.cfg",
+            "rust": {
+              "error": "protocol: Read of an unassigned next variable"
+            },
+            "tlc": {
+              "depth": 2,
+              "milliseconds": "00s",
+              "name": null,
+              "states": 2,
+              "traceLength": null,
+              "verdict": "complete"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": null,
+              "name": null,
+              "states": 6,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "model": "fixtures/tlc-upstream-parity/MinimalSetOfInitStates.cfg",
+            "rust": {
+              "depth": 0,
+              "lastState": null,
+              "name": null,
+              "states": 6,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "tlc": {
+              "depth": 1,
+              "milliseconds": "00s",
+              "name": null,
+              "states": null,
+              "traceLength": null,
+              "verdict": "complete"
+            }
+          }
+        ],
+        "noAnswerFromTlcAndBlood": [
+          {
+            "blood": {
+              "error": "Error: evaluation: Variable y is not assigned in a state near Missing:5:24"
+            },
+            "model": "crates/idealis-cli/tests/specs/Missing.cfg",
+            "rust": {
+              "error": "protocol: Incomplete safety state in action A; unassigned: y (Missing.tla:5:1)"
+            },
+            "tlc": {
+              "error": "Error: Successor state is not completely specified by action A of the next-state relation. The following variable is not assigned: y."
+            }
+          },
+          {
+            "blood": {
+              "error": "Error: input: The invariant of Safe is equal to FALSE"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-choose-domain-caller-step3f-violation/Differential.cfg",
+            "rust": {
+              "error": "Error: Constant invariant or property is equal to FALSE"
+            },
+            "tlc": {
+              "error": "Error: The invariant of Safe is equal to FALSE"
+            }
+          },
+          {
+            "blood": {
+              "error": "Error: input: The invariant of Safe is equal to FALSE"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-choose-old-domain-argument-step3f-violation/Differential.cfg",
+            "rust": {
+              "error": "Unsupported TLA input: EXCEPT @ arguments across a nested EXCEPT require safety IR v2"
+            },
+            "tlc": {
+              "error": "Error: The invariant of Safe is equal to FALSE"
+            }
+          },
+          {
+            "blood": {
+              "error": "Error: input: The invariant of Safe is equal to FALSE"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-choose-old-predicate-argument-step3f-violation/Differential.cfg",
+            "rust": {
+              "error": "Unsupported TLA input: EXCEPT @ arguments across a nested EXCEPT require safety IR v2"
+            },
+            "tlc": {
+              "error": "Error: The invariant of Safe is equal to FALSE"
+            }
+          },
+          {
+            "blood": {
+              "error": "Error: input: The invariant of Safe is equal to FALSE"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-choose-predicate-caller-step3f-violation/Differential.cfg",
+            "rust": {
+              "error": "Error: Constant invariant or property is equal to FALSE"
+            },
+            "tlc": {
+              "error": "Error: The invariant of Safe is equal to FALSE"
+            }
+          },
+          {
+            "blood": {
+              "error": "Error: input: Unknown operator Id at 5:13"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-enabled-forward-reference/Differential.cfg",
+            "rust": {
+              "depth": 1,
+              "lastState": null,
+              "name": null,
+              "states": 2,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "tlc": {
+              "error": "Error: Parsing or semantic analysis failed."
+            }
+          },
+          {
+            "blood": {
+              "error": "Error: input: Unknown operator Id at 5:13"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-prime-forward-reference/Differential.cfg",
+            "rust": {
+              "depth": 1,
+              "lastState": null,
+              "name": null,
+              "states": 2,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "tlc": {
+              "error": "Error: Parsing or semantic analysis failed."
+            }
+          },
+          {
+            "blood": {
+              "error": "Error: evaluation: Head of an empty sequence near Differential:7:18"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-used-argument/Differential.cfg",
+            "rust": {
+              "error": "protocol: Head of an empty sequence"
+            },
+            "tlc": {
+              "error": "Error: Attempted to apply Head to the empty sequence."
+            }
+          }
+        ],
+        "unsupported": [
+          {
+            "blood": {
+              "error": "Error: unsupported: The temporal property P"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-action-frame-temporal-state/Differential.cfg",
+            "rust": {
+              "depth": 0,
+              "lastState": null,
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "tlc": {
+              "error": "Error: TLC cannot handle the temporal formula line 4, col 6 to line 4, col 36 of module Differential"
+            }
+          },
+          {
+            "blood": {
+              "error": "Error: unsupported: The temporal property P"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-action-frame-temporal/Differential.cfg",
+            "rust": {
+              "depth": 0,
+              "lastState": null,
+              "name": null,
+              "states": 1,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "tlc": {
+              "depth": null,
+              "milliseconds": "00s",
+              "name": null,
+              "states": 1,
+              "traceLength": 1,
+              "verdict": "property"
+            }
+          },
+          {
+            "blood": {
+              "error": "Error: unsupported: EXTENDS Apalache"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-binder-fold-sequence/Differential.cfg",
+            "rust": {
+              "error": "Apalache.tla: No such file or directory (os error 2)"
+            },
+            "tlc": {
+              "error": "Error: Parsing or semantic analysis failed."
+            }
+          },
+          {
+            "blood": {
+              "error": "Error: unsupported: EXTENDS Apalache"
+            },
+            "model": "fixtures/tlc-operator-sharing/sharing-binder-fold-set/Differential.cfg",
+            "rust": {
+              "error": "Apalache.tla: No such file or directory (os error 2)"
+            },
+            "tlc": {
+              "error": "Error: Parsing or semantic analysis failed."
+            }
+          }
+        ]
+      },
+      "others": {
+        "asTlc": 33,
+        "noAnswerFromTlcAndBlood": 8,
+        "unsupported": 4
+      },
+      "unsupported": {
+        "INSTANCE test55a": 1
+      },
+      "verdicts": {
+        "complete": 46,
+        "deadlock": 1,
+        "invariant": 10
+      }
+    },
+    "features": {
+      "agreedByRustAndTlc": 6,
+      "differences": 0,
+      "matches": 6,
+      "mismatches": [],
+      "models": 25,
+      "otherLastStates": 0,
+      "otherModels": {
+        "asTlc": [
+          {
+            "blood": {
+              "depth": 19,
+              "lastState": null,
+              "name": null,
+              "states": 470,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "model": "fixtures/blood-port/Actions.cfg",
+            "rust": {
+              "error": "protocol: Read of an unassigned next variable"
+            },
+            "tlc": {
+              "depth": 20,
+              "milliseconds": "00s",
+              "name": null,
+              "states": 470,
+              "traceLength": null,
+              "verdict": "complete"
+            }
+          },
+          {
+            "blood": {
+              "depth": 0,
+              "lastState": null,
+              "name": null,
+              "states": 0,
+              "traceLength": null,
+              "verdict": "assumption"
+            },
+            "model": "fixtures/blood-port/Assumed.cfg",
+            "rust": {
+              "error": "Error: assumption-violation: ASSUME 2\n{\"name\":\"ASSUME 2\",\"trace\":[]}\n0 distinct states found. depth 0, 0 ms"
+            },
+            "tlc": {
+              "depth": null,
+              "milliseconds": "00s",
+              "name": null,
+              "states": null,
+              "traceLength": null,
+              "verdict": "assumption"
+            }
+          },
+          {
+            "blood": {
+              "depth": 10,
+              "lastState": null,
+              "name": null,
+              "states": 13,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "model": "fixtures/blood-port/Behavior.cfg",
+            "rust": {
+              "error": "Unsupported TLA input: temporal actions require []<>A or <>[]A"
+            },
+            "tlc": {
+              "depth": 11,
+              "milliseconds": "00s",
+              "name": null,
+              "states": 13,
+              "traceLength": null,
+              "verdict": "complete"
+            }
+          },
+          {
+            "blood": {
+              "depth": 2,
+              "lastState": null,
+              "name": null,
+              "states": 3,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "model": "fixtures/blood-port/Expressions.cfg",
+            "rust": {
+              "error": "Unsupported TLA input: unresolved module operator IsFiniteSet"
+            },
+            "tlc": {
+              "depth": 3,
+              "milliseconds": "00s",
+              "name": null,
+              "states": 3,
+              "traceLength": null,
+              "verdict": "complete"
+            }
+          },
+          {
+            "blood": {
+              "depth": 19,
+              "lastState": null,
+              "name": null,
+              "states": 256,
+              "traceLength": null,
+              "verdict": "complete"
+            },
+            "model": "fixtures/blood-port/Replaced.cfg",
+            "rust": {
+              "error": "Unsupported TLA input: unknown configuration symbol Nat"
+            },
+            "tlc": {
+              "depth": 20,
+              "milliseconds": "00s",
+              "name": null,
+              "states": 256,
+              "traceLength": null,
+              "verdict": "complete"
+            }
+          }
+        ],
+        "noAnswerFromTlcAndBlood": [
+          {
+            "blood": {
+              "error": "Error: evaluation: Assert: too far near ErrorAssert:5:37"
+            },
+            "model": "fixtures/blood-port/ErrorAssert.cfg",
+            "rust": {
+              "error": "protocol: TLC assertion failed: String(\"too far\")"
+            },
+            "tlc": {
+              "error": "Error: The first argument of Assert evaluated to FALSE; the second argument was:"
+            }
+          },
+          {
+            "blood": {
+              "error": "Error: evaluation: Expected a boolean near ErrorBoolean:5:12"
+            },
+            "model": "fixtures/blood-port/ErrorBoolean.cfg",
+            "rust": {
+              "error": "protocol: Expected a boolean"
+            },
+            "tlc": {
+              "error": "Error: TLC threw an unexpected exception."
+            }
+          },
+          {
+            "blood": {
+              "error": "Error: evaluation: No condition of a CASE is true near ErrorCase:5:37"
+            },
+            "model": "fixtures/blood-port/ErrorCase.cfg",
+            "rust": {
+              "error": "protocol: Attempted to evaluate a CASE with no conditions true at line 5, column 14"
+            },
+            "tlc": {
+              "error": "Error: TLC threw an unexpected exception."
+            }
+          },
+          {
+            "blood": {
+              "error": "Error: evaluation: CHOOSE: no member satisfies the predicate near ErrorChoose:5:44"
+            },
+            "model": "fixtures/blood-port/ErrorChoose.cfg",
+            "rust": {
+              "error": "protocol: CHOOSE: no element of the domain satisfied the predicate"
+            },
+            "tlc": {
+              "error": "Error: TLC threw an unexpected exception."
+            }
+          },
+          {
+            "blood": {
+              "error": "Error: evaluation: Function argument is outside its domain near ErrorDomain:5:27"
+            },
+            "model": "fixtures/blood-port/ErrorDomain.cfg",
+            "rust": {
+              "error": "protocol: Function argument is outside its domain"
+            },
+            "tlc": {
+              "error": "Error: TLC threw an unexpected exception."
+            }
+          },
+          {
+            "blood": {
+              "error": "Error: evaluation: Variable x is read before it is assigned near ErrorEarly:5:9"
+            },
+            "model": "fixtures/blood-port/ErrorEarly.cfg",
+            "rust": {
+              "error": "protocol: Read of an unassigned next variable"
+            },
+            "tlc": {
+              "error": "Error: TLC threw an unexpected exception."
+            }
+          },
+          {
+            "blood": {
+              "error": "Error: evaluation: Nat is infinite and cannot be enumerated near ErrorInfinite:5:16"
+            },
+            "model": "fixtures/blood-port/ErrorInfinite.cfg",
+            "rust": {
+              "error": "Unsupported TLA input: infinite enumeration"
+            },
+            "tlc": {
+              "error": "Error: TLC threw an unexpected exception."
+            }
+          },
+          {
+            "blood": {
+              "error": "Error: evaluation: Incomparable TLA values near ErrorMixed:6:13"
+            },
+            "model": "fixtures/blood-port/ErrorMixed.cfg",
+            "rust": {
+              "error": "protocol: Incomparable TLA values"
+            },
+            "tlc": {
+              "error": "Error: Attempted to check equality of integer 0 with non-integer:"
+            }
+          },
+          {
+            "blood": {
+              "error": "Error: evaluation: The divisor of % must be positive near ErrorModulo:5:23"
+            },
+            "model": "fixtures/blood-port/ErrorModulo.cfg",
+            "rust": {
+              "error": "protocol: Modulo requires a positive divisor"
+            },
+            "tlc": {
+              "error": "Error: The second argument of % should be a positive number, but instead it is:"
+            }
+          },
+          {
+            "blood": {
+              "error": "Error: evaluation: Integer overflow near ErrorOverflow:5:48"
+            },
+            "model": "fixtures/blood-port/ErrorOverflow.cfg",
+            "rust": {
+              "error": "protocol: Safety integer overflow"
+            },
+            "tlc": {
+              "error": "Error: Overflow when computing 2147483647+1"
+            }
+          },
+          {
+            "blood": {
+              "error": "Error: evaluation: 0 ^ 0 is not defined near ErrorPower:5:18"
+            },
+            "model": "fixtures/blood-port/ErrorPower.cfg",
+            "rust": {
+              "error": "protocol: Undefined 0^0"
+            },
+            "tlc": {
+              "error": "Error: 0^0 is undefined."
+            }
+          },
+          {
+            "blood": {
+              "error": "Error: evaluation: Expected a set near ErrorSet:5:26"
+            },
+            "model": "fixtures/blood-port/ErrorSet.cfg",
+            "rust": {
+              "error": "protocol: Expected a collection or string"
+            },
+            "tlc": {
+              "error": "Error: Attempted to compute cardinality of the value"
+            }
+          },
+          {
+            "blood": {
+              "error": "Error: evaluation: SubSeq bounds are outside the sequence near ErrorSubSeq:5:38"
+            },
+            "model": "fixtures/blood-port/ErrorSubSeq.cfg",
+            "rust": {
+              "error": "protocol: SubSeq bounds are outside the sequence"
+            },
+            "tlc": {
+              "error": "Error: The second argument of SubSeq must be in the domain of its first argument:"
+            }
+          },
+          {
+            "blood": {
+              "error": "Error: evaluation: Variable x is not assigned in a state near ErrorUnassigned:5:13"
+            },
+            "model": "fixtures/blood-port/ErrorUnassigned.cfg",
+            "rust": {
+              "error": "protocol: Incomplete safety state in action Next; unassigned: x (ErrorUnassigned.tla:5:1)"
+            },
+            "tlc": {
+              "error": "Error: Successor state is not completely specified by the next-state action. The following variable is not assigned: x."
+            }
+          }
+        ]
+      },
+      "others": {
+        "asTlc": 5,
+        "noAnswerFromTlcAndBlood": 14
+      },
+      "unsupported": {},
+      "verdicts": {
+        "complete": 3,
+        "deadlock": 1,
+        "invariant": 1,
+        "property": 1
+      }
+    }
+  },
+  "sensitivity": [
+    {
+      "differences": {
+        "cdcl": 697,
+        "cdcl-linear": 782,
+        "hard": 8,
+        "saved": 231,
+        "script": 64,
+        "session": 219,
+        "solve": 283
+      },
+      "fault": "the complement of a difference constraint without its - 1",
+      "foundByUnitTests": true,
+      "program": "smt"
+    },
+    {
+      "differences": {
+        "cdcl": 0,
+        "cdcl-linear": 3,
+        "hard": 31,
+        "saved": 0,
+        "script": 0,
+        "session": 0,
+        "solve": 0
+      },
+      "fault": "the last conflicting clause as the reason instead of the first",
+      "foundByUnitTests": false,
+      "program": "smt"
+    },
+    {
+      "differences": {
+        "cdcl": 0,
+        "cdcl-linear": 0,
+        "hard": 0,
+        "saved": 263,
+        "script": 0,
+        "session": 5,
+        "solve": 0
+      },
+      "fault": "constants stay bound after a pop",
+      "foundByUnitTests": true,
+      "program": "smt"
+    },
+    {
+      "differences": {
+        "damaged": 13,
+        "sources": 115
+      },
+      "fault": "a list goes on at bullets further left",
+      "foundByUnitTests": true,
+      "program": "tla"
+    },
+    {
+      "differences": {
+        "damaged": 0,
+        "sources": 2
+      },
+      "fault": "=> binds like \\/",
+      "foundByUnitTests": true,
+      "program": "tla"
+    },
+    {
+      "differences": {
+        "corpus": 51,
+        "features": 4
+      },
+      "fault": "UNCHANGED is ignored",
+      "foundByUnitTests": true,
+      "program": "tlc"
+    },
+    {
+      "differences": {
+        "corpus": 0,
+        "features": 1
+      },
+      "fault": "integers wrap around",
+      "foundByUnitTests": true,
+      "program": "tlc"
+    },
+    {
+      "differences": {
+        "corpus": 32,
+        "features": 13
+      },
+      "fault": "states are told apart without their last variable",
+      "foundByUnitTests": true,
+      "program": "tlc"
+    }
+  ],
+  "smt": {
+    "sets": {
+      "cdcl": {
+        "mismatches": 0,
+        "outcomes": {
+          "error (syntax)": 634,
+          "error (type)": 346,
+          "error (unsupported)": 130,
+          "sat": 1457,
+          "unknown (work)": 478,
+          "unsat": 955
+        },
+        "requests": 4000
+      },
+      "cdcl-linear": {
+        "mismatches": 0,
+        "outcomes": {
+          "error (syntax)": 566,
+          "error (type)": 402,
+          "error (unsupported)": 91,
+          "sat": 1412,
+          "unknown (work)": 555,
+          "unsat": 974
+        },
+        "requests": 4000
+      },
+      "hard": {
+        "mismatches": 0,
+        "outcomes": {
+          "sat": 62,
+          "unknown (work)": 17,
+          "unsat": 90
+        },
+        "requests": 169
+      },
+      "saved": {
+        "mismatches": 0,
+        "outcomes": {
+          "error (unsupported)": 534,
+          "sat": 1376,
+          "script-results": 1411,
+          "unsat": 912
+        },
+        "requests": 4233
+      },
+      "script": {
+        "mismatches": 0,
+        "outcomes": {
+          "error (protocol)": 13,
+          "error (syntax)": 183,
+          "error (type)": 143,
+          "error (unsupported)": 39,
+          "script-results": 622
+        },
+        "requests": 1000
+      },
+      "session": {
+        "mismatches": 0,
+        "outcomes": {
+          "error (protocol)": 467,
+          "error (syntax)": 269,
+          "error (type)": 249,
+          "error (unsupported)": 53,
+          "prepared": 965,
+          "released": 457,
+          "sat": 1502,
+          "unknown (work)": 677,
+          "unsat": 954,
+          "updated": 6766
+        },
+        "requests": 12359
+      },
+      "solve": {
+        "mismatches": 0,
+        "outcomes": {
+          "error (syntax)": 641,
+          "error (type)": 325,
+          "error (unsupported)": 139,
+          "sat": 1414,
+          "unknown (work)": 750,
+          "unsat": 731
+        },
+        "requests": 4000
+      }
+    },
+    "smallestMismatches": []
+  },
+  "syntax": {
+    "damaged": {
+      "errors": 983,
+      "mismatches": 0,
+      "requests": 2000,
+      "smallestMismatches": [],
+      "trees": 1008,
+      "unsupportedProofs": 9
+    },
+    "sources": {
+      "errors": 267,
+      "mismatches": 0,
+      "requests": 22768,
+      "smallestMismatches": [],
+      "trees": 22291,
+      "unsupportedProofs": 210
+    }
+  }
+}
