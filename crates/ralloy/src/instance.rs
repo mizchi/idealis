@@ -8,6 +8,8 @@ enum Failure {
     Mismatch,
     Unknown,
     Protocol(&'static str),
+    /// A field's column product exceeds the 64-bit rows.
+    Resource(String),
 }
 impl From<()> for Failure {
     fn from(_: ()) -> Self {
@@ -32,6 +34,7 @@ pub(crate) fn check(
         Err(Failure::Mismatch) => (CheckStatus::Mismatch, Some(CheckReason::Property)),
         Err(Failure::Unknown) => (CheckStatus::Unknown, Some(CheckReason::Work)),
         Err(Failure::Protocol(message)) => return Err(Error::new(ErrorKind::Protocol, message)),
+        Err(Failure::Resource(message)) => return Err(Error::new(ErrorKind::Resource, message)),
     };
     Ok(InstanceCheck {
         command: command.clone(),
@@ -346,6 +349,12 @@ fn field_rows(
     budget: &mut Budget,
 ) -> Result<FieldRows, Failure> {
     let space = (field.columns.len() > 1).then(|| world.space(&field.columns));
+    if space.as_ref().is_some_and(|space| space.len() > 64) {
+        return Err(Failure::Resource(format!(
+            "field {} exceeds 64 tuples per owner atom",
+            field.name
+        )));
+    }
     let mut rows = vec![0u64; world.names.len()];
     for tuple in tuples {
         budget.tick()?;

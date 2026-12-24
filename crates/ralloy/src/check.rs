@@ -344,28 +344,6 @@ pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
         } else {
             1 << command.scope.bitwidth
         };
-        // A field of several columns chooses, per owner atom, a subset of the
-        // product of its column signatures, kept as a 64-bit mask.
-        for field in module.fields.iter().filter(|field| field.columns.len() > 1) {
-            let space = field
-                .columns
-                .iter()
-                .map(|column| match column.as_str() {
-                    "Int" => integer_atoms,
-                    "String" => 0,
-                    name => signatures
-                        .iter()
-                        .find(|signature| signature.name == name)
-                        .map_or(0, |signature| signature.maximum),
-                })
-                .product::<usize>();
-            if space > 64 {
-                return Err(Error::new(
-                    ErrorKind::Resource,
-                    format!("field {} exceeds 64 tuples per owner atom", field.name),
-                ));
-            }
-        }
         if module
             .signatures
             .iter()

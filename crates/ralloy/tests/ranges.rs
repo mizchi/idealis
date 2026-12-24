@@ -92,3 +92,35 @@ fn multiplicity_arrows_elsewhere_are_refused() {
         );
     }
 }
+
+/// A field whose tuples per owner atom exceed the enumerator's 64-bit masks
+/// is solved by SAT alone (hotel3 of the upstream models); without SAT
+/// (`div`) it stays refused.
+#[test]
+fn a_field_wider_than_the_enumerator_is_solved_by_sat() {
+    let model = |body: &str| {
+        format!("sig A {{}} sig B {{}} sig C {{ r: A -> B -> A }} {body} for 5 but 4 B, 0 Int")
+    };
+    let status = |body: &str| {
+        ralloy::Model::parse(&model(body))
+            .unwrap()
+            .analyze(0, 2_000_000)
+            .unwrap()
+            .status
+    };
+    assert_eq!(status("run { some C.r }"), ralloy::Status::Instance);
+    assert_eq!(
+        status("check { all c: C | c.r in A -> B -> A }"),
+        ralloy::Status::NoCounterexample
+    );
+    assert_eq!(status("check { no r }"), ralloy::Status::Counterexample);
+    let refused = ralloy::Model::parse(
+        "sig A {} sig B {} sig C { r: A -> B -> A } run { #A = div[4, 2] } for 5 but 4 B, 3 Int",
+    )
+    .and_then(|model| model.analyze(0, 2_000_000));
+    assert!(
+        matches!(&refused, Err(error) if error.to_string().contains("64 tuples")),
+        "{:?}",
+        refused.map(|analysis| analysis.status)
+    );
+}

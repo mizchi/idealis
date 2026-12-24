@@ -35,6 +35,7 @@
     "book/chapter5/lists",
     "book/chapter5/sets1",
     "book/chapter6/hotel1",
+    "book/chapter6/hotel3",
     "book/chapter6/memory/abstractMemory",
     "book/chapter6/memory/checkFixedSize",
     "book/chapter6/ringElection1",

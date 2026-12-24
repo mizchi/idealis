@@ -19,6 +19,15 @@ pub(crate) fn analyze(
         }
         return Ok(crate::sat::analyze(module, command, body, max_work));
     }
+    if let Some(field) = wide_field(module, command) {
+        if !crate::sat::supported_for(module, body) {
+            return Err(Error::new(
+                ErrorKind::Resource,
+                format!("field {field} exceeds 64 tuples per owner atom"),
+            ));
+        }
+        return Ok(crate::sat::analyze(module, command, body, max_work));
+    }
     if !crate::sat::supported_for(module, body) {
         return Ok(enumerate(module, command, body, max_work));
     }
@@ -34,6 +43,36 @@ pub(crate) fn analyze(
     second.stats.work += first.stats.work;
     second.stats.candidates += first.stats.candidates;
     Ok(second)
+}
+/// A field of several columns whose tuples per owner atom exceed the 64-bit
+/// mask the enumerator keeps them in; SAT has no such bound.
+pub(crate) fn wide_field<'m>(module: &'m Module, command: &Command) -> Option<&'m str> {
+    let integers = if command.scope.integer_bitwidth == 0 {
+        0
+    } else {
+        1usize << command.scope.integer_bitwidth
+    };
+    module
+        .fields
+        .iter()
+        .filter(|field| field.columns.len() > 1)
+        .find(|field| {
+            field
+                .columns
+                .iter()
+                .map(|column| match column.as_str() {
+                    "Int" => integers,
+                    name => command
+                        .scope
+                        .signatures
+                        .iter()
+                        .find(|scope| scope.name == name)
+                        .map_or(0, |scope| scope.maximum),
+                })
+                .product::<usize>()
+                > 64
+        })
+        .map(|field| field.name.as_str())
 }
 /// Work the enumerator gets before a command moves to SAT: about the fixed
 /// cost of a small SAT translation (plan 0088, remeasured in 0143).
