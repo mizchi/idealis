@@ -504,6 +504,7 @@ struct Expander<'a> {
     /// Those in which two values for one key break the declaration, so that
     /// several parts of a step may each change a row.
     one_per_key: BTreeSet<&'a str>,
+    model: &'a Model,
     done: BTreeMap<String, Expanded>,
     split: BTreeMap<String, Vec<Expanded>>,
 }
@@ -577,6 +578,7 @@ pub(super) fn expand(
             .filter(|relation| super::one_per_key(&relation.shape))
             .map(|relation| relation.name.as_str())
             .collect(),
+        model: &snapshot,
         done: BTreeMap::new(),
         split: BTreeMap::new(),
     };
@@ -1040,7 +1042,8 @@ impl Expander<'_> {
                 }
                 // It holds each `x'` until `finish` puts the values there.
                 let before = std::mem::replace(&mut action.assignments[at].1, Expr::None);
-                let combined = rows::Combined::new(var, [before, value]);
+                let key_union = rows::key_union(self.model, var);
+                let combined = rows::Combined::new(var, [before, value], key_union);
                 super::inspect_expression(&combined.value, &mut 0, 0, &mut BTreeSet::new())
                     .map_err(|_| Refused::Size)?;
                 for branch in &mut into.branches {
