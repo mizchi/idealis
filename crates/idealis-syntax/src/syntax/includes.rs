@@ -1487,6 +1487,39 @@ impl Action {
     }
 }
 
+impl Action {
+    /// How many rows of `var` the update changes in one step at most, where
+    /// it assigns rows (`r[k] = e`) and nothing else (#422).
+    pub fn updated_rows(&self, var: &str) -> usize {
+        (self.assignments.iter())
+            .find(|(other, _)| other == var)
+            .and_then(|(_, value)| rows::changed(var, value))
+            .unwrap_or(0)
+    }
+
+    /// Leaves out one of the `updated_rows` of `var`, by its position. Those
+    /// in the arms of a conditional are numbered in each arm. An update that
+    /// reads `x'` of the variable reads the rows that are left, as if the
+    /// source did not assign the row.
+    pub fn drop_updated_row(&mut self, var: &str, row: usize) {
+        if let Some(value) = self.named.get_mut(var) {
+            *value = rows::without(var, value, row);
+            if primes(value).is_empty() {
+                let value = self.named.remove(var).expect("a named value");
+                self.assign(var, value);
+            }
+        } else if let Some((_, value)) = self.assignments.iter().find(|(other, _)| other == var) {
+            self.assign(var, rows::without(var, value, row));
+        }
+        put_assigned(self).expect("the values that `x'` reads are not larger than before");
+    }
+
+    fn assign(&mut self, var: &str, value: Expr) {
+        let assignment = self.assignments.iter_mut().find(|(other, _)| other == var);
+        assignment.expect("an assigned variable").1 = value;
+    }
+}
+
 /// Assigns each value of `action.named` with what the step assigns to `x` in
 /// the place of `x'` (#312). An expansion always can; a model built outside
 /// the parser may name a value that the step does not assign.

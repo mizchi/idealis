@@ -7,8 +7,10 @@ and the rest (variables, properties, questions, expectations), which
 alternative of its behavior. A value that all of them return changes in all
 of them, so it is held once here; values that differ (#409) are a result
 each.
-Assignments keep only the assigned variable, as `update-drop` reads only
-that; an id names the action by its index, where the Rust id uses the
+Assignments keep only the assigned variable and the rows of it that the
+step changes (`r[k] = e`, #422), as `update-drop` reads only those. A row in
+the arm of a conditional is one with those at its position in the other
+arms. An id names the action by its index, where the Rust id uses the
 name. Validation keeps the names unique and keeps any of them from being
 `init` (#372), the word the Rust ids of initial conditions use in its
 place (`compare:init#i.n`), so the index stands for the name in both.
@@ -23,6 +25,10 @@ namespace Mutate
 structure Action where
   guards : List Formula
   assigned : List Nat
+  /-- `updated_rows`: the rows of an assigned relation that the step
+  changes, each by its key and value, or none where the assignment is not of
+  rows. -/
+  rows : Nat → List Nat
   /-- `is_domain`: the guard `d in S` the type checker adds for a parameter
   `d: S`, which has no mutants (#370). -/
   fixed : Formula → Bool
@@ -50,6 +56,7 @@ inductive Id where
   | guardNegate (action guard : Nat)
   | compare (action guard nth : Nat)
   | updateDrop (action var : Nat)
+  | updateDropRow (action var row : Nat)
   | actionDrop (action : Nat)
   | compareReturn (result nth : Nat)
   | returnDrop (result : Nat)
@@ -110,10 +117,36 @@ def guardsOf (a : Action) : List (Formula × Nat) :=
 theorem guardsOf_mem {a : Action} {p : Formula × Nat} (h : p ∈ guardsOf a) : p ∈ a.guards.zipIdx :=
   (List.mem_filter.1 h).1
 
+/-- The rows with a mutant each. One alone is the whole update. -/
+def rowsOf (a : Action) (v : Nat) : List Nat :=
+  if 1 < (a.rows v).length then List.range (a.rows v).length else []
+
+theorem rowsOf_lt {a : Action} {v k : Nat} (h : k ∈ rowsOf a v) : k < (a.rows v).length := by
+  unfold rowsOf at h; split at h
+  · exact List.mem_range.1 h
+  · simp at h
+
+theorem rowsOf_nodup (a : Action) (v : Nat) : (rowsOf a v).Nodup := by
+  unfold rowsOf; split
+  · exact List.nodup_range
+  · simp
+
+/-- `drop_updated_row`: the update without its row `k` of `v`. -/
+def withoutRow (a : Action) (v k : Nat) : Action :=
+  { a with rows := fun w => if w = v then (a.rows v).eraseIdx k else a.rows w }
+
+/-- The other rows of the variable, and those of the others, stay. -/
+theorem withoutRow_rows (a : Action) (v k w : Nat) :
+    (withoutRow a v k).rows w = if w = v then (a.rows v).eraseIdx k else a.rows w := rfl
+
+def updateMutants {R : Type} (m : Model R) (i : Nat) (a : Action) (v : Nat) :
+    List (Id × Model R) :=
+  (.updateDrop i v, setAction m i { a with assigned := a.assigned.filter (· != v) }) ::
+  (rowsOf a v).map fun k => (.updateDropRow i v k, setAction m i (withoutRow a v k))
+
 def actionMutants {R : Type} (m : Model R) (i : Nat) (a : Action) : List (Id × Model R) :=
   ((guardsOf a).flatMap fun (g, j) => guardMutants m i a j g) ++
-  (a.assigned.map fun v =>
-    (.updateDrop i v, setAction m i { a with assigned := a.assigned.filter (· != v) })) ++
+  (a.assigned.flatMap fun v => updateMutants m i a v) ++
   [(.actionDrop i, { m with actions := m.actions.eraseIdx i })]
 
 /-- `exchange_states`: reads `v` in the other state. -/
@@ -171,11 +204,11 @@ theorem mutants_keep_rest {R : Type} (m : Model R) (id : Id) (x : Model R)
     (h : (id, x) ∈ mutants m) : x.rest = m.rest := by
   simp only [mutants, List.mem_append, List.mem_flatMap] at h
   rcases h with (⟨⟨a, i⟩, _, h⟩ | ⟨⟨r, i⟩, _, h⟩) | ⟨⟨f, i⟩, _, h⟩
-  · simp only [actionMutants, guardMutants, setAction, List.mem_append, List.mem_flatMap,
-      List.mem_map, List.mem_cons, List.not_mem_nil, or_false,
+  · simp only [actionMutants, guardMutants, updateMutants, setAction, List.mem_append,
+      List.mem_flatMap, List.mem_map, List.mem_cons, List.not_mem_nil, or_false,
       Prod.mk.injEq] at h
-    rcases h with (⟨_, _, ((⟨-, rfl⟩ | ⟨-, rfl⟩) | ⟨_, _, -, rfl⟩)⟩ | ⟨_, _, -, rfl⟩) | ⟨-, rfl⟩
-      <;> rfl
+    rcases h with (⟨_, _, ((⟨-, rfl⟩ | ⟨-, rfl⟩) | ⟨_, _, -, rfl⟩)⟩ |
+      ⟨_, _, (⟨-, rfl⟩ | ⟨_, _, -, rfl⟩)⟩) | ⟨-, rfl⟩ <;> rfl
   · obtain ⟨r', -, rfl⟩ := resultMutants_eq m i r (id, x) h
     rfl
   · simp only [initMutants, List.mem_cons, List.mem_map, List.mem_range, Prod.mk.injEq] at h
@@ -185,8 +218,18 @@ theorem mutants_keep_rest {R : Type} (m : Model R) (id : Id) (x : Model R)
 
 def guardCount (g : Formula) : Nat := 2 + (compareNths g).length
 
+/-- The mutants of the update of `v`: one, and one for each of several rows. -/
+def updateCount (a : Action) (v : Nat) : Nat :=
+  1 + if 1 < (a.rows v).length then (a.rows v).length else 0
+
+theorem updateMutants_length {R : Type} (m : Model R) (i : Nat) (a : Action) (v : Nat) :
+    (updateMutants m i a v).length = updateCount a v := by
+  simp only [updateMutants, updateCount, rowsOf, List.length_cons, List.length_map]
+  split <;> simp <;> omega
+
 def actionCount (a : Action) : Nat :=
-  (a.guards.map fun g => if a.fixed g then 0 else guardCount g).sum + a.assigned.length + 1
+  (a.guards.map fun g => if a.fixed g then 0 else guardCount g).sum +
+    (a.assigned.map (updateCount a)).sum + 1
 
 def resultCount (r : Result) : Nat :=
   (opsList r.inside).length + (if droppable r then 1 else 0) + (stateVars r).length
@@ -228,9 +271,9 @@ theorem mutants_length {R : Type} (m : Model R) :
     simp only [resultMutants, resultCount, List.length_append, List.length_map, List.length_range]
     split <;> simp
   · intro a i
-    simp only [actionMutants, List.length_append, List.length_map, List.length_singleton,
-      actionCount]
+    simp only [actionMutants, List.length_append, List.length_singleton, actionCount]
     rw [flatMap_guardsOf_length _ _ guardCount]
+    · simp only [List.length_flatMap, updateMutants_length]
     intro g j; simp [guardMutants, guardCount]; omega
 
 
@@ -305,11 +348,11 @@ theorem mutants_ne {R : Type} (m : Model R) (id : Id) (x : Model R)
   simp only [mutants, List.mem_append, List.mem_flatMap] at h
   rcases h with (⟨⟨a, i⟩, ha, h⟩ | ⟨⟨r, i⟩, hr, h⟩) | ⟨⟨f, i⟩, hf, h⟩
   · have hi := zipIdx_get _ _ _ ha
-    simp only [actionMutants, guardMutants, List.mem_append, List.mem_flatMap,
+    simp only [actionMutants, guardMutants, updateMutants, List.mem_append, List.mem_flatMap,
       List.mem_map, List.mem_cons, List.not_mem_nil, or_false,
       Prod.mk.injEq] at h
-    rcases h with (⟨⟨g, j⟩, hg, ((⟨-, rfl⟩ | ⟨-, rfl⟩) | ⟨nth, hnth, -, rfl⟩)⟩ | ⟨v, hv, -, rfl⟩)
-      | ⟨-, rfl⟩
+    rcases h with (⟨⟨g, j⟩, hg, ((⟨-, rfl⟩ | ⟨-, rfl⟩) | ⟨nth, hnth, -, rfl⟩)⟩ |
+      ⟨v, hv, (⟨-, rfl⟩ | ⟨k, hk, -, rfl⟩)⟩) | ⟨-, rfl⟩
     · have hj := zipIdx_get _ _ _ (guardsOf_mem hg)
       have hlen : j < a.guards.length := by
         rcases Nat.lt_or_ge j a.guards.length with h | h
@@ -331,6 +374,11 @@ theorem mutants_ne {R : Type} (m : Model R) (id : Id) (x : Model R)
       have := congrArg (List.length ∘ Action.assigned) e
       simp only [Function.comp] at this
       omega
+    · apply setAction_ne _ _ _ _ hi
+      intro e
+      have := congrFun (congrArg Action.rows e) v
+      simp only [withoutRow_rows, ite_true] at this
+      exact eraseIdx_ne _ _ (rowsOf_lt hk) this
     · intro e
       have hlen : i < m.actions.length := by
         rcases Nat.lt_or_ge i m.actions.length with h | h
@@ -356,7 +404,8 @@ theorem mutants_ne {R : Type} (m : Model R) (id : Id) (x : Model R)
 variables a behavior assigns are listed once each. -/
 
 def Id.action : Id → Option Nat
-  | .guardDrop i _ | .guardNegate i _ | .compare i _ _ | .updateDrop i _ | .actionDrop i => some i
+  | .guardDrop i _ | .guardNegate i _ | .compare i _ _ | .updateDrop i _ | .updateDropRow i _ _
+  | .actionDrop i => some i
   | _ => none
 
 def Id.result : Id → Option Nat
@@ -369,6 +418,10 @@ def Id.init : Id → Option Nat
 
 def Id.guard : Id → Option Nat
   | .guardDrop _ j | .guardNegate _ j | .compare _ j _ => some j
+  | _ => none
+
+def Id.var : Id → Option Nat
+  | .updateDrop _ v | .updateDropRow _ v _ => some v
   | _ => none
 
 theorem pairwise_zipIdx {α : Type} (xs : List α) (k : Nat) (R : α × Nat → α × Nat → Prop)
@@ -389,14 +442,20 @@ theorem guard_ids {R : Type} (m : Model R) (i : Nat) (a : Action) (j : Nat) (g :
     or_false] at hp
   rcases hp with (rfl | rfl) | ⟨_, _, rfl⟩ <;> simp [Id.action, Id.guard]
 
+theorem update_ids {R : Type} (m : Model R) (i : Nat) (a : Action) (v : Nat) :
+    ∀ p ∈ updateMutants m i a v, p.1.action = some i ∧ p.1.guard = none ∧ p.1.var = some v := by
+  intro p hp
+  simp only [updateMutants, List.mem_cons, List.mem_map] at hp
+  rcases hp with rfl | ⟨_, _, rfl⟩ <;> simp [Id.action, Id.guard, Id.var]
+
 theorem action_ids {R : Type} (m : Model R) (i : Nat) (a : Action) :
     ∀ p ∈ actionMutants m i a, p.1.action = some i := by
   intro p hp
-  simp only [actionMutants, List.mem_append, List.mem_flatMap, List.mem_map, List.mem_cons,
-    List.not_mem_nil, or_false] at hp
-  rcases hp with (⟨⟨g, j⟩, _, hp⟩ | ⟨_, _, rfl⟩) | rfl
+  simp only [actionMutants, List.mem_append, List.mem_flatMap, List.mem_cons, List.not_mem_nil,
+    or_false] at hp
+  rcases hp with (⟨⟨g, j⟩, _, hp⟩ | ⟨v, _, hp⟩) | rfl
   · exact (guard_ids m i a j g p hp).1
-  · rfl
+  · exact (update_ids m i a v p hp).1
   · rfl
 
 theorem result_ids {R : Type} (m : Model R) (i : Nat) (r : Result) :
@@ -427,10 +486,17 @@ theorem guard_nodup {R : Type} (m : Model R) (i : Nat) (a : Action) (j : Nat) (g
     rcases hy with ⟨_, _, rfl⟩
     rcases hx with rfl | rfl <;> simp
 
+theorem update_nodup {R : Type} (m : Model R) (i : Nat) (a : Action) (v : Nat) :
+    ((updateMutants m i a v).map Prod.fst).Nodup := by
+  simp only [updateMutants, List.map_cons, List.map_map]
+  apply List.nodup_cons.2
+  refine ⟨by simp, ?_⟩
+  apply List.pairwise_map.2
+  exact (rowsOf_nodup a v).imp (by intro x y h e; simp [Function.comp] at e; exact h e)
+
 theorem action_nodup {R : Type} (m : Model R) (i : Nat) (a : Action) (ha : a.assigned.Nodup) :
     ((actionMutants m i a).map Prod.fst).Nodup := by
-  simp only [actionMutants, List.map_append, List.map_flatMap, List.map_map, List.map_cons,
-    List.map_nil]
+  simp only [actionMutants, List.map_append, List.map_flatMap, List.map_cons, List.map_nil]
   unfold List.Nodup
   rw [List.pairwise_append, List.pairwise_append]
   refine ⟨⟨?_, ?_, ?_⟩, by simp, ?_⟩
@@ -444,21 +510,29 @@ theorem action_nodup {R : Type} (m : Model R) (i : Nat) (a : Action) (ha : a.ass
     have h1 := (guard_ids m i a j g p hp).2
     have h2 := (guard_ids m i a j' g' q hq).2
     rw [e] at h1; rw [h1] at h2; cases h2; exact hne rfl
-  · apply List.pairwise_map.2
-    exact ha.imp (by intro x y h e; simp [Function.comp] at e; exact h e)
+  · rw [List.pairwise_flatMap]
+    refine ⟨fun v _ => update_nodup m i a v, ha.imp ?_⟩
+    intro v w hne x hx y hy e
+    simp only [List.mem_map] at hx hy
+    obtain ⟨p, hp, rfl⟩ := hx; obtain ⟨q, hq, rfl⟩ := hy
+    have h1 := (update_ids m i a v p hp).2.2
+    have h2 := (update_ids m i a w q hq).2.2
+    rw [e] at h1; rw [h1] at h2; cases h2; exact hne rfl
   · intro x hx y hy e
     simp only [List.mem_flatMap, List.mem_map] at hx hy
     obtain ⟨⟨g, j⟩, _, p, hp, rfl⟩ := hx
-    obtain ⟨v, _, rfl⟩ := hy
-    have := (guard_ids m i a j g p hp).2
-    simp only [Function.comp] at e; rw [e] at this; simp [Id.guard] at this
+    obtain ⟨v, _, q, hq, rfl⟩ := hy
+    have h1 := (guard_ids m i a j g p hp).2
+    have h2 := (update_ids m i a v q hq).2.1
+    rw [e, h2] at h1; cases h1
   · intro x hx y hy e
     simp only [List.mem_append, List.mem_flatMap, List.mem_map] at hx
     simp at hy; subst hy
-    rcases hx with ⟨⟨g, j⟩, _, p, hp, rfl⟩ | ⟨v, _, rfl⟩
+    rcases hx with ⟨⟨g, j⟩, _, p, hp, rfl⟩ | ⟨v, _, p, hp, rfl⟩
     · have := (guard_ids m i a j g p hp).2
       rw [e] at this; simp [Id.guard] at this
-    · simp [Function.comp] at e
+    · have := (update_ids m i a v p hp).2.2
+      rw [e] at this; simp [Id.var] at this
 
 theorem result_nodup {R : Type} (m : Model R) (i : Nat) (r : Result) (hr : r.assigned.Nodup) :
     ((resultMutants m i r).map Prod.fst).Nodup := by

@@ -100,6 +100,63 @@ fn no_value(arm: &Expr) -> Expr {
     }
 }
 
+/// The rows that a checked assignment of `relation` changes at most in one
+/// step: those of one arm of a conditional. `None` for an assignment of
+/// another form than `lowered` gives, which may come from any source.
+pub(super) fn changed(relation: &str, value: &Expr) -> Option<usize> {
+    match value {
+        Expr::Name(name) => (name == relation).then_some(0),
+        Expr::If(_, yes, no) => Some(changed(relation, yes)?.max(changed(relation, no)?)),
+        _ => Some(chain(relation, value)?.len()),
+    }
+}
+
+/// `value` without the row `row` of each arm that has as many.
+pub(super) fn without(relation: &str, value: &Expr, row: usize) -> Expr {
+    if let Expr::If(condition, yes, no) = value {
+        let arm = |arm| Box::new(without(relation, arm, row));
+        return Expr::If(condition.clone(), arm(yes), arm(no));
+    }
+    match chain(relation, value) {
+        Some(mut rows) if row < rows.len() => {
+            rows.remove(row);
+            lowered(relation, rows)
+        }
+        _ => value.clone(),
+    }
+}
+
+/// The rows of `withoutKeys(r, k1 + k2) + k1 -> e1 + k2 -> e2`.
+fn chain(relation: &str, value: &Expr) -> Option<Vec<(Expr, Expr)>> {
+    let (mut rows, mut rest) = (Vec::new(), value);
+    let (all, removed) = loop {
+        match rest {
+            Expr::Binary(SetOp::Union | SetOp::SetUnion, left, row) => {
+                let Expr::Binary(SetOp::Product, key, value) = row.as_ref() else {
+                    return None;
+                };
+                rows.push((key.as_ref().clone(), value.as_ref().clone()));
+                rest = left;
+            }
+            Expr::Binary(SetOp::WithoutKeys, all, removed) => break (all, removed),
+            _ => return None,
+        }
+    };
+    rows.reverse();
+    let mut keys = removed.as_ref();
+    for (key, _) in rows.iter().skip(1).rev() {
+        let Expr::Binary(SetOp::Union | SetOp::SetUnion, left, last) = keys else {
+            return None;
+        };
+        if last.as_ref() != key {
+            return None;
+        }
+        keys = left;
+    }
+    let same = keys == &rows.first()?.0;
+    (same && matches!(all.as_ref(), Expr::Name(name) if name == relation)).then_some(rows)
+}
+
 /// How many rows a checked assignment has at most, those of one arm.
 fn count(value: &Expr) -> usize {
     match value {

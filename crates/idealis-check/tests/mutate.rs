@@ -683,3 +683,214 @@ fn a_result_that_cannot_be_exchanged_is_unknown() {
         }
     );
 }
+
+/// Two behaviors that change a row each, and one that includes both (#416).
+const STORE: &str = "model Store {
+  enum Place = Shelf | Cart | Bin | Box
+  var count: Place -> one Nat
+  var last: one Nat
+  var seen: one Bool
+  init { count = Place -> 1, last = 0, seen = false }
+  behavior take(from: Place) { guard { from.count > 0 } update { count[from] = from.count - 1 } }
+  behavior put(to: Place) { guard { to.count < 2 } update { count[to] = to.count + 1 } }
+  behavior look() { update { seen = true } }
+  behavior move(from: Place, to: Place) MOVE
+  not step take, put, look
+  invariant Few { all p: Place | p.count <= 2 }
+  reachable Emptied { Shelf.count = 0 }
+  transition Takes on move { from.after(count) < from.count }
+  scope Int = 0..2
+}";
+
+/// The mutants of the update of `count` in `move`, by the id after `count`.
+fn row_mutants(model: &idealis_model::Model) -> Vec<(String, idealis_model::Model)> {
+    idealis_check::mutate::mutants(model)
+        .into_iter()
+        .filter_map(|(id, mutant)| {
+            let row = id.strip_prefix("update-drop:move.count")?.to_owned();
+            let checked = idealis_model::validate_checked(mutant).unwrap();
+            Some((row, checked.into_model()))
+        })
+        .collect()
+}
+
+/// The verdict on each question, and the depth of what it found.
+fn answers(model: &idealis_model::Model) -> Vec<String> {
+    let checker = Selection::Named("reference".into());
+    (idealis_check::questions(model).iter())
+        .map(|question| {
+            let report =
+                idealis_check::check(model, &question.name, &checker, Budget::default()).unwrap();
+            let answer = &report.answers[0];
+            format!("{} {:?} {:?}", question.name, answer.verdict, answer.depth)
+        })
+        .collect()
+}
+
+/// #422: a row that no property looks at is a survivor of its own.
+#[test]
+fn each_row_that_a_step_changes_has_a_mutant() {
+    let store = STORE.replace(
+        "MOVE",
+        "includes take(from), put(to) { guard { from != to } }",
+    );
+    let report = report(&store);
+    let killed = |by: &str| Outcome::Killed { by: by.into() };
+    let all = outcome(&report, "update-drop:move.count");
+    assert_eq!(all, &killed("Emptied"));
+    let taken = outcome(&report, "update-drop:move.count#0");
+    assert_eq!(taken, &killed("Emptied"));
+    // Nothing says that `move` puts what it takes.
+    let put = outcome(&report, "update-drop:move.count#1");
+    assert_eq!(put, &Outcome::Survived);
+}
+
+/// #422: the mutant is the model without the row in its source.
+#[test]
+fn a_row_mutant_is_the_model_without_the_row() {
+    // Which values each place may have after a step from `Bin` and from
+    // another place.
+    let mut probes = String::new();
+    for (place, value) in ["Shelf", "Cart", "Bin", "Box"]
+        .iter()
+        .flat_map(|place| (0..3).map(move |value| (place, value)))
+    {
+        for (name, from) in [("Bin", "from != Bin"), ("Other", "from = Bin")] {
+            probes += &format!(
+                "transition {place}{value}{name} on move {{ {place}.after(count) != {value} or {from} }}\n"
+            );
+        }
+        if *place == "Bin" {
+            probes += &format!("transition Last{value} on move {{ after(last) != {value} }}\n");
+        }
+    }
+    let store = STORE.replace("scope Int", &format!("{probes}  scope Int"));
+    let parse = |rows: &str| idealis_model::parse(&store.replace("MOVE", rows)).unwrap();
+    let guard = "guard { from.count > 0, to.count < 2, from != to, Box not in from + to }";
+    // The parts of each step, with the number of the row that a part is.
+    const ALL: usize = usize::MAX;
+    let steps: [&[(usize, &str)]; 8] = [
+        // One block, and rows of included behaviors.
+        &[
+            (ALL, "{ GUARD update {"),
+            (0, "count[from] = 0"),
+            (1, "count[to] = 2"),
+            (2, "count[Box] = 2"),
+            (ALL, "} }"),
+        ],
+        &[
+            (ALL, "includes look()"),
+            (0, ", take(from)"),
+            (1, ", put(to)"),
+            (ALL, "{ GUARD }"),
+        ],
+        &[
+            (ALL, "includes look()"),
+            (0, ", take(from)"),
+            (ALL, "{ GUARD update {"),
+            (1, "count[to] = 2"),
+            (2, "count[Box] = from.count"),
+            (ALL, "} }"),
+        ],
+        // Another assignment reads the rows that are left.
+        &[
+            (ALL, "includes put(Box)"),
+            (1, ", take(from)"),
+            (ALL, "{ GUARD update {"),
+            (2, "count[to] = 2"),
+            (ALL, "last = to.(count') } }"),
+        ],
+        // The block of a conditional, alone and beside other rows. The rows
+        // of two arms with one number do not change in the same step.
+        &[
+            (ALL, "{ GUARD update { if { from = Bin } then { last = 1"),
+            (0, "count[from] = 0"),
+            (1, "count[to] = 2"),
+            (ALL, "} } }"),
+        ],
+        &[
+            (ALL, "{ GUARD update { if { from = Bin } then {"),
+            (0, "count[from] = 0"),
+            (1, "count[to] = 2"),
+            (ALL, "} else {"),
+            (0, "count[to] = 2"),
+            (1, "count[from] = 0"),
+            (2, "count[Box] = 2"),
+            (ALL, "} } }"),
+        ],
+        &[
+            (ALL, "{ GUARD update {"),
+            (0, "count[from] = 0"),
+            (ALL, "if { from = Bin } then { last = 1"),
+            (1, "count[to] = 2"),
+            (ALL, "} else {"),
+            (1, "count[Box] = 2"),
+            (ALL, "} } }"),
+        ],
+        &[
+            (ALL, "{ GUARD update {"),
+            (0, "count[Box] = 0"),
+            (ALL, "match from { Shelf => {"),
+            (1, "count[to] = 2"),
+            (2, "count[Shelf] = 0"),
+            (ALL, "} Cart => {"),
+            (1, "count[to] = 2"),
+            (ALL, "} Bin | Box => { } } } }"),
+        ],
+    ];
+    for step in steps {
+        // The step without the rows of one number.
+        let without = |number: Option<usize>| {
+            let parts = step.iter().filter(|(row, _)| Some(*row) != number);
+            let parts: Vec<&str> = parts.map(|(_, part)| *part).collect();
+            parts.join(" ").replace("GUARD", guard)
+        };
+        let model = parse(&without(None));
+        let mutants = row_mutants(&model);
+        let written = answers(&model);
+        for row in (0..3).filter(|row| step.iter().any(|(other, _)| other == row)) {
+            let id = format!("#{row}");
+            let mutant = (mutants.iter())
+                .find(|(other, _)| *other == id)
+                .unwrap_or_else(|| panic!("no {id} in {step:?}"));
+            // An included behavior that is gone has no guard either, so the
+            // guards of the step stay in it.
+            let expected = answers(&parse(&without(Some(row))));
+            assert_eq!(answers(&mutant.1), expected, "{id} of {step:?}");
+            assert_ne!(written, expected, "{id} of {step:?} is not seen");
+        }
+        // The mutants are the same for the IR.
+        let ir = serde_json::to_string(&idealis_check::ir::to_ir(&model).unwrap()).unwrap();
+        let (back, _) = idealis_check::ir::parse(&ir).unwrap();
+        let ids = |mutants: Vec<(String, idealis_model::Model)>| -> Vec<String> {
+            mutants.into_iter().map(|(id, _)| id).collect()
+        };
+        assert_eq!(ids(row_mutants(&back)), ids(mutants), "{step:?}");
+    }
+}
+
+/// #422: one row is the whole update, and another form is no row.
+#[test]
+fn an_update_of_one_row_has_one_mutant() {
+    for update in [
+        "count[from] = 0",
+        "if { from = Bin } then { count[from] = 0 } else { count[to] = 0 }",
+        "count = Place -> 0",
+        "count = count ++ from -> 0 ++ to -> 1",
+        "count = withoutKeys(count, from + to) + from -> 1",
+    ] {
+        let guard = "guard { from.count > 0, to.count < 2, from != to }";
+        let store = STORE.replace("MOVE", &format!("{{ {guard} update {{ {update} }} }}"));
+        let mutants = row_mutants(&idealis_model::parse(&store).unwrap());
+        assert_eq!(mutants.len(), 1, "{update}: {}", mutants[1].0);
+        assert_eq!(mutants[0].0, "");
+    }
+    // The form that rows are read as, written by hand.
+    let by_hand = STORE.replace(
+        "MOVE",
+        "{ guard { from != to } update { count = withoutKeys(count, from + to) + from -> 1 + to -> 0 } }",
+    );
+    let mutants = row_mutants(&idealis_model::parse(&by_hand).unwrap());
+    let ids: Vec<&str> = mutants.iter().map(|(id, _)| id.as_str()).collect();
+    assert_eq!(ids, ["", "#0", "#1"]);
+}
