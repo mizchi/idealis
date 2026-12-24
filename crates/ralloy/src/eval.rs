@@ -114,9 +114,22 @@ pub(crate) fn arrow_admits(
     space: &[Vec<u8>],
     left: u64,
     right: u64,
+    arrow: (Mult, Mult),
+) -> bool {
+    arrow_admits_tuples(
+        || bits(mask).map(|index| space[index as usize].as_slice()),
+        left,
+        right,
+        arrow,
+    )
+}
+/// `arrow_admits` over the column tuples `selected` gives.
+pub(crate) fn arrow_admits_tuples<'a, I: Iterator<Item = &'a [u8]>>(
+    selected: impl Fn() -> I,
+    left: u64,
+    right: u64,
     (m, n): (Mult, Mult),
 ) -> bool {
-    let selected = || bits(mask).map(|index| &space[index as usize]);
     bits(left).all(|atom| {
         admits(
             n,
@@ -153,6 +166,10 @@ pub(crate) struct World {
     pub fields: Vec<Vec<u64>>,
     /// The column tuples a field of several columns can relate an owner to.
     pub spaces: Vec<Option<Vec<Vec<u8>>>>,
+    /// The tuples, owner first, of a field whose column product exceeds
+    /// the 64-bit rows of `fields`. Only the instance check reads such a
+    /// field (SAT solves it, the enumerator does not).
+    pub wide: BTreeMap<usize, BTreeSet<Vec<u8>>>,
 }
 impl World {
     pub fn new(bitwidth: usize) -> Self {
@@ -171,6 +188,7 @@ impl World {
             ]),
             fields: Vec::new(),
             spaces: Vec::new(),
+            wide: BTreeMap::new(),
         }
     }
     /// The product of the column signatures, in lexicographic order.
@@ -192,6 +210,9 @@ impl World {
         space
     }
     fn field(&self, index: usize, arity: usize) -> Relation {
+        if let Some(tuples) = self.wide.get(&index) {
+            return Relation::Nary(arity, tuples.clone());
+        }
         match &self.spaces[index] {
             None => Relation::Binary(self.fields[index].clone()),
             Some(space) => Relation::Nary(
