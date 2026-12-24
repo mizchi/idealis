@@ -2,6 +2,8 @@
 
 実験の実装・計測・再生は [experiments/](experiments/)、回帰テストは [tests/](../tests/)、固定入力・期待値は [fixtures/](../fixtures/) に置く。実行時にケースを生成するコードは実験に含める。保存済みの計画・実行結果・考察は記録時のパスを保持する。
 
+[0184: SATの2段目で、CNFのゲートの変数を有界変数消去で消す](iterations/0184-ralloy-variable-elimination.md)は、#205の1段目として、ralloyのCDCLに入力でない変数のSatELite式の消去を足し、0144aの2段目だけで使った。予算100,000,000で、`buffer` #2は32,919,270から16,360,672、#4は11,356,557から5,266,826、`addressBook3d` #4は14,378,438から8,165,083 workになった。予算5,000,000で答えの変わったcommandはない。人工故障3件はすべて検出した。速度は`core-iff-implies`（確認組1.271）と`core-preds`（1.117）が閾値1.1を超え、`hold`。消去の動かない1段目でも遅くなったので、変更を外し、1段目の経路を基準と同じに保つ0184aで測り直す。
+
 [0183: util/orderingの全順序を、SATで1本の鎖に固定する](iterations/0183-ralloy-fixed-orders.md)は、ralloyのSATで、`util/ordering`の`first`・`next`を、Kodkodの`breakTotalOrder`と同じく番号順の鎖の定数にし、そのsigを0144のlex-leaderから外した。固定するのは、最上位・静的・exactで子のないsigの順序だけである。upstreamでAlloyと一致するモデルは51から52になった（`opt_spantree`。#1は10,335,355から712,503 work）。食い違いは0のまま。人工故障は、条件を外しても振る舞いが変わらない1件（等価な変異）を除いて検出した。速度は13ケースすべてで両組の比が1.1以下で、`adopt`。途中で見つかった、instanceの検査がtuple空間64を超えるfieldを読めない問題は#418で直した。
 
 [0182: Blood の所有権規則](iterations/0182-blood-ownership.md)は、[Blood](https://github.com/anomalyco/blood) の所有権規則のうち8つを `.ideal` に書き、モデルから作ったプログラムを実物の検査器 v0.0.21 に渡して受理・拒否を比べた。文書の例題16件、長さ3までの全列挙38,942件、状態を網羅する列の標本10万件（seed 2つ）で不一致は0件。規則を外した検査器と誤りを入れた検査器の9種は、どれも同じ集合で見分けられた。plan の基準では `adopt`（ほかの処理系の検査器に使う別の計画を立てる）。新しいバグは見つけておらず、ループ・要素・view を持つ構造体・閉包などは対象外。

@@ -815,3 +815,8 @@
 {"runId":"0183-ralloy-r1-candidate-confirmation","kind":"ralloy-criterion","plan":"0183-ralloy-fixed-orders","stage":"candidate-confirmation","status":"complete","binary":"eae365e61529401349236079de0fd160581d81bd3d41368de3d39edfac8c2934"}
 {"runId":"0183-ralloy-r1-baseline-confirmation","kind":"ralloy-criterion","plan":"0183-ralloy-fixed-orders","stage":"baseline-confirmation","status":"complete","binary":"2aa595ef0a5a59e4483028cb5e36351ad77cb6777559551df334001ee121ff25"}
 {"runId":"0183-ralloy-r1-comparison","kind":"ralloy-comparison","plan":"0183-ralloy-fixed-orders","status":"complete","decision":"adopt"}
+{"runId":"0184-ralloy-r1-baseline-development","kind":"ralloy-criterion","plan":"0184-ralloy-variable-elimination","stage":"baseline-development","status":"complete","binary":"b0e9cb2400768a3184b8ac5ce77e1b76034ef0a2192b261e3efdac30a0e07e8c"}
+{"runId":"0184-ralloy-r1-candidate-development","kind":"ralloy-criterion","plan":"0184-ralloy-variable-elimination","stage":"candidate-development","status":"complete","binary":"2ba3f516813d73e99dec219bd99da12e3bd80c41456fb41c3e64df57b8b96ffa"}
+{"runId":"0184-ralloy-r1-candidate-confirmation","kind":"ralloy-criterion","plan":"0184-ralloy-variable-elimination","stage":"candidate-confirmation","status":"complete","binary":"2ba3f516813d73e99dec219bd99da12e3bd80c41456fb41c3e64df57b8b96ffa"}
+{"runId":"0184-ralloy-r1-baseline-confirmation","kind":"ralloy-criterion","plan":"0184-ralloy-variable-elimination","stage":"baseline-confirmation","status":"complete","binary":"b0e9cb2400768a3184b8ac5ce77e1b76034ef0a2192b261e3efdac30a0e07e8c"}
+{"runId":"0184-ralloy-r1-comparison","kind":"ralloy-comparison","plan":"0184-ralloy-variable-elimination","status":"complete","decision":"hold"}
