@@ -639,3 +639,89 @@ fn validate_reads_range_sorted_values_and_keys() {
         r#"{"state":{"now":1,"pm":{"1":null,"2":null},"pub":[1]}}"#
     );
 }
+
+/// `=` and `!=` after a left side that starts with a number (#431): each
+/// checker answers as for the same comparison with that side in parentheses,
+/// or as the right side.
+#[test]
+fn a_comparison_may_start_with_a_key_written_as_a_number() {
+    let model = |formula: &str| {
+        format!(
+            "model Shelf {{
+  entity Slot = 1..3
+  enum Item = Tea | Rice
+  data Box = {{ item: Item, full: Bool }}
+  var held: Slot -> one Item
+  var spare: Slot -> lone Item
+  var kinds: Slot -> set Item
+  var box: Slot -> one Box
+  var on: Slot -> one Bool
+  var count: Slot -> lone Nat
+  var counts: set Nat
+  var near: Slot -> set Slot
+  init {{
+    held = Slot -> Tea, no spare, no kinds, box = Slot -> Box {{ item: Tea, full: false }}
+    on = Slot -> false, no count, no counts, no near
+  }}
+  behavior put(to: Slot, item: Item) {{
+    update {{
+      held[to] = item
+      spare[to] = item
+      kinds = kinds + to -> item
+      box[to] = Box {{ item: item, full: true }}
+      on[to] = true
+      count[to] = 2
+      counts = {{0, 2}}
+      near = near + to -> 1 + to -> 2
+    }}
+  }}
+  invariant I {{ {formula} }}
+  scope Int = 0..3
+}}\n"
+        )
+    };
+    for (index, (new, old)) in [
+        ("1.held = Tea", "Tea = 1.held"),
+        ("1.held = 2.held", "(1.held) = 2.held"),
+        ("1.spare != Rice", "Rice != 1.spare"),
+        ("1.spare = none", "no 1.spare"),
+        (
+            "1.kinds = none or 2.kinds != {Tea, Rice}",
+            "no 1.kinds or {Tea, Rice} != 2.kinds",
+        ),
+        (
+            "1.box != Box { item: Rice, full: true }",
+            "Box { item: Rice, full: true } != 1.box",
+        ),
+        ("1.box.item != Rice", "Rice != 1.box.item"),
+        ("not 1.on", "(1.on) = false"),
+        ("1.count = none", "no 1.count"),
+        (
+            "some 1.count implies 2 != 1.count",
+            "some 1.count implies (1.count) != 2",
+        ),
+        ("#counts != 0", "0 = #counts implies false"),
+        ("1.near != {1, 2}", "{1, 2} != 1.near"),
+        ("0 = counts or no counts", "counts = 0 or no counts"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let answers = |form: &str, formula: &str| {
+            let path = write(&format!("number-{index}-{form}"), &model(formula));
+            outcomes(&report(&path), "", "I")
+        };
+        let written = answers("new", new);
+        assert_eq!(written, answers("old", old), "{new}");
+        let reference = verdict(&written, "reference");
+        assert!(
+            reference.starts_with("reference violated"),
+            "{new}: {reference}"
+        );
+        // The IR is checked again when it is read.
+        let checked = idealis_model::parse(&model(new)).unwrap();
+        let ir = idealis_check::ir::to_ir(&checked).unwrap();
+        let read = idealis_check::ir::from_ir(&ir).unwrap();
+        assert_eq!(idealis_check::ir::to_ir(&read).unwrap(), ir, "{new}");
+    }
+}

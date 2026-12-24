@@ -1271,7 +1271,8 @@ impl<'a> Rename<'a> {
 
     fn formula(&self, formula: &mut Formula) -> Result<(), Capture> {
         match formula {
-            Formula::Compare(_, left, right) | Formula::BesideConnective(_, left, right, _) => {
+            Formula::BesideConnective(comparison, _) => self.formula(comparison),
+            Formula::Compare(_, left, right) => {
                 self.expr(left)?;
                 self.expr(right)
             }

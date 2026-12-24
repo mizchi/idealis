@@ -326,6 +326,25 @@ pub enum Int {
     #[doc(hidden)]
     LocatedValue(Expr, usize),
 }
+impl Int {
+    /// The same value as an expression, undoing `Parser::int`.
+    fn expression(self) -> Expr {
+        match self {
+            Int::Count(counted) => Expr::Count(Box::new(counted)),
+            Int::Literal(value) => Expr::Literal(value),
+            Int::Value(value) | Int::LocatedValue(value, _) => value,
+        }
+    }
+    fn take(&mut self) -> Expr {
+        std::mem::replace(self, Int::Literal(0)).expression()
+    }
+    fn start(&self) -> Option<usize> {
+        match self {
+            Int::LocatedValue(_, start) => Some(*start),
+            _ => None,
+        }
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Quantifier {
     All,
@@ -346,12 +365,12 @@ pub enum Formula {
     /// `all x: S | p`: the variable, its sort, the set expression bounding
     /// it (`None`: every atom of the sort; #242), and the body.
     Quantified(Quantifier, String, String, Option<Box<Expr>>, Box<Formula>),
-    /// `a = b` or `a != b` written beside `and`, `or` or `implies` without
-    /// parentheses, as parsed (#323), with the offset of the operator.
-    /// Removed by type checking: an ordinary comparison unless both sides
-    /// are Bool, where it reads two ways and is an error.
+    /// The comparison `a = b` or `a != b` written beside `and`, `or` or
+    /// `implies` without parentheses, as parsed (#323), with the offset of
+    /// the operator. Removed by type checking: an ordinary comparison unless
+    /// both sides are Bool, where it reads two ways and is an error.
     #[doc(hidden)]
-    BesideConnective(Compare, Expr, Expr, usize),
+    BesideConnective(Box<Formula>, usize),
 }
 impl Formula {
     /// `false`: the negated empty conjunction.
@@ -4670,6 +4689,9 @@ impl Parser {
                 Expr::Binary(SetOp::Union | SetOp::Difference, a, b) => ranged(a) || ranged(b),
                 _ => false,
             };
+        // What a key reads need not be an integer: `1.held = Tea`, and
+        // `1.on` on its own (#431).
+        let keyed = matches!(left, Expr::Binary(SetOp::Join, ..));
         let ordering = match self.peek() {
             "<" => Some(IntCompare::Less),
             "<=" => Some(IntCompare::LessEqual),
@@ -4680,24 +4702,35 @@ impl Parser {
             _ => None,
         };
         if let Some(operator) = ordering {
+            let operator_at = self.offsets[self.position];
             self.position += 1;
             let right_start = self.offsets.get(self.position).copied();
-            let right_nodes = self.nodes;
-            let right = self.expression(0)?;
             if matches!(operator, IntCompare::Equal | IntCompare::NotEqual) {
-                return Ok(Formula::Ints(
+                let right = self.compared_value()?;
+                let comparison = Formula::Ints(
                     operator,
                     Self::int(left, left_start),
                     Self::int(right, right_start),
-                ));
+                );
+                return Ok(if keyed && self.beside_connective(left_index) {
+                    Formula::BesideConnective(Box::new(comparison), operator_at)
+                } else {
+                    comparison
+                });
             }
+            let right_nodes = self.nodes;
+            let right = self.expression(0)?;
             return self.order_chain(
                 operator,
                 Self::int(left, left_start),
                 (right, right_start, self.nodes - right_nodes),
             );
         }
-        if integer && self.peek() != "in" && !(self.peek() == "not" && self.peek_at(1) == "in") {
+        if integer
+            && !keyed
+            && self.peek() != "in"
+            && !(self.peek() == "not" && self.peek_at(1) == "in")
+        {
             return Err(Error::syntax(format!(
                 "expected an integer comparison, got {:?}",
                 self.peek()
@@ -4741,23 +4774,23 @@ impl Parser {
             Compare::Equal | Compare::NotEqual => self.compared_value()?,
             _ => self.expression(0)?,
         };
-        let beside = |token: &str| matches!(token, "and" | "or" | "implies");
-        if matches!(operator, Compare::Equal | Compare::NotEqual)
-            && (beside(self.peek())
-                || left_index > 0 && beside(self.tokens[left_index - 1].as_str()))
-        {
-            // `flag = a or b` assigns `a or b` in `update` but reads
-            // `(flag = a) or b` here. Only the type checker knows whether
-            // both sides are Bool, so it decides (#323). `iff` is left out:
-            // for Bool values `=` is `iff`, so both groupings agree.
-            return Ok(Formula::BesideConnective(
-                operator,
-                left,
-                right,
-                equality_at,
-            ));
-        }
-        Ok(Formula::Compare(operator, left, right))
+        let equality = matches!(operator, Compare::Equal | Compare::NotEqual);
+        let comparison = Formula::Compare(operator, left, right);
+        Ok(if equality && self.beside_connective(left_index) {
+            Formula::BesideConnective(Box::new(comparison), equality_at)
+        } else {
+            comparison
+        })
+    }
+
+    /// Whether the comparison just read, from the token at `first`, has a
+    /// connective beside it. `flag = a or b` assigns `a or b` in `update` but
+    /// reads `(flag = a) or b` here. Only the type checker knows whether both
+    /// sides are Bool, so it decides (#323). `iff` is left out: for Bool
+    /// values `=` is `iff`, so both groupings agree.
+    fn beside_connective(&self, first: usize) -> bool {
+        let connective = |token: &str| matches!(token, "and" | "or" | "implies");
+        connective(self.peek()) || first > 0 && connective(self.tokens[first - 1].as_str())
     }
 
     /// `a < b <= c` (#323): the comparisons of a chain in one direction,
@@ -5578,6 +5611,9 @@ impl Type {
             Type::Pair(from, to) => format!("{from} -> {to}"),
         }
     }
+}
+fn literal_type(value: i64) -> Type {
+    Type::Set(if value >= 0 { NAT } else { INT }.to_owned())
 }
 /// Names bound by parameters and quantifiers, with their sorts.
 type Bound = BTreeMap<String, String>;
@@ -7090,6 +7126,141 @@ impl Checker<'_> {
             operator.symbol()
         )))
     }
+    /// Whether one side of a comparison is `#e`, written or bound (#282).
+    fn counts(&self, int: &Int) -> bool {
+        match int {
+            Int::Count(_) => true,
+            Int::Value(Expr::Name(name)) | Int::LocatedValue(Expr::Name(name), _) => self
+                .binding(name)
+                .is_some_and(|(value, ..)| matches!(value.expression, Expr::Count(_))),
+            _ => false,
+        }
+    }
+    /// Checks one side of a comparison that is a count or an integer
+    /// literal; `None`, unchecked, for any other. A literal compared with a
+    /// count needs no `scope Int`.
+    fn count_or_literal(
+        &self,
+        int: &mut Int,
+        counts: bool,
+        bound: &Bound,
+        vars: bool,
+    ) -> Result<Option<Type>, Error> {
+        // A literal argument (#266), or a binding or parameterless derive of
+        // a literal or a count (#282), compared in place of its name reads as
+        // the literal or count written there, so the checked model is the one
+        // written out by hand.
+        if let Int::Value(Expr::Name(name)) | Int::LocatedValue(Expr::Name(name), _) = int
+            && let Some((value, _, _)) = self.binding(name)
+        {
+            match value.expression {
+                Expr::Literal(literal) => *int = Int::Literal(literal),
+                Expr::Count(_) => {
+                    // The binding expands, charged to its budget, to the
+                    // checked `#e`.
+                    let mut value = int.take();
+                    self.comparison_operand(&mut value, bound, vars)?;
+                    let Expr::Count(counted) = value else {
+                        unreachable!("a count binding expands to a count");
+                    };
+                    *int = Int::Count(*counted);
+                    return Ok(Some(Type::Set(INT.to_owned())));
+                }
+                _ => {}
+            }
+        }
+        match int {
+            Int::Count(expression) => {
+                self.expression(expression, bound, vars)?;
+                Ok(Some(Type::Set(INT.to_owned())))
+            }
+            Int::Literal(_) if !counts && self.model.scope.ints.is_none() => {
+                Err(Error::kind("an integer value needs a scope Int = lo..hi"))
+            }
+            Int::Literal(value) => Ok(Some(literal_type(*value))),
+            Int::Value(_) | Int::LocatedValue(..) => Ok(None),
+        }
+    }
+    /// `error` about the side of a comparison that starts at `start`.
+    fn at_operand(&self, start: Option<usize>, error: Error) -> Error {
+        if start.is_some() && self.operand_error.get().is_none() {
+            self.operand_error.set(start);
+        }
+        error
+    }
+    /// `=` or `!=` with a left side that starts as an integer does (`1.r`,
+    /// `1 + n`, `#s`). Between two integers it stays as it is, and each side
+    /// is exactly one. Of other values, or where a side may hold several
+    /// integers, it compares sets as after a left side that starts with a
+    /// name: that comparison is returned (#431).
+    fn integer_equality(
+        &self,
+        operator: IntCompare,
+        left: &mut Int,
+        right: &mut Int,
+        bound: &Bound,
+        vars: bool,
+    ) -> Result<Option<Formula>, Error> {
+        let operator = match operator {
+            IntCompare::Equal => Compare::Equal,
+            _ => Compare::NotEqual,
+        };
+        if let Int::Value(value) | Int::LocatedValue(value, _) = left
+            && self.awaits_type(value, bound)
+        {
+            let mut sets = Formula::Compare(operator, left.take(), right.take());
+            self.formula(&mut sets, bound, vars)?;
+            return Ok(Some(sets));
+        }
+        let starts = [left.start(), right.start()];
+        let counts = self.counts(left) || self.counts(right);
+        let left_type = self.equal_side(left, None, counts, bound, vars)?;
+        let right_type = self.equal_side(right, Some(&left_type), counts, bound, vars)?;
+        let mut integers = left_type.numeric(self.model) && right_type.numeric(self.model);
+        for side in [&*left, &*right] {
+            if let Int::Value(value) = side {
+                integers &= self.singular(value, bound) || self.at_most_one(value, bound);
+            }
+        }
+        if !integers {
+            self.same(left_type, right_type, "comparison")
+                .map_err(|error| self.at_operand(starts[0].or(starts[1]), error))?;
+            return Ok(Some(Formula::Compare(operator, left.take(), right.take())));
+        }
+        for (side, start) in [&*left, &*right].into_iter().zip(starts) {
+            if let Int::Value(value) = side {
+                self.integer(value, bound, "an integer comparison")
+                    .map_err(|error| self.at_operand(start, error))?;
+            }
+        }
+        Ok(None)
+    }
+    /// The type of one side of `=` or `!=`, the right one with that of the
+    /// left. The side is a count, a literal or a `Value` after it.
+    fn equal_side(
+        &self,
+        side: &mut Int,
+        left: Option<&Type>,
+        counts: bool,
+        bound: &Bound,
+        vars: bool,
+    ) -> Result<Type, Error> {
+        // `1.price = 2` makes the literal a value of the `data` on the left.
+        if left.is_none_or(|left| left.numeric(self.model))
+            && let Some(ty) = self.count_or_literal(side, counts, bound, vars)?
+        {
+            return Ok(ty);
+        }
+        let start = side.start();
+        let mut value = side.take();
+        let ty = match left {
+            Some(left) => self.expecting(&mut value, left, bound, vars),
+            None => self.expression(&mut value, bound, vars),
+        };
+        let ty = ty.map_err(|error| self.at_operand(start, error))?;
+        *side = Int::Value(value);
+        Ok(ty)
+    }
     /// Checks one side of an order comparison; `Some` with the enum when it
     /// is a member of an ordered one (#388).
     fn comparison_operand(
@@ -7202,8 +7373,7 @@ impl Checker<'_> {
             IntCompare::LessEqual => IntCompare::GreaterEqual,
             IntCompare::Greater => IntCompare::Less,
             IntCompare::GreaterEqual => IntCompare::LessEqual,
-            IntCompare::Equal => return Formula::Compare(Compare::Equal, left, right),
-            IntCompare::NotEqual => return Formula::Compare(Compare::NotEqual, left, right),
+            IntCompare::Equal | IntCompare::NotEqual => unreachable!("only an order is read"),
         };
         let members = self.declared_members(sort);
         let named = |expression: &Expr| match expression {
@@ -7355,7 +7525,7 @@ impl Checker<'_> {
                 if self.model.scope.ints.is_none() {
                     return Err(Error::kind("an integer value needs a scope Int = lo..hi"));
                 }
-                Type::Set(if *value >= 0 { NAT } else { INT }.to_owned())
+                literal_type(*value)
             }
             Expr::Count(counted) => {
                 self.expression(counted, bound, vars)?;
@@ -8252,12 +8422,12 @@ impl Checker<'_> {
     fn formula(&self, formula: &mut Formula, bound: &Bound, vars: bool) -> Result<(), Error> {
         match formula {
             Formula::BesideConnective(..) => {
-                let Formula::BesideConnective(operator, left, right, at) =
+                let Formula::BesideConnective(comparison, at) =
                     std::mem::replace(formula, Formula::And(Vec::new()))
                 else {
                     unreachable!("matched a comparison beside a connective");
                 };
-                *formula = Formula::Compare(operator, left, right);
+                *formula = *comparison;
                 self.formula(formula, bound, vars)?;
                 if let Formula::Compare(_, left, _) = formula
                     && self.expression(&mut left.clone(), bound, vars)?
@@ -8315,6 +8485,11 @@ impl Checker<'_> {
                 };
                 self.same(left, right, "comparison")?;
             }
+            Formula::Ints(operator @ (IntCompare::Equal | IntCompare::NotEqual), left, right) => {
+                if let Some(sets) = self.integer_equality(*operator, left, right, bound, vars)? {
+                    *formula = sets;
+                }
+            }
             Formula::Ints(operator, left, right) => {
                 let shared = |int: &Int| match int {
                     Int::Value(side) | Int::LocatedValue(side, _) => {
@@ -8326,70 +8501,17 @@ impl Checker<'_> {
                     *formula = self.shared_comparison(*operator, left, right, bound, vars)?;
                     return Ok(());
                 }
-                // A literal argument (#266), or a binding or parameterless
-                // derive of a literal or a count (#282), compared in place of
-                // its name reads as the literal or count written there, so the
-                // checked model is the one written out by hand.
-                let mut bound_counts = [false; 2];
-                for (int, count) in [&mut *left, &mut *right].into_iter().zip(&mut bound_counts) {
-                    if let Int::Value(Expr::Name(name)) | Int::LocatedValue(Expr::Name(name), _) =
-                        int
-                        && let Some((value, _, _)) = self.binding(name)
-                    {
-                        match value.expression {
-                            Expr::Literal(literal) => *int = Int::Literal(literal),
-                            Expr::Count(_) => *count = true,
-                            _ => {}
-                        }
-                    }
-                }
-                let counts = matches!(left, Int::Count(_))
-                    || matches!(right, Int::Count(_))
-                    || bound_counts.contains(&true);
+                let counts = self.counts(left) || self.counts(right);
                 let mut enums = [None, None];
-                let sides = [&mut *left, &mut *right].into_iter().zip(bound_counts);
-                for ((int, count), member) in sides.zip(&mut enums) {
-                    match int {
-                        Int::Value(expression) | Int::LocatedValue(expression, _) if count => {
-                            // The binding expands, charged to its budget,
-                            // to the checked `#e`.
-                            self.comparison_operand(expression, bound, vars)?;
-                            let Expr::Count(counted) = std::mem::replace(expression, Expr::None)
-                            else {
-                                unreachable!("a count binding expands to a count");
-                            };
-                            *int = Int::Count(*counted);
-                            continue;
-                        }
-                        _ => {}
+                for (int, member) in [&mut *left, &mut *right].into_iter().zip(&mut enums) {
+                    if (self.count_or_literal(int, counts, bound, vars)?).is_some() {
+                        continue;
                     }
-                    match int {
-                        Int::Count(expression) => {
-                            self.expression(expression, bound, vars)?;
-                        }
-                        Int::Literal(_) => {
-                            if !counts && self.model.scope.ints.is_none() {
-                                return Err(Error::kind(
-                                    "an integer value needs a scope Int = lo..hi",
-                                ));
-                            }
-                        }
-                        Int::Value(expression) => {
-                            *member = self.comparison_operand(expression, bound, vars)?;
-                        }
-                        Int::LocatedValue(expression, offset) => {
-                            match self.comparison_operand(expression, bound, vars) {
-                                Ok(sort) => *member = sort,
-                                Err(error) => {
-                                    if self.operand_error.get().is_none() {
-                                        self.operand_error.set(Some(*offset));
-                                    }
-                                    return Err(error);
-                                }
-                            }
-                            *int = Int::Value(std::mem::replace(expression, Expr::None));
-                        }
-                    }
+                    let start = int.start();
+                    let mut value = int.take();
+                    *member = (self.comparison_operand(&mut value, bound, vars))
+                        .map_err(|error| self.at_operand(start, error))?;
+                    *int = Int::Value(value);
                 }
                 match (enums, &mut *left, &mut *right) {
                     ([None, None], ..) => {}
@@ -9352,19 +9474,12 @@ fn prepare_configs(
                 Formula::Compare(Compare::Equal, target, value) => (target, value),
                 Formula::Empty(target) => (target, Expr::None),
                 // `1 = k`, `-1 = k` and `#s = k` parse as integer comparisons
-                // because they start like an integer; undo `Parser::int`.
+                // because they start like an integer.
                 Formula::Ints(
                     IntCompare::Equal,
                     value,
                     Int::Value(target) | Int::LocatedValue(target, _),
-                ) if names_relation(model, &target) => (
-                    target,
-                    match value {
-                        Int::Count(counted) => Expr::Count(Box::new(counted)),
-                        Int::Literal(literal) => Expr::Literal(literal),
-                        Int::Value(value) | Int::LocatedValue(value, _) => value,
-                    },
-                ),
+                ) if names_relation(model, &target) => (target, value.expression()),
                 _ => {
                     return Err(fail(at, PIN_FORM.into()));
                 }
@@ -10062,7 +10177,10 @@ fn inspect_formula(
         Int::Literal(_) => Ok(()),
     };
     match f {
-        Formula::Compare(_, l, r) | Formula::BesideConnective(_, l, r, _) => {
+        Formula::BesideConnective(comparison, _) => {
+            inspect_formula(comparison, nodes, depth, names)?;
+        }
+        Formula::Compare(_, l, r) => {
             inspect_expression(l, nodes, depth + 1, names)?;
             inspect_expression(r, nodes, depth + 1, names)?;
         }
