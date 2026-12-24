@@ -92,6 +92,7 @@
 - [x] 1手の別々の場所に書いた行をまとめたモデル（#416）で、4つの検査器が、1つの更新に並べて書いたモデルと同じ判定と深さを返す。キーが重なり値が違う手は `Declarations` の違反になる。ブロックの条件は `coverage` と `branches` に1つずつ出て、分岐マップ v5 が式の中の位置を保存する（v1〜v4 も読み込める）。行を2つ以上変えた関係の1行を値として読む式（`last = to.(count')`、手書きの `to.(withoutKeys(count, a + b) + a -> … + b -> …)` も同じ）にも、4つが同じ答えを返す（#421）。変えた後の関係から行を除いて保存する式（`spare = withoutKeys(count', k)`）も同じ（#425）。[回帰試験](tests/combined_rows.rs) · [書き下したモデルとの比較](tests/what_if.rs)
 - [x] 計算した整数を入れた列（`log = append(log, to.count + 1)`）を保存し、同じ手や性質の中で読むモデルに、参照評価器・明示検査器・rprob が同じ判定と深さを返す（#426）。SAT は列を扱わない。[回帰試験](tests/computed_elements.rs)
 - [x] 値の種類が多い列やレコードを値に持つ関係の1行を書き換えるモデル（`logs[to] = append(to.logs, 1)`、`scope Int` を広げた `slots[to] = to.slots with { left: 1 }`）に、`rprob` が参照評価器・明示検査器と同じ判定と深さを返す（#427）。[回帰試験](tests/numbered_rows.rs)
+- [x] 計算した整数を持つレコード・variant・列を、性質や同じ手の中で比べて読むモデル（`after(note) = Entry { place: to, left: to.count + 1 }`、`at(log', 0).left`）に、参照評価器・明示検査器・rprob が同じ判定と深さを返す（#428）。[回帰試験](tests/computed_values.rs)
 - [x] `select` の変数・型・述語を IR に運び、参照検査器と明示検査器の到達判定を照合する。[回帰試験](tests/ir.rs)
 - [x] SAT は `select` のモデルに、参照評価器と同じ判定を返す（0184）。ガード・更新・性質・個数・`choose` の中の `select`、整数の sort の `select`、値が9個以上の enum を含む。整数の幅は、`choose` の中の数、整数の集合の個数、`scope Int` の外まで動く束縛変数（`all i: 0..7 | i + 1 > 0`）の計算も数えて決める。[整数の回帰試験](tests/sat_integers.rs)全体が64 atom（`World` と整数を含む）を超えるモデルは、探索の前に対応外と答える。[回帰試験](tests/sat_select.rs)
 - [x] `without_keys` を IR に運び、キーが値を共有する場合と削除対象が存在しない場合を参照・明示・SAT の各検査器で照合する。[回帰試験](tests/ir.rs)

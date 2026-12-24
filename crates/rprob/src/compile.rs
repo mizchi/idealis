@@ -1,7 +1,9 @@
 use crate::{
     Action, ActionGroup, BitmapLayout, Check, Compiled, Initial, InitialSearch,
     ParameterizedAction, Toggle, Unsupported, WordTest, WordUpdate, bits, indexed, indexed_rows,
-    indexed_sets, sequences, sparse, temporal, values,
+    indexed_sets,
+    sequences::{self, Item},
+    sparse, temporal, value_sets, values,
 };
 use idealis_syntax::{
     Arith, Compare, Expr, Extremum, Formula, Int, IntCompare, Model, Mult, Phase, Quantifier,
@@ -177,6 +179,8 @@ pub(crate) enum Term {
     ),
     IndexedRow(Arc<indexed_rows::Layout>, Box<Term>, Box<Term>),
     IndexedKeys(Arc<indexed_rows::Layout>, Box<Term>),
+    /// Values read from those that an expression builds (#428).
+    Values(Box<value_sets::Expression>),
 }
 
 pub(crate) struct RowProduct {
@@ -225,6 +229,7 @@ impl Term {
                 left.reads_state() || right.reads_state()
             }
             Self::IndexedKeys(_, rows) => rows.reads_state(),
+            Self::Values(set) => set.reads_state(),
         }
     }
 
@@ -288,6 +293,7 @@ impl Term {
                 layout.row(rows.evaluate(env), key.evaluate(env))
             }
             Self::IndexedKeys(layout, rows) => layout.keys(rows.evaluate(env)),
+            Self::Values(set) => (set.store(env)).expect("atoms read from values have a code"),
         }
     }
 
@@ -320,6 +326,7 @@ impl Term {
                 case.encode(value.evaluate_write(env)?).ok_or(Escape::Scope)
             }
             Self::Sequence(layout, seq) => layout.store(&seq.evaluate(env, layout)),
+            Self::Values(set) => set.store(env),
             Self::WriteProduct(row) => {
                 let keys = row.keys.evaluate(env);
                 if keys == 0 {
@@ -354,19 +361,56 @@ impl Term {
         }
     }
 
-    /// The value as an element of a sequence that an expression builds.
-    pub(crate) fn evaluate_item(&self, env: Environment<'_>) -> sequences::Item {
+    /// The one value of an expression that builds it, with a code or not.
+    pub(crate) fn evaluate_item(&self, env: Environment<'_>) -> Item {
+        let parts = |parts: &[Self]| -> Vec<_> {
+            parts.iter().map(|part| part.evaluate_item(env)).collect()
+        };
         match self {
             Self::EncodeInteger(operand, integers) => {
                 operand.evaluate(env, *integers).item(*integers)
+            }
+            Self::Within(value, ..) => value.evaluate_item(env),
+            Self::Record(layout, fields) => {
+                let parts = parts(fields);
+                let code = layout.encode(parts.iter().map(Item::code));
+                Item::new(code, 0, parts, || Escape::of(fields, env))
+            }
+            Self::Indexed(layout, fields) => {
+                let parts = parts(fields);
+                let code = layout.encode(parts.iter().map(Item::code));
+                Item::new(code, 0, parts, || Escape::of(fields, env))
+            }
+            Self::Variant(case, value) => {
+                let payload = value.evaluate_item(env);
+                let code = payload.code().and_then(|payload| case.encode(payload));
+                let escape = payload.escape().unwrap_or(Escape::Scope);
+                Item::new(code, case.mask, vec![payload], || escape)
+            }
+            Self::Sequence(layout, seq) => {
+                let items = seq.evaluate(env, layout);
+                let stored = layout.store(&items);
+                Item::new(stored.ok(), 0, items, || stored.unwrap_err())
+            }
+            Self::Values(set) => {
+                let first = set.evaluate(env).into_iter().next();
+                first.unwrap_or(Item::Code(0))
             }
             Self::If(condition, yes, no) => {
                 let branch = if condition.evaluate(env) { yes } else { no };
                 branch.evaluate_item(env)
             }
-            _ => match self.evaluate_write(env) {
-                Ok(code) => sequences::Item::Code(code),
-                Err(escape) => sequences::Item::Missing(escape),
+            _ => match (self.evaluate_write(env), self) {
+                (Ok(code), _) => Item::Code(code),
+                // Rows of one key that meet: one of them, as for integers
+                // (#421).
+                (Err(_), Self::Binary(_, left, right)) => {
+                    match (left.evaluate_item(env), right.evaluate_item(env)) {
+                        (Item::Code(0), value) | (value, Item::Code(0)) => value,
+                        (left, right) => left.min(right),
+                    }
+                }
+                (Err(_), _) => unreachable!("a value that is read as a whole has a code"),
             },
         }
     }
@@ -399,6 +443,17 @@ impl Escape {
             (Err(left), Err(right)) => Err(left.max(right)),
             (Err(escape), Ok(_)) | (Ok(_), Err(escape)) => Err(escape),
         }
+    }
+}
+
+/// Whether a set has as many elements as `mult` allows, or none.
+fn counted(mult: Option<Mult>, count: usize) -> bool {
+    match mult {
+        None => count == 0,
+        Some(Mult::One) => count == 1,
+        Some(Mult::Lone) => count <= 1,
+        Some(Mult::Some) => count > 0,
+        Some(Mult::Set) => true,
     }
 }
 
@@ -463,6 +518,7 @@ pub(crate) enum Number {
     Count(Term),
     CountIntegers(Box<IntegerOperand>, Integers),
     CountIndexed(Box<indexed_sets::Expression>),
+    CountValues(Box<value_sets::Expression>),
     SequenceLength(sequences::Encoding, Box<sequences::Expression>),
     Stored(Box<Term>, Integers),
     /// The least of the integers that rows with one key hold (#421). They
@@ -480,6 +536,7 @@ impl Number {
             Self::Count(term) => term.reads_state(),
             Self::CountIntegers(operand, _) | Self::Least(operand, _) => operand.reads_state(),
             Self::CountIndexed(set) => set.reads_state(),
+            Self::CountValues(set) => set.reads_state(),
             Self::Stored(term, _) => term.reads_state(),
             Self::SequenceLength(_, seq) => seq.reads_state(),
             Self::Arithmetic(_, left, right) => left.reads_state() || right.reads_state(),
@@ -495,11 +552,12 @@ impl Number {
             Self::Count(term) => i64::from(term.evaluate(env).count_ones()),
             Self::CountIntegers(operand, integers) => operand.evaluate(env, *integers).len() as i64,
             Self::CountIndexed(set) => set.evaluate(env).len() as i64,
+            Self::CountValues(set) => set.evaluate(env).len() as i64,
             Self::Stored(term, integers) => integers.decode(term.evaluate(env)),
             Self::Least(operand, integers) => {
                 let value = operand.evaluate(env, *integers);
                 match value.item(*integers) {
-                    sequences::Item::Outside(value) => value,
+                    Item::Outside(value) => value,
                     _ => integers.decode(value.bits),
                 }
             }
@@ -545,6 +603,15 @@ pub(crate) enum Predicate {
         Box<indexed_sets::Expression>,
     ),
     IndexedMultiplicity(Option<Mult>, Box<indexed_sets::Expression>),
+    Values(
+        Compare,
+        Box<value_sets::Expression>,
+        Box<value_sets::Expression>,
+    ),
+    /// How many values there are, and none for an empty set.
+    ValueMultiplicity(Option<Mult>, Box<value_sets::Expression>),
+    /// Whether a value has the tag of these tagged bits.
+    ValueTag(Box<value_sets::Expression>, u64),
     Mult(Mult, Term),
     Empty(Term),
     Not(Box<Self>),
@@ -659,6 +726,8 @@ impl Predicate {
             Self::IntegerMultiplicity(_, operand, _) => operand.reads_state(),
             Self::IndexedSets(_, left, right) => left.reads_state() || right.reads_state(),
             Self::IndexedMultiplicity(_, set) => set.reads_state(),
+            Self::Values(_, left, right) => left.reads_state() || right.reads_state(),
+            Self::ValueMultiplicity(_, set) | Self::ValueTag(set, _) => set.reads_state(),
             Self::Not(inner) => inner.reads_state(),
             Self::All(parts) | Self::Any(parts) => parts.iter().any(Self::reads_state),
             Self::Implies(left, right) => left.reads_state() || right.reads_state(),
@@ -710,16 +779,10 @@ impl Predicate {
             }
             Self::Mult(mult, term) => bits::admits(*mult, term.evaluate(env)),
             Self::IndexedSets(op, left, right) => left.compare(*op, right, env),
-            Self::IndexedMultiplicity(mult, set) => {
-                let count = set.evaluate(env).len();
-                match mult {
-                    None => count == 0,
-                    Some(Mult::One) => count == 1,
-                    Some(Mult::Lone) => count <= 1,
-                    Some(Mult::Some) => count > 0,
-                    Some(Mult::Set) => true,
-                }
-            }
+            Self::IndexedMultiplicity(mult, set) => counted(*mult, set.evaluate(env).len()),
+            Self::Values(op, left, right) => left.compare(*op, right, env),
+            Self::ValueMultiplicity(mult, set) => counted(*mult, set.evaluate(env).len()),
+            Self::ValueTag(set, case) => set.tagged(*case, env),
             Self::Empty(term) => term.evaluate(env) == 0,
             Self::Not(inner) => !inner.evaluate(env),
             Self::All(parts) => parts.iter().all(|part| part.evaluate(env)),
@@ -734,13 +797,9 @@ pub(crate) enum IntegerOperand {
     Scalar(Number),
     If(Box<Predicate>, Box<IntegerOperand>, Box<IntegerOperand>),
     Set(IntegerSetOp, Box<IntegerOperand>, Box<IntegerOperand>),
-    /// The integers of a sequence that an expression builds, or the one at
-    /// an index (#426).
-    Items(
-        sequences::Encoding,
-        Box<sequences::Expression>,
-        Option<Number>,
-    ),
+    /// The integers that a value holds which an expression builds: those of
+    /// a sequence (#426), or of a field (#428).
+    Values(Box<value_sets::Expression>),
 }
 
 #[derive(Clone, Copy)]
@@ -776,20 +835,20 @@ impl IntegerValue {
 
     /// The least integer: the only one but in a step that breaks a
     /// declaration (#421).
-    fn item(&self, integers: Integers) -> sequences::Item {
+    fn item(&self, integers: Integers) -> Item {
         match self.outside.first() {
             Some(&outside) if self.bits == 0 || outside < integers.decode(self.bits) => {
-                sequences::Item::Outside(outside)
+                Item::Outside(outside)
             }
-            _ => sequences::Item::Code(self.bits & self.bits.wrapping_neg()),
+            _ => Item::Code(self.bits & self.bits.wrapping_neg()),
         }
     }
 
-    pub(crate) fn holds(&self, item: sequences::Item) -> bool {
+    pub(crate) fn holds(&self, item: &Item) -> bool {
         match item {
-            sequences::Item::Code(code) => code & self.bits != 0,
-            sequences::Item::Outside(value) => self.outside.contains(&value),
-            sequences::Item::Missing(_) => false,
+            Item::Code(code) => code & self.bits != 0,
+            Item::Outside(value) => self.outside.contains(value),
+            Item::Built(_) => unreachable!("an integer has no parts"),
         }
     }
 
@@ -840,9 +899,7 @@ impl IntegerOperand {
                 guard.reads_state() || yes.reads_state() || no.reads_state()
             }
             Self::Set(_, left, right) => left.reads_state() || right.reads_state(),
-            Self::Items(_, seq, index) => {
-                seq.reads_state() || index.as_ref().is_some_and(Number::reads_state)
-            }
+            Self::Values(set) => set.reads_state(),
         }
     }
 
@@ -867,25 +924,15 @@ impl IntegerOperand {
             Self::Set(op, left, right) => left
                 .evaluate(env, integers)
                 .combine(*op, right.evaluate(env, integers)),
-            Self::Items(layout, seq, index) => {
-                let items = seq.evaluate(env, layout);
-                let chosen = match index {
-                    None => items.as_slice(),
-                    Some(index) => usize::try_from(index.evaluate(env))
-                        .ok()
-                        .and_then(|index| items.get(index))
-                        .map_or(&[][..], std::slice::from_ref),
-                };
+            Self::Values(set) => {
                 let mut value = IntegerValue::bits(0);
-                for item in chosen {
+                for item in set.evaluate(env) {
                     match item {
-                        sequences::Item::Code(code) => value.bits |= code,
-                        sequences::Item::Outside(integer) => {
-                            value.outside.insert(*integer);
+                        Item::Code(code) => value.bits |= code,
+                        Item::Outside(integer) => {
+                            value.outside.insert(integer);
                         }
-                        sequences::Item::Missing(_) => {
-                            unreachable!("an element that is an integer")
-                        }
+                        Item::Built(_) => unreachable!("an integer has no parts"),
                     }
                 }
                 value
@@ -1675,11 +1722,13 @@ impl<'m> Compiler<'m> {
                     self.term(keys, bound, after)?.1,
                 )
             }
-            Expr::Binary(op, a, b) => Set::Set(
-                indexed_sets::Operation::from_op(*op).ok_or_else(indexed_expression)?,
-                self.indexed_set(sort, a, bound, after)?,
-                self.indexed_set(sort, b, bound, after)?,
-            ),
+            Expr::Binary(op, a, b) if let Some(op) = indexed_sets::Operation::from_op(*op) => {
+                Set::Set(
+                    op,
+                    self.indexed_set(sort, a, bound, after)?,
+                    self.indexed_set(sort, b, bound, after)?,
+                )
+            }
             Expr::If(condition, yes, no) => Set::If(
                 Box::new(self.predicate(condition, bound, after)?),
                 self.indexed_set(sort, yes, bound, after)?,
@@ -1709,6 +1758,9 @@ impl<'m> Compiler<'m> {
         }
         let fields = match expr {
             Expr::None => return Ok(Term::Const(0)),
+            _ if write && self.reads_computed(expr) => {
+                return Ok(Term::Values(self.value_set(expr, bound, after)?));
+            }
             Expr::Name(name) if self.indexed_sort(expr, bound) == Some(sort) => {
                 if let Some(Binding::Parameter { index, .. }) = bound.get(name) {
                     return Ok(Term::Argument(*index));
@@ -2121,6 +2173,9 @@ impl<'m> Compiler<'m> {
             Expr::Choose(sort, true, set) if self.model.is_integer_sort(sort) => {
                 self.lower_term(&Expr::Extremum(Extremum::Min, set.clone()), bound, after)
             }
+            Expr::Choose(_, true, set) if self.computed_value(set) => Err(Unsupported::new(
+                "the set of choose may hold values outside the scope",
+            )),
             Expr::Choose(sort, true, set) => {
                 let member = Formula::Compare(
                     Compare::In,
@@ -2186,6 +2241,17 @@ impl<'m> Compiler<'m> {
                 Ok((Width::Unary, term, support))
             }
             Expr::Record(name, fields) => self.record_term(name, fields, bound, after, false),
+            // An atom has a code, though the value it is a part of has none.
+            Expr::Field(receiver, _) | Expr::Payload(receiver, _)
+                if self.computed_value(receiver)
+                    && let Some(sort) = self.value_sort(expr)
+                    && !self.model.is_value(sort)
+                    && !self.model.is_integer_sort(sort) =>
+            {
+                let support = self.sort(sort)?.iter().fold(0, |mask, atom| mask | atom);
+                let set = self.value_set(expr, bound, after)?;
+                Ok((Width::Unary, Term::Values(set), support))
+            }
             Expr::Field(receiver, field) => self.project_field(receiver, field, bound, after),
             Expr::Variant(tag, payload) => {
                 self.variant_term(tag, payload.as_deref(), bound, after, false)
@@ -2496,8 +2562,9 @@ impl<'m> Compiler<'m> {
                         (Seq::RemoveAt(seq, self.scalar(index, bound, after)?), len)
                     }
                     Expr::RemoveAll(original, excluded) => {
-                        let updated = if let Some(sort) = self.indexed_element_sort(original, bound)
-                        {
+                        let updated = if self.computed_value(excluded) {
+                            Seq::RemoveValues(seq, self.value_set(excluded, bound, after)?)
+                        } else if let Some(sort) = self.indexed_element_sort(original, bound) {
                             Seq::RemoveIndexed(seq, self.indexed_set(sort, excluded, bound, after)?)
                         } else if let Some(integers) = self.integers
                             && self.computed_integers(excluded)
@@ -2609,7 +2676,7 @@ impl<'m> Compiler<'m> {
             && let Some(items) = items
                 .iter()
                 .map(|item| match item {
-                    Term::Const(value) => Some(sequences::Item::Code(*value)),
+                    Term::Const(value) => Some(Item::Code(*value)),
                     _ => None,
                 })
                 .collect::<Option<Vec<_>>>()
@@ -2627,7 +2694,7 @@ impl<'m> Compiler<'m> {
         bound: &Bindings,
         after: bool,
     ) -> Result<Box<sequences::Operand>, Unsupported> {
-        let computed = self.computed_items(expr);
+        let computed = self.computed_value(expr);
         if computed || sequence_operation(expr) {
             let (layout, seq, _) = self.sequence_expression(expr, bound, after, computed)?;
             Ok(Box::new(sequences::Operand::Computed(
@@ -2802,8 +2869,7 @@ impl<'m> Compiler<'m> {
                 ))
             }
             // Every value of a union is stored, so a computed payload that
-            // leaves the scope exits it (issue #243). A difference or an
-            // intersection keeps the read path: its operands are not stored.
+            // leaves the scope exits it (issue #243).
             Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right)
                 if self.computed_value(left) || self.computed_value(right) =>
             {
@@ -2822,6 +2888,9 @@ impl<'m> Compiler<'m> {
                     integers,
                 ))
             }
+            // A value that a difference or an intersection drops is not
+            // stored, so it may leave the scope (#428).
+            _ if self.computed_value(expr) => Ok(Term::Values(self.value_set(expr, bound, after)?)),
             _ => Ok(self.term(expr, bound, after)?.1),
         }
     }
@@ -2931,6 +3000,11 @@ impl<'m> Compiler<'m> {
                 self.computed_integers(left) || self.computed_integers(right)
             }
             Expr::Elements(seq) | Expr::Index(seq, _) => self.computed_items(seq),
+            Expr::Field(receiver, _) | Expr::Payload(receiver, _) => {
+                self.computed_value(receiver)
+                    && (self.value_sort(expression))
+                        .is_some_and(|sort| self.model.is_integer_sort(sort))
+            }
             _ => false,
         }
     }
@@ -2950,7 +3024,8 @@ impl<'m> Compiler<'m> {
         }
     }
 
-    /// Whether a value literal holds an integer computed from state.
+    /// Whether an expression gives records, variants or sequences that may
+    /// hold an integer computed from state.
     fn computed_value(&self, expression: &Expr) -> bool {
         match expression {
             Expr::Variant(_, Some(payload)) => {
@@ -2970,11 +3045,196 @@ impl<'m> Compiler<'m> {
             | Expr::RemoveAt(inner, _)
             | Expr::RemoveAll(inner, _) => self.computed_value(inner),
             Expr::If(_, yes, no) => self.computed_value(yes) || self.computed_value(no),
-            Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) => {
+            Expr::Binary(op, left, right) if indexed_sets::Operation::from_op(*op).is_some() => {
                 self.computed_value(left) || self.computed_value(right)
+            }
+            Expr::Elements(seq) | Expr::Index(seq, _) => {
+                self.computed_value(seq) && !self.computed_items(seq)
+            }
+            Expr::Field(receiver, _) | Expr::Payload(receiver, _) => {
+                self.computed_value(receiver)
+                    && (self.value_sort(expression)).is_some_and(|sort| {
+                        self.model.is_value(sort) && !self.model.is_integer_sort(sort)
+                    })
             }
             _ => false,
         }
+    }
+
+    /// Whether an expression takes a value out of one that holds computed
+    /// integers, rather than building it.
+    fn reads_computed(&self, expression: &Expr) -> bool {
+        matches!(
+            expression,
+            Expr::Index(..) | Expr::Field(..) | Expr::Payload(..)
+        ) && self.computed_value(expression)
+    }
+
+    /// The sort of the values that an expression holding computed integers
+    /// gives, or none where its form does not name it.
+    fn value_sort(&self, expression: &Expr) -> Option<&'m str> {
+        match expression {
+            Expr::Record(name, _) => Some(self.model.record(name)?.name.as_str()),
+            Expr::Sequence(name, _) => Some(self.model.sequence(name)?.name.as_str()),
+            Expr::Variant(tag, _) => {
+                let variant = (self.model.variants.iter())
+                    .find(|variant| variant.cases.iter().any(|case| case.tag == *tag))?;
+                Some(variant.name.as_str())
+            }
+            Expr::Name(name) => match &self.model.relation(name)?.shape {
+                Shape::Unary { sig, .. } => Some(sig),
+                Shape::Binary { .. } => None,
+            },
+            Expr::At(_, inner)
+            | Expr::Append(inner, _)
+            | Expr::Tail(inner)
+            | Expr::Take(inner, _)
+            | Expr::RemoveAt(inner, _)
+            | Expr::RemoveAll(inner, _) => self.value_sort(inner),
+            Expr::If(_, left, right) | Expr::Binary(_, left, right) => {
+                self.value_sort(left).or_else(|| self.value_sort(right))
+            }
+            Expr::Elements(seq) | Expr::Index(seq, _) => {
+                Some(self.model.sequence(self.value_sort(seq)?)?.element.as_str())
+            }
+            Expr::Field(receiver, field) => {
+                let record = self.model.record(self.value_sort(receiver)?)?;
+                let (_, sort) = record.fields.iter().find(|(name, _)| name == field)?;
+                Some(sort)
+            }
+            Expr::Payload(_, tag) => (self.model.variants.iter())
+                .flat_map(|variant| &variant.cases)
+                .find(|case| case.tag == *tag)?
+                .payload
+                .as_deref(),
+            _ => None,
+        }
+    }
+
+    /// The values of an expression that may hold computed integers, and of
+    /// one that is combined or compared with it.
+    fn value_set(
+        &self,
+        expr: &Expr,
+        bound: &Bindings,
+        after: bool,
+    ) -> Result<Box<value_sets::Expression>, Unsupported> {
+        use value_sets::Expression as Set;
+        self.spend()?;
+        Ok(Box::new(match expr {
+            Expr::At(phase, inner) => {
+                return self.value_set(inner, bound, *phase == Phase::After);
+            }
+            Expr::If(condition, yes, no) => Set::If(
+                Box::new(self.predicate(condition, bound, after)?),
+                self.value_set(yes, bound, after)?,
+                self.value_set(no, bound, after)?,
+            ),
+            _ if self.computed_value(expr) || sequence_operation(expr) => match expr {
+                Expr::Binary(op, left, right)
+                    if let Some(op) = indexed_sets::Operation::from_op(*op) =>
+                {
+                    Set::Set(
+                        op,
+                        self.value_set(left, bound, after)?,
+                        self.value_set(right, bound, after)?,
+                    )
+                }
+                Expr::Elements(seq) | Expr::Index(seq, _) => {
+                    self.sequence_items(expr, seq, bound, after)?
+                }
+                Expr::Field(receiver, _) | Expr::Payload(receiver, _) => {
+                    self.value_part(expr, receiver, bound, after)?
+                }
+                _ => Set::Built(match self.indexed_sort(expr, bound) {
+                    Some(sort) => self.indexed_term(sort, expr, bound, after, true)?,
+                    None => self.value_write(expr, false, bound, after)?,
+                }),
+            },
+            // A part that is an atom or an integer.
+            Expr::Field(receiver, _) | Expr::Payload(receiver, _)
+                if self.computed_value(receiver) =>
+            {
+                self.value_part(expr, receiver, bound, after)?
+            }
+            _ => match (self.indexed_set_sort(expr, bound))
+                .or_else(|| self.indexed_sort(expr, bound))
+            {
+                Some(sort) => Set::Numbered(self.indexed_set(sort, expr, bound, after)?),
+                None => {
+                    let (width, term) = self.term(expr, bound, after)?;
+                    if matches!(width, Width::Binary) {
+                        return Err(Unsupported::new("expected a set of values"));
+                    }
+                    Set::Bits(term)
+                }
+            },
+        }))
+    }
+
+    /// The elements of a sequence, or the one that `expr` reads.
+    fn sequence_items(
+        &self,
+        expr: &Expr,
+        seq: &Expr,
+        bound: &Bindings,
+        after: bool,
+    ) -> Result<value_sets::Expression, Unsupported> {
+        let (layout, seq, _) = self.sequence_expression(seq, bound, after, true)?;
+        let index = match expr {
+            Expr::Index(_, index) => Some(self.scalar(index, bound, after)?),
+            _ => None,
+        };
+        Ok(value_sets::Expression::Items(layout, Box::new(seq), index))
+    }
+
+    /// A field or a payload of values that hold computed integers.
+    fn value_part(
+        &self,
+        expr: &Expr,
+        receiver: &Expr,
+        bound: &Bindings,
+        after: bool,
+    ) -> Result<value_sets::Expression, Unsupported> {
+        use value_sets::Projection;
+        let part = match expr {
+            Expr::Payload(_, tag) => {
+                let case = &self.cases[tag.as_str()];
+                value_sets::Part {
+                    case: case.mask,
+                    index: 0,
+                    stored: Projection::Bits(case.payloads.clone()),
+                }
+            }
+            Expr::Field(_, field) => {
+                let sort = self.value_sort(receiver).ok_or_else(indexed_expression)?;
+                let record = self.model.record(sort).ok_or_else(indexed_expression)?;
+                let index = record.field_index(field).ok_or_else(indexed_expression)?;
+                let stored = if let Some(layout) = self.indexed.get(sort) {
+                    let (projection, _) = layout.project(field).ok_or_else(indexed_expression)?;
+                    Projection::Numbered(projection)
+                } else {
+                    let (_, layout) = &self.records[sort];
+                    let parts = layout.values.iter().enumerate();
+                    Projection::Bits(
+                        parts
+                            .map(|(rank, &value)| (value, layout.field(rank, index)))
+                            .collect(),
+                    )
+                };
+                value_sets::Part {
+                    case: 0,
+                    index,
+                    stored,
+                }
+            }
+            _ => return Err(indexed_expression()),
+        };
+        if let Projection::Bits(mapping) = &part.stored {
+            self.spend_nodes(mapping.len())?;
+        }
+        let receiver = self.value_set(receiver, bound, after)?;
+        Ok(value_sets::Expression::Part(receiver, part))
     }
 
     fn count(
@@ -2990,6 +3250,10 @@ impl<'m> Compiler<'m> {
                 Arc::clone(layout),
                 Box::new(term),
             )))
+        } else if self.computed_value(expression) {
+            Ok(Number::CountValues(
+                self.value_set(expression, bound, after)?,
+            ))
         } else if let Some(sort) = self
             .indexed_set_sort(expression, bound)
             .or_else(|| self.indexed_sort(expression, bound))
@@ -3067,7 +3331,7 @@ impl<'m> Compiler<'m> {
             Expr::Extremum(extremum, set) if let Some(items) = self.one_integers(set) => {
                 return self.scalar(&Self::extremum_choice(*extremum, items), bound, after);
             }
-            Expr::Index(..)
+            Expr::Index(..) | Expr::Field(..) | Expr::Payload(..)
                 if let Some(integers) = self.integers
                     && self.computed_integers(expr) =>
             {
@@ -3120,12 +3384,10 @@ impl<'m> Compiler<'m> {
                     )
                 }
                 Expr::Elements(seq) | Expr::Index(seq, _) => {
-                    let (layout, seq, _) = self.sequence_expression(seq, bound, after, true)?;
-                    let index = match expr {
-                        Expr::Index(_, index) => Some(self.scalar(index, bound, after)?),
-                        _ => None,
-                    };
-                    IntegerOperand::Items(layout, Box::new(seq), index)
+                    IntegerOperand::Values(Box::new(self.sequence_items(expr, seq, bound, after)?))
+                }
+                Expr::Field(receiver, _) | Expr::Payload(receiver, _) => {
+                    IntegerOperand::Values(Box::new(self.value_part(expr, receiver, bound, after)?))
                 }
                 _ => IntegerOperand::Scalar(self.scalar(expr, bound, after)?),
             }
@@ -3179,6 +3441,20 @@ impl<'m> Compiler<'m> {
                         ),
                     });
                 }
+                // The path of a sequence operation below compares elements
+                // too, but reads only stored values on the other side.
+                let sides = [left, right];
+                let whole = |side: &&Expr| sequence_operation(side) || !self.computed_value(side);
+                if sides.iter().any(|side| self.computed_value(side))
+                    && !(sides.iter().any(|side| sequence_operation(side))
+                        && sides.iter().all(whole))
+                {
+                    return Ok(Predicate::Values(
+                        *op,
+                        self.value_set(left, bound, after)?,
+                        self.value_set(right, bound, after)?,
+                    ));
+                }
                 if let Some(sort) = self
                     .indexed_set_sort(left, bound)
                     .or_else(|| self.indexed_set_sort(right, bound))
@@ -3189,10 +3465,7 @@ impl<'m> Compiler<'m> {
                         self.indexed_set(sort, right, bound, after)?,
                     ));
                 }
-                if [left, right]
-                    .into_iter()
-                    .any(|side| sequence_operation(side) || self.computed_items(side))
-                {
+                if sides.iter().any(|side| sequence_operation(side)) {
                     return Ok(Predicate::SequenceCompare(
                         *op,
                         self.sequence_operand(left, bound, after)?,
@@ -3292,6 +3565,16 @@ impl<'m> Compiler<'m> {
                     integers,
                 )))
             }
+            Formula::Mult(mult, term) if self.computed_value(term) => {
+                Predicate::ValueMultiplicity(Some(*mult), self.value_set(term, bound, after)?)
+            }
+            Formula::Empty(term) if self.computed_value(term) => {
+                Predicate::ValueMultiplicity(None, self.value_set(term, bound, after)?)
+            }
+            Formula::HasTag(value, tag) if self.computed_value(value) => Predicate::ValueTag(
+                self.value_set(value, bound, after)?,
+                self.cases[tag.as_str()].mask,
+            ),
             Formula::Mult(mult, term) => {
                 if let Some(relation) = self.indexed_relation(term) {
                     let layout = &self.indexed_rows[relation.name.as_str()];
@@ -3391,6 +3674,11 @@ impl<'m> Compiler<'m> {
         sort: &str,
         domain: Option<&Expr>,
     ) -> Result<(), Unsupported> {
+        if domain.is_some_and(|domain| self.computed_value(domain)) {
+            return Err(Unsupported::new(format!(
+                "the domain of {name} may hold values outside the scope"
+            )));
+        }
         if self.model.is_integer_sort(sort)
             && let Some(domain) = domain
         {

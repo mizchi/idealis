@@ -520,7 +520,12 @@ impl Unroller<'_> {
             Expr::If(_, left, right) | Expr::Binary(_, left, right) | Expr::Append(left, right) => {
                 self.computes_values(left) || self.computes_values(right)
             }
-            Expr::Sequence(_, items) => items.iter().any(|item| self.computes_values(item)),
+            Expr::Sequence(_, items) | Expr::Record(_, items) => {
+                items.iter().any(|item| self.computes_values(item))
+            }
+            Expr::Variant(_, Some(value)) | Expr::Field(value, _) | Expr::Payload(value, _) => {
+                self.computes_values(value)
+            }
             Expr::Elements(seq)
             | Expr::Index(seq, _)
             | Expr::Tail(seq)

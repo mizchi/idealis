@@ -4,6 +4,49 @@
 
 [設計と評価](design.md)に、変更ごとのゴールと意味の証拠を採用判断につなげる規則を記載する。
 
+## 計算した整数を持つレコードを rprob で比較する（#428）
+
+書きたいモデル: 棚に足した後の個数を記録し、記録した内容を性質で確かめる。
+
+```ideal
+data Entry = { place: Place, left: Int }
+behavior put(to: Place) {
+  update { count[to] = to.count + 1 note = Entry { place: to, left: to.count + 1 } }
+}
+transition Noted on put { after(note) = Entry { place: to, left: to.count + 1 } }
+```
+
+困っていた点: `rprob` は、同じ式を更新には書けるのに、性質に書くと `a computed Entry.left is supported only in a value an assignment stores` と断る。1つの性質が断られると、モデル全体の答えがなくなる。`Entry { … } in elements(after(log))`、`after(log) = append(before(log), Entry { … })`、同じ手の中の `at(log', 0).left`、variant の `after(mark) = Left(to.count + 1)` も同じ。
+
+原因: レコードは1つのビットか番号で表し、フィールドの値がどれも範囲の中にあるときだけ存在する。更新では範囲の外に出たことを報告すればよいが、比較には報告先がない。#243 では、空集合として扱うと等値や `no` を誤るという理由で対象外にした。
+
+判断: 符号のない値を、フィールドの値を並べた形のまま持って比べる（ユーザーの指示は「427, 428へ」で、Issue に残した問いへの答えは指定されていない）。
+
+| 案                                                 | 扱い   | 理由                                                                                                                                                                                           |
+| -------------------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 符号のない値を、フィールドの値を並べた形のまま持つ | 採った | 符号のある値と違うことも、符号のない値どうしが同じかも、形を比べれば決まる。#426 が列の要素の整数に使った区別を、レコードと variant に広げるだけなので、列・集合・比較のどこでも同じ規則になる |
+| 保存した値との比較だけに答える                     | 見送り | 同じ手の中の `log'` は保存する前の値なので、`Entry { … } in elements(log')` が断られる。どちらの側が保存した値かを、書いた人が知る必要も出る                                                   |
+| 比較を、フィールドごとの比較に書き換える           | 見送り | `=` と `!=` には使えるが、集合の `in`・`+`・`#` と列の比較には使えない                                                                                                                         |
+
+この判断の上で決めたこと:
+
+- 比較だけでなく、`in`、集合の `+`・`-`・`&`、`some`・`no`・`#`、`at(log', 0).left` のようなフィールドの読み取りにも使う。列・レコード・variant で規則を分けない。
+- 保存しない値の整数は、`scope Int` の外に出ても違反にしない。ほかの検査器と同じ。
+- 計算した値を要素にする集合を量化の範囲に書く式（`some e: elements(log') | …`）は、断るままにする。型の値を1つずつ調べる方法では、符号のない要素を落とす。
+
+確認:
+
+- Issue の表の形すべてに `rprob` が答え、参照評価器・明示検査器と判定と深さが一致する。値をビットで表す型でも、64個を超えて番号で表す型でも同じ。[試験](../idealis-check/tests/computed_values.rs)
+- `scope Int` の外に出る値どうしも、フィールドの値で同じか違うかを決める。`Past = Entry { place: to, left: to.count + 9 }` のとき、`removeAll(append(log', Past), Past)` は `Past` だけを除く。除いた後に保存する集合や列では、手は範囲の外に出ない。
+- 入れ子のレコード・レコードを持つ variant・variant を持つレコードを含めて、乱数で作ったモデル33,763件のうち、`rprob` は25,952件に答え、判定と深さがすべて参照評価器と一致した。明示検査器が答えた344件も一致した。列（#426）と関係（#427）の乱数のモデル約10,400件でも、食い違いと、前に答えていて断るようになったものはない。
+- リポジトリの `.ideal` で `rprob` が読む372件の答えと断る文は変わらない。CPU 時間の差は、測定のばらつきの範囲に収まる。
+- これまで断ることを確かめていた試験2件（`Entry { … n: count + 1 } in entries` と `Imp(attempts + 1) in items`）は、ほかの検査器と同じ `unreachable` を確かめる試験に改めた。`rprob` が答えられない性質の例に `Imp(n + 1) in items` を使っていた `checks` の試験は、今も断る `some k: Imp(n + 1) | k in items` に差し替えた。
+
+残った疑問:
+
+- 関係のキーに計算した値を書く `(Entry { … left: to.count + 1 }).(stock)` と、関係全体を比べる `after(slots) = withoutKeys(before(slots), to) + to -> Entry { … }` は断る。整数の関係の `after(count) = withoutKeys(before(count), to) + to -> to.count + 1` も、以前から断る。1行ずつの比較 `after(to.slots) = Entry { … }` には答える。
+- `#(elements(log).left)` のように、番号で表す値の集合のフィールドを読む式は、計算した値を含まないと断る。以前からの制限で、値をビットで表す型なら答える。
+
 ## 値の種類が多い関係の1行を rprob で書き換える（#427）
 
 書きたいモデル: 棚ごとに、入れた数の記録を3つまで残す。
@@ -90,7 +133,7 @@ behavior put(to: Place) {
 
 残った疑問:
 
-- 計算したフィールドを持つレコードや variant を要素に含む列は、保存と `len` のほかでは対応外のまま。性質に `after(log) = append(before(log), Entry { place: to, left: to.count + 1 })` とは書けない。列でないレコードの `after(note) = Note { left: to.count + 1 }` も同じ理由で断るので、直すなら両方を一緒に扱う。保存した値を読む `left: after(to.count)` なら、どちらも答える。
+- 計算したフィールドを持つレコードや variant を要素に含む列は、保存と `len` のほかでは対応外のまま。性質に `after(log) = append(before(log), Entry { place: to, left: to.count + 1 })` とは書けない。列でないレコードの `after(note) = Note { left: to.count + 1 }` も同じ理由で断るので、直すなら両方を一緒に扱う。保存した値を読む `left: after(to.count)` なら、どちらも答える。 → 両方に答えるようにした（#428）。
 - `max(elements(log'))` と `some n: elements(log') | …` は、要素が `scope Int` の外に出うるという理由で断る。手の後の `max(elements(after(log)))` は保存した値なので答える。
 - 値の種類が多くて番号で表す列を値に持つ関係では、`logs[to] = append(to.logs, 1)` を `rprob` は断り、`logs = logs ++ to -> append(to.logs, 1)` には答える。計算した整数とは関係なく、変更の前から同じ。 → 答えるようにした（#427）。
 
@@ -4083,7 +4126,7 @@ TLA+ のモデルは状態変数 `steps` やトレースのレコード `[action
 
 rprob は、保存する値の和に計算したペイロードやフィールドが現れるとき、和の両辺を保存の経路で変換する。和のすべての値が保存されるので、範囲外のペイロードは単一値の代入と同じく `Scope` の違反になり、ほかの問いの `holds` と `unreachable` は `unknown` になる。参照評価器も保存した値の範囲を検査するので、同じ判定になる。
 
-差・積集合・条件式の中の計算したペイロード（`items - Imp(attempts + 1)`、`Imp(attempts + 1) in items`）は rprob では引き続き対象外とし、`a computed Imp payload is supported only in a value an assignment stores`（レコードでは `a computed Entry.n is …`）を返す。これらの値は保存されないので、参照評価器ではスコープ外の値でも合法な中間値になる。ビットの符号化にはスコープ外の値がなく、空集合として扱うと等値や `no` の判定を誤る。リテラル・引数・状態変数そのもののペイロードは従来どおり答える。
+差・積集合・条件式の中の計算したペイロード（`items - Imp(attempts + 1)`、`Imp(attempts + 1) in items`）は rprob では引き続き対象外とし、`a computed Imp payload is supported only in a value an assignment stores`（レコードでは `a computed Entry.n is …`）を返す。これらの値は保存されないので、参照評価器ではスコープ外の値でも合法な中間値になる。ビットの符号化にはスコープ外の値がなく、空集合として扱うと等値や `no` の判定を誤る。リテラル・引数・状態変数そのもののペイロードは従来どおり答える。 → 符号のない値をフィールドの値のまま持ち、答えるようにした（#428）。
 
 再現モデルで `NoDoubleCount` が3つの検査器で `violated` になり、範囲を外れる変形（`Imp(attempts + 2)`、`scope Int = 0..2`）では3つとも範囲内の到達を `reachable`、範囲外が必要な問いを `unknown` と答える。[回帰試験](../idealis-check/tests/model_gaps.rs)
 
