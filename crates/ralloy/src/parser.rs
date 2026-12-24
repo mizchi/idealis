@@ -569,7 +569,23 @@ fn unite(
         fields: BTreeMap<String, (String, usize)>,
         funs: BTreeMap<String, (Option<String>, usize)>,
         signatures: BTreeMap<String, Option<(Parent, String)>>,
+        /// Per pred or fun: the signature each parameter ranges over, when
+        /// its domain is one.
+        params: BTreeMap<String, Vec<Option<String>>>,
+        /// Per fun of a one-column result: the signature it is declared as.
+        results: BTreeMap<String, String>,
+        /// Per field of one column after its owner: that column.
+        ranges: BTreeMap<String, String>,
     }
+    /// Where a name is used: a side of a join, a place whose type is a
+    /// signature, or neither.
+    enum Context {
+        Free,
+        Joined,
+        Typed(Option<String>),
+    }
+    /// A local name with the signature its domain is, if it is one.
+    type Bound = Vec<(String, Option<String>)>;
     let names = Names {
         companions,
         overloads,
@@ -600,10 +616,86 @@ fn unite(
             .iter()
             .map(|signature| (signature.name.clone(), signature.parent.clone()))
             .collect(),
+        params: BTreeMap::new(),
+        results: module
+            .predicates
+            .iter()
+            .filter(|(_, predicate)| predicate.function && predicate.result_columns == 1)
+            .filter_map(|(name, predicate)| Some((name.clone(), predicate.result_domain.clone()?)))
+            .collect(),
+        ranges: module
+            .fields
+            .iter()
+            .filter(|field| field.columns.len() == 1)
+            .map(|field| (field.name.clone(), field.columns[0].clone()))
+            .collect(),
     };
+    let params = module
+        .predicates
+        .iter()
+        .map(|(name, predicate)| {
+            let types = predicate
+                .params
+                .iter()
+                .flat_map(|param| {
+                    let kind = signature_of(&param.domain, &names, &Vec::new());
+                    param.names.iter().map(move |_| kind.clone())
+                })
+                .collect();
+            (name.clone(), types)
+        })
+        .collect();
+    let names = Names { params, ..names };
+    /// The signature an expression's atoms belong to, when its type is
+    /// one: a signature, a local name of one, or a difference or
+    /// intersection with one.
+    fn signature_of(expression: &Expr, names: &Names, bound: &Bound) -> Option<String> {
+        match expression {
+            Expr::Name(name) => match bound.iter().rev().find(|(local, _)| local == name) {
+                Some((_, kind)) => kind.clone(),
+                None => names.signatures.contains_key(name).then(|| name.clone()),
+            },
+            Expr::Apply(name, _) => names.results.get(name).cloned(),
+            Expr::Binary(Binary::Join, _, right) => match right.as_ref() {
+                Expr::Name(field) => names.ranges.get(field).cloned(),
+                _ => None,
+            },
+            Expr::Binary(Binary::Difference, left, _) => signature_of(left, names, bound),
+            // The nearest signature both sides extend.
+            Expr::Binary(Binary::Union, left, right) => {
+                let right = signature_of(right, names, bound)?;
+                let mut current = signature_of(left, names, bound);
+                while let Some(name) = current {
+                    let mut other = Some(right.clone());
+                    while let Some(candidate) = other {
+                        if candidate == name {
+                            return Some(name);
+                        }
+                        other = names
+                            .signatures
+                            .get(&candidate)
+                            .cloned()
+                            .flatten()
+                            .map(|(_, parent)| parent);
+                    }
+                    current = names
+                        .signatures
+                        .get(&name)
+                        .cloned()
+                        .flatten()
+                        .map(|(_, parent)| parent);
+                }
+                None
+            }
+            Expr::Binary(Binary::Intersection, left, right) => {
+                signature_of(left, names, bound).or_else(|| signature_of(right, names, bound))
+            }
+            _ => None,
+        }
+    }
     /// A binder's name: a placeholder is the name written again.
-    fn bind(name: &mut String, names: &Names, bound: &mut Vec<String>) {
-        bound.push(name.clone());
+    fn bind(name: &mut String, kind: Option<String>, names: &Names, bound: &mut Bound) {
+        bound.push((name.clone(), kind));
         if let Some(&index) = names.placeholders.get(name.as_str()) {
             *name = names.overloads[index].0.clone();
         }
@@ -614,8 +706,8 @@ fn unite(
     fn walk(
         expression: &mut Expr,
         names: &Names,
-        bound: &mut Vec<String>,
-        joined: bool,
+        bound: &mut Bound,
+        context: &Context,
     ) -> Result<(), Error> {
         // A name, or a call of a fun of no parameters (`next[x]` once
         // `resolve_calls` made it a join).
@@ -624,56 +716,121 @@ fn unite(
             Expr::Apply(name, arguments) if arguments.is_empty() => Some(name.clone()),
             _ => None,
         };
+        // `x.f` or `f[x]` of an overloaded pred or fun of one parameter, left
+        // a join by `resolve_calls`: the type of `x` picks the one whose
+        // parameter shares its atoms, as Alloy does.
+        if let Expr::Binary(Binary::Join, argument, callee) = expression
+            && let Expr::Name(name) = callee.as_ref()
+            && let Some(&index) = names.placeholders.get(name)
+            && !bound.iter().any(|(local, _)| local == name)
+            && names.overloads[index].1.iter().all(|candidate| {
+                names
+                    .params
+                    .get(candidate)
+                    .is_some_and(|params| params.len() == 1)
+            })
+        {
+            walk(argument, names, bound, &Context::Free)?;
+            let (written, candidates) = &names.overloads[index];
+            let refused = || {
+                Error::new(
+                    ErrorKind::Unsupported,
+                    format!(
+                        "{written} is declared by several opened modules; qualify it (Alloy picks by type)"
+                    ),
+                )
+            };
+            let kind = signature_of(argument, names, bound).ok_or_else(refused)?;
+            let mut picked = candidates.iter().filter(|candidate| {
+                names.params[candidate.as_str()][0]
+                    .as_ref()
+                    .is_some_and(|domain| !disjoint(&names.signatures, domain, &kind))
+            });
+            let (Some(candidate), None) = (picked.next(), picked.next()) else {
+                return Err(refused());
+            };
+            let argument = std::mem::replace(argument.as_mut(), Expr::Block(Vec::new()));
+            *expression = Expr::Apply(candidate.clone(), vec![argument]);
+            return Ok(());
+        }
         if let Some(name) = used {
             if let Some(&index) = names.placeholders.get(&name) {
                 let (written, candidates) = &names.overloads[index];
-                *expression = if bound.contains(&name) {
+                *expression = if bound.iter().any(|(local, _)| *local == name) {
                     Expr::Name(written.clone())
                 } else {
-                    united(names, written, candidates, joined)?
+                    united(names, written, candidates, context)?
                 };
-            } else if !bound.contains(&name)
+            } else if !bound.iter().any(|(local, _)| *local == name)
                 && let Some(others) = names.companions.get(&name)
             {
                 let candidates: Vec<String> = std::iter::once(name.clone())
                     .chain(others.iter().cloned())
                     .collect();
-                *expression = united(names, &name, &candidates, joined)?;
+                *expression = united(names, &name, &candidates, context)?;
             }
             return Ok(());
         }
         match expression {
             Expr::Name(_) | Expr::Number(_) => {}
-            Expr::Apply(_, arguments) | Expr::Block(arguments) => {
+            Expr::Apply(name, arguments) => {
+                let types = names.params.get(name.as_str());
+                for (index, argument) in arguments.iter_mut().enumerate() {
+                    let kind = types.and_then(|types| types.get(index)).cloned().flatten();
+                    walk(argument, names, bound, &Context::Typed(kind))?;
+                }
+            }
+            Expr::Block(arguments) => {
                 for argument in arguments {
-                    walk(argument, names, bound, false)?;
+                    walk(argument, names, bound, &Context::Free)?;
                 }
             }
             // `x.*(~next)` joins the order's `next` as `x.next` does: these
             // keep each candidate's atoms apart.
             Expr::Unary(op, child) => {
                 let kept = matches!(op, Unary::Transpose | Unary::Closure | Unary::Reflexive);
-                walk(child, names, bound, joined && kept)?
+                let joined = matches!(context, Context::Joined) && kept;
+                let context = if joined {
+                    Context::Joined
+                } else {
+                    Context::Free
+                };
+                walk(child, names, bound, &context)?
             }
             Expr::Binary(op, left, right) => {
-                let joined = *op == Binary::Join;
-                walk(left, names, bound, joined)?;
-                walk(right, names, bound, joined)?;
+                // A comparison or set operation other than union has a
+                // type where both sides share atoms; a union has any.
+                let (for_left, for_right) = match op {
+                    Binary::Join => (Context::Joined, Context::Joined),
+                    Binary::Equal
+                    | Binary::NotEqual
+                    | Binary::In
+                    | Binary::NotIn
+                    | Binary::Difference
+                    | Binary::Intersection => (
+                        Context::Typed(signature_of(right, names, bound)),
+                        Context::Typed(signature_of(left, names, bound)),
+                    ),
+                    _ => (Context::Free, Context::Free),
+                };
+                walk(left, names, bound, &for_left)?;
+                walk(right, names, bound, &for_right)?;
             }
             Expr::Conditional(test, yes, no) => {
-                walk(test, names, bound, false)?;
-                walk(yes, names, bound, false)?;
-                walk(no, names, bound, false)?;
+                walk(test, names, bound, &Context::Free)?;
+                walk(yes, names, bound, &Context::Free)?;
+                walk(no, names, bound, &Context::Free)?;
             }
             Expr::Quantified(_, declarations, body) => {
                 let depth = bound.len();
                 for declaration in declarations.iter_mut() {
-                    walk(&mut declaration.domain, names, bound, false)?;
+                    walk(&mut declaration.domain, names, bound, &Context::Free)?;
+                    let kind = signature_of(&declaration.domain, names, bound);
                     for name in &mut declaration.names {
-                        bind(name, names, bound);
+                        bind(name, kind.clone(), names, bound);
                     }
                 }
-                walk(body, names, bound, false)?;
+                walk(body, names, bound, &Context::Free)?;
                 bound.truncate(depth);
             }
         }
@@ -689,7 +846,7 @@ fn unite(
         names: &Names,
         written: &str,
         candidates: &[String],
-        joined: bool,
+        context: &Context,
     ) -> Result<Expr, Error> {
         if let [candidate] = candidates {
             return Ok(Expr::Name(candidate.clone()));
@@ -708,6 +865,8 @@ fn unite(
         for candidate in candidates {
             let (domain, arity, term) = if let Some((owner, arity)) = names.fields.get(candidate) {
                 (owner.as_str(), *arity, Expr::Name(candidate.clone()))
+            } else if let Some((Some(domain), 1)) = names.funs.get(candidate) {
+                (domain.as_str(), 1, Expr::Name(candidate.clone()))
             } else if let Some((Some(domain), arity)) = names.funs.get(candidate)
                 && *arity > 1
             {
@@ -733,7 +892,22 @@ fn unite(
         if arities.len() != 1 {
             return Err(refused());
         }
-        if !joined {
+        // A set of one signature's atoms: the place's type picks the
+        // candidate of that signature, as Alloy does.
+        if arities.contains(&1) && !matches!(context, Context::Joined) {
+            let Context::Typed(Some(kind)) = context else {
+                return Err(refused());
+            };
+            let mut picked = domains
+                .iter()
+                .zip(terms)
+                .filter(|(domain, _)| !disjoint(&names.signatures, domain, kind));
+            return match (picked.next(), picked.next()) {
+                (Some((_, term)), None) => Ok(term),
+                _ => Err(refused()),
+            };
+        }
+        if !matches!(context, Context::Joined) {
             return Err(Error::new(
                 ErrorKind::Unsupported,
                 format!("{written} is ambiguous outside a join; qualify it (Alloy picks by type)"),
@@ -746,22 +920,23 @@ fn unite(
     }
     let mut bound = Vec::new();
     for fact in &mut module.facts {
-        walk(fact, &names, &mut bound, false)?;
+        walk(fact, &names, &mut bound, &Context::Free)?;
     }
     for body in module.assertions.values_mut() {
-        walk(body, &names, &mut bound, false)?;
+        walk(body, &names, &mut bound, &Context::Free)?;
     }
     for command in &mut module.commands {
-        walk(&mut command.body, &names, &mut bound, false)?;
+        walk(&mut command.body, &names, &mut bound, &Context::Free)?;
     }
     for predicate in module.predicates.values_mut() {
         for param in &mut predicate.params {
-            walk(&mut param.domain, &names, &mut bound, false)?;
+            walk(&mut param.domain, &names, &mut bound, &Context::Free)?;
+            let kind = signature_of(&param.domain, &names, &bound);
             for name in &mut param.names {
-                bind(name, &names, &mut bound);
+                bind(name, kind.clone(), &names, &mut bound);
             }
         }
-        walk(&mut predicate.body, &names, &mut bound, false)?;
+        walk(&mut predicate.body, &names, &mut bound, &Context::Free)?;
         bound.clear();
     }
     Ok(())

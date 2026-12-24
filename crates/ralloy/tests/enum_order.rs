@@ -19,16 +19,12 @@ fn refusal(source: &str) -> String {
     }
 }
 
-/// Alloy answers these by the type of `A1` and the arguments; ralloy cannot
-/// tell the two orders apart there and refuses rather than guess.
+/// Alloy answers this by the types of both arguments; ralloy picks a pred
+/// or fun by its one argument only and refuses rather than guess.
 #[test]
 fn a_name_two_enums_order_is_refused_unless_a_join_picks_it() {
     let two = "enum A { A1, A2 } enum B { B1, B2 } ";
-    for body in [
-        "check { first = A1 }",
-        "check { nexts[A1] = A2 }",
-        "check { lt[B1, B2] }",
-    ] {
+    for body in ["check { lt[B1, B2] }", "check { A2 in larger[A1, A2] }"] {
         let message = refusal(&format!("{two}{body} for 0 Int"));
         assert!(
             message.contains("declared by several opened modules"),
@@ -302,4 +298,50 @@ fn a_join_through_a_closure_picks_the_order_by_type() {
         ),
         Status::NoCounterexample
     );
+}
+
+/// Where the other side of a comparison or set operation, or a parameter,
+/// has a type, it picks the order of that type, as Alloy does (hotel1,
+/// ringElection1 of the upstream models).
+#[test]
+fn the_type_of_the_other_side_picks_the_order() {
+    let two = "enum A { A1, A2, A3 } enum B { B1, B2 } sig S { f: A } ";
+    for body in [
+        "check { first = A1 }",
+        "check { first in B and B1 = first }",
+        "check { A - last = A1 + A2 }",
+        "check { last & B = B2 }",
+        "pred head[a: A] { no a.prev } check { head[first] }",
+        "check { all a: A - last | a.next in A }",
+        "check { f.first = f.A1 }",
+        "check { nexts[A1] = A2 + A3 and A1.nexts = A2 + A3 }",
+        "check { min[A2 + A3] = A2 and max[B] = B2 }",
+    ] {
+        assert_eq!(
+            status(&format!("{two}{body} for 2 but 0 Int")),
+            Status::NoCounterexample,
+            "{body}"
+        );
+    }
+    assert_eq!(
+        status(&format!("{two}check {{ first = A2 }} for 2 but 0 Int")),
+        Status::Counterexample
+    );
+}
+
+/// A side with no type, or a type both orders share, picks nothing.
+#[test]
+fn a_side_without_a_type_of_one_order_is_refused() {
+    let two = "enum A { A1, A2 } enum B { B1, B2 } ";
+    for body in [
+        "check { some first }",
+        "check { first = last }",
+        "check { first in univ }",
+    ] {
+        let message = refusal(&format!("{two}{body} for 0 Int"));
+        assert!(
+            message.contains("several opened modules"),
+            "{body}: {message}"
+        );
+    }
 }

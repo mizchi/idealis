@@ -36,6 +36,7 @@
     "book/chapter5/sets1",
     "book/chapter6/memory/abstractMemory",
     "book/chapter6/memory/checkFixedSize",
+    "book/chapter6/ringElection1",
     "examples/algorithms/dijkstra",
     "examples/algorithms/stable_orient_ring",
     "examples/systems/lists",
