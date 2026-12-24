@@ -1,7 +1,7 @@
 //! The run of plan 0184: counterexamples of the broken checkers from
 //! `idealis-check --checker sat`, one step more at a time, and the same
 //! question for the checkers that accept no dangerous program.
-use crate::measure::{SOUND, VARIANTS, manifest, parallel, write};
+use crate::measure::{SOUND, VARIANTS, claim, manifest, parallel_by, write};
 use crate::{blood::digest, crate_dir, root};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -14,6 +14,8 @@ const STEPS: usize = 6;
 /// The steps the sound checkers are asked for.
 const SOUND_STEPS: usize = 3;
 const LIMIT: Duration = Duration::from_secs(600);
+/// The questions asked at a time, whatever the machine.
+const WORKERS: usize = 4;
 
 /// What one answer of `idealis-check` says: its verdict, and the depth and
 /// the behaviors of a counterexample. One whose path could not be read back
@@ -79,12 +81,10 @@ fn ask(checker: &Path, config: &str, steps: usize) -> Result<Value, String> {
 }
 
 pub fn refute(run: &str, checker: &Path) -> Result<(), String> {
-    let directory = root().join("evals/runs").join(run);
-    if directory.exists() {
-        return Err(format!("{} exists: use a new run ID", directory.display()));
-    }
+    let directory = claim(&root().join("evals/runs"), run)?;
     let mut manifest = manifest("evals/plans/0184-sat-selection.md")?;
-    manifest["checkerSha256"] = json!(digest(checker)?);
+    let sha256 = digest(checker)?;
+    manifest["checkerSha256"] = json!(sha256);
     let started = Instant::now();
     let broken = VARIANTS.iter().filter(|config| !SOUND.contains(config));
     let configs: Vec<(&str, bool)> = broken
@@ -92,7 +92,7 @@ pub fn refute(run: &str, checker: &Path) -> Result<(), String> {
         .chain([("memory", true)])
         .chain(SOUND.map(|config| (config, false)))
         .collect();
-    let answers = parallel(&configs, |&(config, broken)| {
+    let answers = parallel_by(WORKERS, &configs, |&(config, broken)| {
         let mut answers = Vec::new();
         for steps in if broken {
             1..=STEPS
@@ -110,12 +110,14 @@ pub fn refute(run: &str, checker: &Path) -> Result<(), String> {
         Ok::<_, String>(json!({ "config": config, "broken": broken, "answers": answers }))
     });
     let answers: Vec<Value> = answers.into_iter().collect::<Result<_, _>>()?;
+    if digest(checker)? != sha256 {
+        return Err(format!("{} changed during the run", checker.display()));
+    }
     let result = json!({
         "question": QUESTION,
         "configs": answers,
         "seconds": started.elapsed().as_secs_f64(),
     });
-    std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
     write(&directory.join("manifest.json"), &manifest)?;
     write(&directory.join("result.json"), &result)?;
     println!("{}", directory.display());

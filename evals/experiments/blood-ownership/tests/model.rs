@@ -341,3 +341,20 @@ fn a_path_that_is_not_read_back_is_not_a_counterexample() {
     );
     assert_eq!(read(Value::Null)["verdict"], "no answer");
 }
+
+/// A run ID belongs to one process, also when two start at once.
+#[test]
+fn a_run_id_is_claimed_once() {
+    let runs = std::env::temp_dir().join(format!("blood-runs-{}", std::process::id()));
+    let claims: Vec<Result<_, String>> = std::thread::scope(|scope| {
+        let claims: Vec<_> = (0..8)
+            .map(|_| scope.spawn(|| measure::claim(&runs, "r1")))
+            .collect();
+        claims.into_iter().map(|c| c.join().unwrap()).collect()
+    });
+    std::fs::remove_dir_all(&runs).unwrap();
+    assert_eq!(claims.iter().filter(|claim| claim.is_ok()).count(), 1);
+    for error in claims.into_iter().filter_map(Result::err) {
+        assert!(error.contains("use a new run ID"), "{error}");
+    }
+}
