@@ -247,15 +247,120 @@ fn apart(inside: &Names, taken: &BTreeSet<String>) -> BTreeMap<String, String> {
         .collect()
 }
 
+/// Whether `value` is one of `known`, whatever names its binders have: an
+/// expansion renames those that would meet another (#412).
+pub(super) fn holds(known: &[Expr], value: &Expr) -> bool {
+    if known.contains(value) {
+        return true;
+    }
+    let kind = std::mem::discriminant(value);
+    let mut alike = (known.iter())
+        .filter(|other| std::mem::discriminant(*other) == kind)
+        .peekable();
+    if alike.peek().is_none() {
+        return false;
+    }
+    let names = Names::of(value);
+    if names.order.is_empty() {
+        return false;
+    }
+    let nothing = BTreeMap::new();
+    alike.any(|other| {
+        let others = Names::of(other);
+        others.order.len() == names.order.len() && others.free == names.free && {
+            let binders = (others.order.into_iter())
+                .zip(names.order.iter().cloned())
+                .collect();
+            let rename = Rename {
+                binders: &binders,
+                ..Rename::of(&nothing)
+            };
+            rename.copy(other) == *value
+        }
+    })
+}
+
+/// The places of the behaviors, each after those it includes, whose guards
+/// are known when it is checked (#412), and else as declared. An include
+/// that cannot be expanded is reported by `results`, after the types.
+pub(super) fn included_first(actions: &[Action], clauses: Clauses) -> Vec<usize> {
+    fn visit(
+        place: usize,
+        actions: &[Action],
+        clauses: Clauses,
+        places: &BTreeMap<&str, usize>,
+        seen: &mut BTreeSet<usize>,
+        order: &mut Vec<usize>,
+    ) {
+        if !seen.insert(place) {
+            return;
+        }
+        let name = &actions[place].name;
+        let named = clauses.alternatives(name).iter().map(|one| &one.includes);
+        for include in clauses.header(name).iter().chain(named.flatten()) {
+            if let Some(&target) = places.get(include.behavior.as_str()) {
+                visit(target, actions, clauses, places, seen, order);
+            }
+        }
+        order.push(place);
+    }
+    let places = (actions.iter().enumerate())
+        .map(|(place, action)| (action.name.as_str(), place))
+        .collect();
+    let mut seen = BTreeSet::new();
+    let mut order = Vec::new();
+    for place in 0..actions.len() {
+        visit(place, actions, clauses, &places, &mut seen, &mut order);
+    }
+    order
+}
+
+/// `conditions`, those of `target` that may show a value, with the arguments
+/// that `include` gives it. Each level may double them, so past the size of
+/// a declaration the rest are left out.
+pub(super) fn conditions(
+    target: &Action,
+    include: &Include,
+    conditions: &[Formula],
+) -> Vec<Formula> {
+    let substitution = arguments(target, include);
+    let mut taken = BTreeSet::new();
+    for argument in substitution.values() {
+        let names = Names::of(argument);
+        taken.extend(names.free);
+        taken.extend(names.binders);
+    }
+    let mut inside = Names::default();
+    for condition in conditions {
+        inside.read_formula(condition);
+    }
+    let rename = Rename {
+        binders: &apart(&inside, &taken),
+        ..Rename::of(&substitution)
+    };
+    let mut nodes = 0;
+    let mut placed: Vec<Formula> = Vec::new();
+    for condition in conditions {
+        let mut condition = condition.clone();
+        let fits = rename.formula(&mut condition).is_ok()
+            && super::inspect_formula(&condition, &mut nodes, 0, &mut BTreeSet::new()).is_ok();
+        if nodes > super::MAX_NODES {
+            break;
+        }
+        if fits && !placed.contains(&condition) {
+            placed.push(condition);
+        }
+    }
+    placed
+}
+
 /// Puts the value of each result that a `return` reads as `a.r` in its place
-/// (#404), and gives those that an update may read. `known` holds what the
-/// guards of each behavior show to be one value; a behavior also has the
-/// guards of those it includes, and an alternative (#409) those that it names.
+/// (#404), and gives those that an update may read. An alternative may
+/// return a value of its own (#409).
 pub(super) fn results(
     actions: &mut [Action],
     includes: &BTreeMap<String, Vec<Include>>,
     alternatives: &mut BTreeMap<String, Vec<Alternative>>,
-    known: &mut BTreeMap<String, Vec<Expr>>,
 ) -> Result<Results, Failure> {
     let mut results = Results::new();
     let clauses = Clauses {
@@ -291,13 +396,13 @@ pub(super) fn results(
         for value in returns.filter_map(|one| one.returned.as_ref()) {
             around.read(value);
         }
-        let included = |includes: &mut dyn Iterator<Item = &Include>| {
-            let mut included = Included::default();
-            for include in includes {
-                let target = &actions[places[&include.behavior]];
-                included.add(own, &around, include, target, known.get(&target.name));
-            }
-            included
+        let included = |includes: &mut dyn Iterator<Item = &Include>| -> BTreeMap<String, Expr> {
+            includes
+                .filter_map(|include| {
+                    let target = &actions[places[&include.behavior]];
+                    result_of(own, &around, include, target)
+                })
+                .collect()
         };
         let shared = included(&mut clauses.in_every_step(&name));
         // One entry for each alternative that returns a value of its own.
@@ -307,86 +412,63 @@ pub(super) fn results(
                 continue;
             };
             let own = included(&mut clauses.header(&name).iter().chain(&alternative.includes));
-            let value = Rename::of(&own.results).copy(value);
+            let value = Rename::of(&own).copy(value);
             // A value that reads a result twice doubles at each level.
             super::inspect_expression(&value, &mut 0, 0, &mut BTreeSet::new())
                 .map_err(too_large(&name, Some(alternative.return_offset)))?;
-            each.push((value, own.shown));
+            each.push(value);
         }
-        known.entry(name.clone()).or_default().extend(shared.shown);
         if let Some(result) = &mut actions[places[&name]].result {
-            if let Some((first, _)) = each.first() {
+            if let Some(first) = each.first() {
                 result.value.clone_from(first);
             } else {
-                result.value = Rename::of(&shared.results).copy(&result.value);
+                result.value = Rename::of(&shared).copy(&result.value);
                 super::inspect_expression(&result.value, &mut 0, 0, &mut BTreeSet::new())
                     .map_err(too_large(&name, None))?;
             }
         }
         if !each.is_empty() {
             let own = alternatives.get_mut(&name).into_iter().flatten();
-            for (alternative, (value, shown)) in own.zip(each) {
+            for (alternative, value) in own.zip(each) {
                 alternative.returned = Some(value);
-                alternative.known.extend(shown);
             }
         }
-        results.insert(name, shared.results);
+        results.insert(name, shared);
     }
     Ok(results)
 }
 
-/// What a step has from the behaviors it includes: the value of each result
-/// `a.r`, and what their guards show to be one value.
-#[derive(Default)]
-struct Included {
-    results: BTreeMap<String, Expr>,
-    shown: Vec<Expr>,
-}
-
-impl Included {
-    /// Adds what `include` gives to a step of `own`, whose own values have
-    /// the names `around`.
-    fn add(
-        &mut self,
-        own: &Action,
-        around: &Names,
-        include: &Include,
-        target: &Action,
-        known: Option<&Vec<Expr>>,
-    ) {
-        // An argument and a result may stand inside a binder of this
-        // behavior, and an argument inside one of the result.
-        let nothing = BTreeMap::new();
-        let mut substitution = arguments(target, include);
-        let mut taken = around.binders.clone();
-        taken.extend(own.params.iter().map(|(param, _)| param.clone()));
-        for argument in substitution.values_mut() {
-            let rename = Rename {
-                binders: &apart(&Names::of(argument), &around.binders),
-                ..Rename::of(&nothing)
-            };
-            *argument = rename.copy(argument);
-            let names = Names::of(argument);
-            taken.extend(names.free);
-            taken.extend(names.binders);
-        }
-        let facts = known.into_iter().flatten();
-        let mut inside = Names::default();
-        for value in facts.clone().chain(target.result.iter().map(|r| &r.value)) {
-            inside.read(value);
-        }
+/// The result `a.r` that `include` gives to a step of `own`, whose own values
+/// have the names `around`, with its value.
+fn result_of(
+    own: &Action,
+    around: &Names,
+    include: &Include,
+    target: &Action,
+) -> Option<(String, Expr)> {
+    let result = target.result.as_ref()?;
+    // An argument and a result may stand inside a binder of this behavior,
+    // and an argument inside one of the result.
+    let nothing = BTreeMap::new();
+    let mut substitution = arguments(target, include);
+    let mut taken = around.binders.clone();
+    taken.extend(own.params.iter().map(|(param, _)| param.clone()));
+    for argument in substitution.values_mut() {
         let rename = Rename {
-            binders: &apart(&inside, &taken),
-            ..Rename::of(&substitution)
+            binders: &apart(&Names::of(argument), &around.binders),
+            ..Rename::of(&nothing)
         };
-        self.shown.extend(facts.map(|fact| rename.copy(fact)));
-        if let Some(result) = &target.result {
-            self.results.insert(
-                format!("{}.{}", target.name, result.name),
-                rename.copy(&result.value),
-            );
-        }
+        *argument = rename.copy(argument);
+        let names = Names::of(argument);
+        taken.extend(names.free);
+        taken.extend(names.binders);
     }
+    let rename = Rename {
+        binders: &apart(&Names::of(&result.value), &taken),
+        ..Rename::of(&substitution)
+    };
+    let name = format!("{}.{}", target.name, result.name);
+    Some((name, rename.copy(&result.value)))
 }
 
 #[derive(Clone)]
