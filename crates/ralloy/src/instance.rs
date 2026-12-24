@@ -275,6 +275,12 @@ fn var_members(
     for &index in &module.hierarchy {
         let signature = &module.signatures[index];
         if !signature.var {
+            // A static signature inside a var one stays among its members.
+            if let Some((_, parent)) = &signature.parent
+                && world.sets[&signature.name] & !world.sets[parent] != 0
+            {
+                return Err(Failure::Invalid(CheckReason::Declaration));
+            }
             continue;
         }
         let candidates = world.sets[&signature.name];
@@ -329,7 +335,9 @@ fn var_members(
             .map(|child| world.sets[&child.name])
             .collect();
         let union = sets.iter().fold(0, |union, set| union | set);
-        if sets.iter().map(|set| set.count_ones()).sum::<u32>() != union.count_ones() {
+        if sets.iter().map(|set| set.count_ones()).sum::<u32>() != union.count_ones()
+            || parent.abstract_ && !children.is_empty() && union != world.sets[&parent.name]
+        {
             return Err(Failure::Invalid(CheckReason::Declaration));
         }
     }

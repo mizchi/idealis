@@ -421,8 +421,19 @@ impl<'a> Translator<'a> {
         }
         let states = self.states.len();
         for signature in &self.module.signatures {
-            // A var signature's declaration holds in each state.
-            let copies = if signature.var { states } else { 1 };
+            // A var signature's declaration holds in each state, and so
+            // does a static one's inside a var parent.
+            let parent_var = signature.parent.as_ref().is_some_and(|(_, parent)| {
+                self.module
+                    .signatures
+                    .iter()
+                    .any(|candidate| candidate.name == *parent && candidate.var)
+            });
+            let copies = if signature.var || parent_var {
+                states
+            } else {
+                1
+            };
             for state in 0..copies {
                 let relation = self.members(&signature.name, state);
                 let members: Vec<Gate> = relation.tuples.values().copied().collect();

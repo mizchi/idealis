@@ -61,39 +61,6 @@ struct Checker<'a> {
     relational_predicates: BTreeSet<String>,
 }
 
-/// The shapes of `var sig` ralloy solves: a var signature has no fields, is
-/// no field's column, is not abstract nor inside an abstract one, and has no
-/// static signature inside it.
-fn refuse_var_signatures(module: &Module) -> Result<(), Error> {
-    let var = |name: &str| {
-        module
-            .signatures
-            .iter()
-            .any(|signature| signature.name == name && signature.var)
-    };
-    let abstract_ = |name: &str| {
-        module
-            .signatures
-            .iter()
-            .any(|signature| signature.name == name && signature.abstract_)
-    };
-    let refuse = |message: String| Err(Error::new(ErrorKind::Unsupported, message));
-    for signature in &module.signatures {
-        let parent = signature.parent.as_ref().map(|(_, parent)| parent.as_str());
-        if signature.var {
-            if signature.abstract_ || parent.is_some_and(abstract_) {
-                return refuse(format!("the abstract var signature {}", signature.name));
-            }
-        } else if parent.is_some_and(var) {
-            return refuse(format!(
-                "the static signature {} inside a var signature",
-                signature.name
-            ));
-        }
-    }
-    Ok(())
-}
-
 pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
     if !module.other_parents.is_empty() {
         return Err(Error::new(
@@ -131,7 +98,6 @@ pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
         }
     }
     let order = hierarchy(module)?;
-    refuse_var_signatures(module)?;
     let all = (1 << (module.signatures.len() + 2)) - 1;
     checker
         .globals
