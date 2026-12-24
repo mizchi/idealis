@@ -1,7 +1,7 @@
 use idealis_blood_ownership::measure::{Options, measure, record};
 
 const USAGE: &str = "usage:
-  idealis-blood-ownership measure <run-id> --blood <binary> --work <directory> --seed <hex> --private <file>
+  idealis-blood-ownership measure <run-id> --blood <binary> --work <directory> --checker <idealis-check> --seed <hex> --private <file>
   idealis-blood-ownership record --blood <binary> --work <directory>";
 
 fn run() -> Result<(), String> {
@@ -17,14 +17,13 @@ fn run() -> Result<(), String> {
         }
     }
     let option = |name: &str| options.get(name).cloned().ok_or(USAGE.to_string());
-    let path = |name: &str| {
-        Ok::<_, String>(std::path::absolute(option(name)?).map_err(|e| e.to_string())?)
-    };
+    let path = |name: &str| std::path::absolute(option(name)?).map_err(|e| e.to_string());
     match words.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["measure", run] => measure(&Options {
             run: run.to_string(),
             binary: path("blood")?,
             work: path("work")?,
+            checker: path("checker")?,
             seed: u64::from_str_radix(option("seed")?.trim_start_matches("0x"), 16)
                 .map_err(|e| format!("--seed: {e}"))?,
             private: path("private")?,

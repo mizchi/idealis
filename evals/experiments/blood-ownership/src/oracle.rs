@@ -23,8 +23,15 @@ struct State {
     hazard: bool,
     /// The checker's side, which the branch condition must not change.
     checker: Relations,
-    /// One successor per statement, computed on the first visit.
-    next: Option<Vec<usize>>,
+    /// The successors asked for so far, by statement.
+    next: BTreeMap<usize, usize>,
+}
+
+/// One operation with its arguments.
+struct Statement {
+    label: String,
+    action: String,
+    args: Vec<(String, Data)>,
 }
 
 /// The paths with one value of the branch condition.
@@ -37,7 +44,7 @@ struct Path {
 
 pub struct Oracle {
     machine: Machine<'static>,
-    statements: Vec<String>,
+    statements: Vec<Statement>,
     index: BTreeMap<String, usize>,
     paths: Vec<Path>,
 }
@@ -96,7 +103,11 @@ impl Oracle {
             if oracle.statements.is_empty() {
                 for step in oracle.machine.steps(&configuration, first) {
                     if step.next.is_some() {
-                        oracle.statements.push(label(&step.action, &step.args));
+                        oracle.statements.push(Statement {
+                            label: label(&step.action, &step.args),
+                            action: step.action,
+                            args: step.args,
+                        });
                     }
                 }
             }
@@ -109,15 +120,15 @@ impl Oracle {
             path.initial = oracle.state(&mut path, first.clone());
             oracle.paths.push(path);
         }
-        let named = oracle.statements.iter().cloned().zip(0..);
+        let named = oracle.statements.iter().map(|s| s.label.clone()).zip(0..);
         oracle.index = named.collect();
         Ok(oracle)
     }
 
     /// Every statement except the end of the function.
     pub fn alphabet(&self) -> Vec<String> {
-        let all = self.statements.iter();
-        all.filter(|s| *s != FINISH).cloned().collect()
+        let all = self.statements.iter().map(|s| s.label.clone());
+        all.filter(|label| label != FINISH).collect()
     }
 
     fn state(&self, path: &mut Path, snapshot: Snapshot) -> usize {
@@ -140,7 +151,7 @@ impl Oracle {
                 .iter()
                 .map(|name| (name.to_string(), relation(&data, name).to_vec()))
                 .collect(),
-            next: None,
+            next: BTreeMap::new(),
         });
         id
     }
@@ -149,30 +160,28 @@ impl Oracle {
         if path.states[state].stopped {
             return Ok(state);
         }
-        if path.states[state].next.is_none() {
-            let steps = self
-                .machine
-                .steps(&path.configuration, &path.states[state].snapshot);
-            let mut next = vec![usize::MAX; self.statements.len()];
-            for step in steps {
-                let label = label(&step.action, &step.args);
-                match step.next {
-                    None => {}
-                    Some(Next::State(after)) => {
-                        next[self.index[&label]] = self.state(path, after);
-                    }
-                    Some(other) => return Err(format!("{label}: {other:?}")),
-                }
-            }
-            if let Some(error) = self.machine.evaluation_error() {
-                return Err(error);
-            }
-            path.states[state].next = Some(next);
+        if let Some(&next) = path.states[state].next.get(&statement) {
+            return Ok(next);
         }
-        match path.states[state].next.as_ref().unwrap()[statement] {
-            usize::MAX => Err(format!("{} is not enabled", self.statements[statement])),
-            next => Ok(next),
+        let Statement {
+            label,
+            action,
+            args,
+        } = &self.statements[statement];
+        let given = |name: &str, value: Data| args.iter().any(|(n, v)| n == name && *v == value);
+        let snapshot = &path.states[state].snapshot;
+        let after = self
+            .machine
+            .match_step(&path.configuration, snapshot, action, given);
+        if let Some(error) = self.machine.evaluation_error() {
+            return Err(error);
         }
+        let next = match after {
+            Some(Some(Next::State(after))) => self.state(path, after),
+            other => return Err(format!("{label}: {other:?}")),
+        };
+        path.states[state].next.insert(statement, next);
+        Ok(next)
     }
 
     /// The verdict of a program, its end included.
@@ -217,7 +226,7 @@ impl Oracle {
         let mut queue = VecDeque::from([(path.initial, Vec::<usize>::new())]);
         while let Some((state, program)) = queue.pop_front() {
             for statement in 0..self.statements.len() {
-                if self.statements[statement] == FINISH {
+                if self.statements[statement].label == FINISH {
                     continue;
                 }
                 let next = self.step(path, state, statement)?;
@@ -228,7 +237,7 @@ impl Oracle {
                 let mut longer = program.clone();
                 longer.push(statement);
                 if seen.insert(end.checker.clone()) {
-                    let names = longer.iter().map(|s| self.statements[*s].clone());
+                    let names = longer.iter().map(|s| self.statements[*s].label.clone());
                     programs.push(names.collect());
                     queue.push_back((next, longer));
                 }
@@ -236,6 +245,26 @@ impl Oracle {
         }
         self.paths = paths;
         Ok(programs)
+    }
+
+    /// Visits every reachable state. Returns how many there are and how many
+    /// of them are dangerous without a refusal.
+    pub fn reachable(&mut self) -> Result<(usize, usize), String> {
+        let mut paths = std::mem::take(&mut self.paths);
+        let mut hazards = 0;
+        for path in &mut paths {
+            // The successors of a state are numbered after it is.
+            let mut state = 0;
+            while state < path.states.len() {
+                hazards += usize::from(path.states[state].hazard);
+                for statement in 0..self.statements.len() {
+                    self.step(path, state, statement)?;
+                }
+                state += 1;
+            }
+        }
+        self.paths = paths;
+        Ok((self.states(), hazards))
     }
 
     /// Distinct states met so far, both values of the condition together.

@@ -2,11 +2,13 @@
 //! its memory side and with Blood, and count where they differ.
 use crate::blood::{Blood, Real, digest};
 use crate::oracle::{Oracle, Verdict};
-use crate::{program, read, root};
+use crate::{crate_dir, program, read, root};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 /// The checkers with one rule removed or one mistake added.
@@ -97,27 +99,70 @@ fn judge(config: &str, programs: &[Program]) -> Result<(Vec<Verdict>, usize), St
     Ok((verdicts, oracle.states()))
 }
 
-/// The verdicts of several configurations, each on its own thread.
+/// Runs `work` on every item, as many at a time as there are processors.
+fn parallel<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let next = AtomicUsize::new(0);
+    let results = Mutex::new(Vec::with_capacity(items.len()));
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| {
+                while let Some((id, item)) = {
+                    let id = next.fetch_add(1, Ordering::Relaxed);
+                    items.get(id).map(|item| (id, item))
+                } {
+                    let result = work(item);
+                    results.lock().unwrap().push((id, result));
+                }
+            });
+        }
+    });
+    let mut results = results.into_inner().unwrap();
+    results.sort_by_key(|(id, _)| *id);
+    results.into_iter().map(|(_, result)| result).collect()
+}
+
+/// The verdicts of several configurations.
 fn judge_all(
     configs: &[&'static str],
     programs: &[Program],
 ) -> Result<BTreeMap<&'static str, (Vec<Verdict>, usize)>, String> {
-    let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
-    let mut all = BTreeMap::new();
-    for group in configs.chunks(workers) {
-        let results: Vec<_> = std::thread::scope(|scope| {
-            let threads: Vec<_> = group
-                .iter()
-                .map(|config| (*config, scope.spawn(|| judge(config, programs))))
-                .collect();
-            let joined = threads.into_iter();
-            joined.map(|(c, t)| (c, t.join().unwrap())).collect()
-        });
-        for (config, result) in results {
-            all.insert(config, result?);
-        }
-    }
-    Ok(all)
+    let judged = parallel(configs, |config| judge(config, programs));
+    let named = configs.iter().zip(judged);
+    named.map(|(c, result)| Ok((*c, result?))).collect()
+}
+
+/// What `idealis-check` says of every configuration, with its own checker and
+/// not the evaluator the programs are judged with.
+fn check_model(checker: &Path) -> Result<Vec<Value>, String> {
+    let configs: Vec<&str> = ["blood"]
+        .into_iter()
+        .chain(VARIANTS)
+        .chain(["memory"])
+        .collect();
+    let answers = parallel(&configs, |config| {
+        let started = Instant::now();
+        let output = Command::new(checker)
+            .arg(crate_dir().join("ownership.ideal"))
+            .args(["--config", config, "--checker", "rprob"])
+            .output()
+            .map_err(|e| format!("{}: {e}", checker.display()))?;
+        let answers: Value = serde_json::from_slice(&output.stdout)
+            .map_err(|e| format!("{config}: {e}: {}", String::from_utf8_lossy(&output.stderr)))?;
+        let questions = answers.as_array().ok_or("no answers")?.iter();
+        let answered = questions.map(|q| (&q["question"], &q["answers"][0]));
+        let asked = answered.filter(|(_, answer)| answer["verdict"] != "skipped");
+        Ok::<_, String>(json!({
+            "config": config,
+            "asExpected": output.status.success(),
+            "answers": asked.map(|(question, answer)| json!({
+                "question": question, "verdict": answer["verdict"],
+                "coverage": answer["coverage"]["kind"], "depth": answer["depth"],
+            })).collect::<Vec<_>>(),
+            "seconds": started.elapsed().as_secs_f64(),
+        }))
+    });
+    answers.into_iter().collect()
 }
 
 /// One program set, compared. `private` receives every accepted program whose
@@ -231,6 +276,8 @@ pub struct Options {
     pub run: String,
     pub binary: PathBuf,
     pub work: PathBuf,
+    /// An `idealis-check` built from this repository.
+    pub checker: PathBuf,
     pub seed: u64,
     /// Where dangerous programs that Blood accepts go. Never in the repository.
     pub private: PathBuf,
@@ -250,7 +297,9 @@ pub fn measure(options: &Options) -> Result<(), String> {
         binary: options.binary.clone(),
         work: options.work.clone(),
     };
+    let model = check_model(&options.checker)?;
     let mut oracle = Oracle::new("blood")?;
+    let (states, unrefused) = oracle.reachable()?;
     let alphabet = oracle.alphabet();
     let cover = oracle.state_cover()?;
     let (covered, total) = covering(&cover, &alphabet, options.seed, SAMPLE);
@@ -265,6 +314,9 @@ pub fn measure(options: &Options) -> Result<(), String> {
         sets.insert(name.into(), compare(&blood, &programs, &mut private)?);
     }
     let result = json!({
+        "model": model,
+        "reachableStates": states,
+        "dangerousStatesNotRefused": unrefused,
         "statements": alphabet.len(),
         "checkerStates": cover.len(),
         "longestCover": cover.iter().map(Vec::len).max(),

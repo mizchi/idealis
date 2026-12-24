@@ -131,3 +131,26 @@ fn a_diagnostic_names_its_code_and_function() {
     let odd = serde_json::json!({ "stage": "check", "diagnostics": ["odd"] });
     assert!(verdicts(&odd.to_string(), &names).is_err());
 }
+
+/// Blood's verdicts on every program of at most two statements, recorded by
+/// `record`. The comparison needs no Blood.
+#[test]
+fn the_model_agrees_with_the_recorded_verdicts() {
+    let recorded = fixture("verdicts.json");
+    let recorded = recorded["verdicts"].as_object().unwrap();
+    let mut oracle = Oracle::new("blood").unwrap();
+    let programs = program::exhaustive(&oracle.alphabet(), 2);
+    assert_eq!(programs.len(), recorded.len());
+    let (mut refused, mut accepted) = (0, 0);
+    for program in programs {
+        let real = &recorded[&program.join("; ")];
+        let verdict = oracle.judge(&program).unwrap();
+        assert_eq!(verdict.refused.is_some(), !real.is_null(), "{program:?}");
+        *(if real.is_null() {
+            &mut accepted
+        } else {
+            &mut refused
+        }) += 1;
+    }
+    assert!(refused > 0 && accepted > 0);
+}
