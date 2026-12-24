@@ -308,3 +308,33 @@ fn the_outline_lists_every_parent_of_a_subset_signature() {
     let single = outline.signatures.iter().find(|s| s.name == "A").unwrap();
     assert!(single.parent.is_none());
 }
+
+/// A signature fact is taken for `pred/totalOrder` only when it names the
+/// two fields it orders (plan 0183): reading a `one sig` with 1023 fields
+/// does not try each of its pairs of fields as an order.
+#[test]
+fn the_outline_does_not_try_every_pair_of_fields_as_an_order() {
+    let fields: Vec<String> = (0..512)
+        .map(|i| format!("a{i}: E"))
+        .chain((0..511).map(|i| format!("b{i}: E -> E")))
+        .collect();
+    let every = (0..512)
+        .map(|i| format!("a{i}"))
+        .collect::<Vec<_>>()
+        .join(" + ");
+    for fact in ["some a0".to_owned(), format!("some {every}")] {
+        let source = format!(
+            "sig E {{}} one sig S {{ {} }} {{ {fact} }} run {{}} for 2",
+            fields.join(", ")
+        );
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let outline = Model::read_outline(&source, &Default::default()).unwrap();
+            sender.send(outline.signatures.len()).unwrap();
+        });
+        let signatures = receiver
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the outline tried the pairs of fields");
+        assert_eq!(signatures, 2);
+    }
+}
