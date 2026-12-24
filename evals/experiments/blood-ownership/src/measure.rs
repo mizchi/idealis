@@ -39,6 +39,8 @@ const PREFIX: usize = 3;
 const TURNS: usize = 4;
 
 pub const ARCHIVE_SHA256: &str = "d04da5052614a835d88a8b8f8e6a49d1a0351bdb8d20b0428f71d397247ab53c";
+/// Programs one oracle judges at a time.
+const CHUNK: usize = 10_000;
 const SAMPLE: usize = 100_000;
 const EXAMPLES: usize = 5;
 
@@ -151,9 +153,19 @@ pub fn code(rule: &str) -> &'static str {
     }
 }
 
-fn judge(config: &str, programs: &[Program]) -> Result<Vec<Verdict>, String> {
+/// The verdicts of a configuration. Only `full` ones follow every real path.
+fn judge(config: &str, programs: &[Program], full: bool) -> Result<Vec<Verdict>, String> {
     let mut oracle = Oracle::new(config)?;
-    let verdicts = programs.iter().map(|program| oracle.judge(program));
+    let verdicts = programs.iter().map(|program| {
+        if full {
+            return oracle.judge(program);
+        }
+        Ok(Verdict {
+            refused: oracle.refusal(program)?,
+            hazard: false,
+            passes: 0,
+        })
+    });
     verdicts.collect()
 }
 
@@ -180,14 +192,36 @@ fn parallel<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec
     results.into_iter().map(|(_, result)| result).collect()
 }
 
-/// The verdicts of several configurations.
+/// The verdicts of several configurations. `memory` says which programs are
+/// dangerous, and `blood` is followed on every real path too, to check that
+/// the real path never changes the checker's answer.
 fn judge_all(
     configs: &[&'static str],
     programs: &[Program],
 ) -> Result<BTreeMap<&'static str, Vec<Verdict>>, String> {
-    let judged = parallel(configs, |config| judge(config, programs));
-    let named = configs.iter().zip(judged);
-    named.map(|(c, result)| Ok((*c, result?))).collect()
+    let chunks: Vec<&[Program]> = programs.chunks(CHUNK).collect();
+    let full = |config: &str| matches!(config, "blood" | "memory");
+    // The slow ones first, so that none of them is left running alone.
+    let mut order = configs.to_vec();
+    order.sort_by_key(|config| !full(config));
+    let each = |config: &&'static str| chunks.iter().map(|chunk| (*config, *chunk)).collect();
+    let tasks: Vec<_> = order.iter().flat_map(|c| -> Vec<_> { each(c) }).collect();
+    let judged = parallel(&tasks, |(config, chunk)| judge(config, chunk, full(config)));
+    let mut all: BTreeMap<&'static str, Vec<Verdict>> = BTreeMap::new();
+    for ((config, _), verdicts) in tasks.iter().zip(judged) {
+        all.entry(config).or_default().extend(verdicts?);
+    }
+    let dangerous: Vec<bool> = all["memory"].iter().map(|verdict| verdict.hazard).collect();
+    for (config, verdicts) in &mut all {
+        for (index, verdict) in verdicts.iter_mut().enumerate() {
+            let hazard = verdict.refused.is_none() && dangerous[index];
+            if full(config) && verdict.hazard != hazard {
+                return Err(format!("{config}: {:?}: two answers", programs[index]));
+            }
+            verdict.hazard = hazard;
+        }
+    }
+    Ok(all)
 }
 
 /// What `idealis-check inductive` says of the configurations that never

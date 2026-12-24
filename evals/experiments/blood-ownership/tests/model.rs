@@ -220,3 +220,14 @@ fn the_readings_of_rule_thirteen_part() {
     assert_eq!(field.judge(&program).unwrap().refused, None);
     assert!(!field.judge(&program).unwrap().hazard);
 }
+
+/// One real path is enough to know whether the checker refuses.
+#[test]
+fn a_single_path_gives_the_same_refusal() {
+    let mut oracle = Oracle::new("blood").unwrap();
+    for example in fixture("examples.json")["examples"].as_array().unwrap() {
+        let program = statements(example);
+        let verdict = oracle.judge(&program).unwrap();
+        assert_eq!(oracle.refusal(&program).unwrap(), verdict.refused);
+    }
+}

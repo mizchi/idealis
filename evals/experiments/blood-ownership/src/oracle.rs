@@ -51,7 +51,14 @@ pub struct Oracle {
 }
 
 /// States kept for one value of the branch condition.
-const KEPT_STATES: usize = 200_000;
+const KEPT_STATES: usize = 20_000;
+
+/// Which real paths to follow besides the checker's own passes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Real {
+    Every,
+    One,
+}
 
 const FINISH: &str = "finish";
 /// How a program writes `for i in 0..m {` and `}`.
@@ -283,9 +290,12 @@ impl Oracle {
         path: &mut Path,
         states: BTreeSet<usize>,
         body: &[String],
+        real: Real,
     ) -> Result<(BTreeSet<usize>, usize), String> {
         let mut frontier = BTreeSet::new();
-        for enter in ENTER {
+        // The last choice of `ENTER` and of `NEXT` leaves the loop at once.
+        let skip = if real == Real::Every { 0 } else { 1 };
+        for enter in &ENTER[skip..] {
             frontier.extend(self.all(path, &states, enter)?);
         }
         let (mut seen, mut left) = (BTreeSet::new(), BTreeSet::new());
@@ -302,8 +312,8 @@ impl Oracle {
                     left.insert(end);
                     continue;
                 }
-                for next in NEXT {
-                    let Some(head) = self.step(path, end, self.index[next])? else {
+                for next in &NEXT[skip..] {
+                    let Some(head) = self.step(path, end, self.index[*next])? else {
                         continue;
                     };
                     left.extend(self.step(path, head, self.index[LEAVE])?);
@@ -316,7 +326,12 @@ impl Oracle {
         Ok((left, passes))
     }
 
-    fn run(&self, path: &mut Path, program: &[String]) -> Result<(BTreeSet<usize>, usize), String> {
+    fn run(
+        &self,
+        path: &mut Path,
+        program: &[String],
+        real: Real,
+    ) -> Result<(BTreeSet<usize>, usize), String> {
         let mut states = BTreeSet::from([path.initial]);
         let mut passes = 0;
         let mut rest = program;
@@ -326,7 +341,7 @@ impl Oracle {
                 let end = rest.iter().position(|s| s == END);
                 let end = end.ok_or("a loop without its end")?;
                 let turns;
-                (states, turns) = self.repeat(path, states, &rest[..end])?;
+                (states, turns) = self.repeat(path, states, &rest[..end], real)?;
                 passes = passes.max(turns);
                 rest = &rest[end + 1..];
             } else if CONTROL.contains(&statement.as_str()) {
@@ -345,7 +360,7 @@ impl Oracle {
             let mut passes = 0;
             for path in paths {
                 oracle.trim(path);
-                let (ends, turns) = oracle.run(path, program)?;
+                let (ends, turns) = oracle.run(path, program, Real::Every)?;
                 passes = passes.max(turns);
                 for end in ends {
                     let end = &path.states[end];
@@ -363,6 +378,21 @@ impl Oracle {
                 hazard,
                 passes,
             })
+        })
+    }
+
+    /// Only whether the checker refuses a program, along one real path. The
+    /// real path must not matter, as [`Oracle::judge`] checks.
+    pub fn refusal(&mut self, program: &[String]) -> Result<Option<String>, String> {
+        self.with_paths(|oracle, paths| {
+            let path = &mut paths[0];
+            oracle.trim(path);
+            let (ends, _) = oracle.run(path, program, Real::One)?;
+            let refused = ends.iter().map(|end| path.states[*end].refused.clone());
+            match Vec::from_iter(refused.collect::<BTreeSet<_>>()).as_slice() {
+                [refused] => Ok(refused.clone()),
+                all => Err(format!("{program:?}: {all:?}")),
+            }
         })
     }
 
