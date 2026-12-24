@@ -2,17 +2,22 @@
 
     compare.py BASE NEW random SEED SECONDS
     compare.py BASE NEW fixtures DIRECTORY PART PARTS
+    compare.py BASE NEW cuts DIRECTORY PART PARTS
     compare.py BASE NEW repeats
 
 `random` checks generated models with 1, 2 and 4 workers and with cuts of work,
 states and depth. `fixtures` checks every .tla of a checkout with the .cfg
-files next to it that share its name, as IR v1 and v2. `repeats` asks NEW 40
-times for each of many budgets, where the workers race for the last work.
+files next to it that share its name, as IR v1 and v2. `cuts` completes the
+larger models of a directory and cuts each at many places. `repeats` asks NEW 40
+times for each of many budgets, where the workers race for the last work. One
+model alternates between light and costly levels, the other builds sequences
+and repeats the reads of its actions (plan 0182).
 
 A completed or violated search must agree in everything but `work`, which may
-not grow. NEW must also complete with exactly the `work` that it reported, stop
-with one less, and give the same answer twice when it cuts a search at its work
-budget. The searches that report another `work` than one worker does are
+not grow. NEW must also complete with exactly the `work` that it reported, stay
+within a budget of one less, and give the same answer twice when it cuts a
+search at its work budget. Where only BASE is cut, NEW must give the answer of
+BASE with work to spare. The searches that report another `work` than one worker does are
 counted, not refused: every worker pays for the first use of a set that a later
 membership test reuses.
 With --allow-less-work one worker may report less work than BASE (plan 0180).
@@ -24,6 +29,7 @@ import argparse
 import collections
 import glob
 import hashlib
+import itertools
 import json
 import os
 import random
@@ -246,6 +252,7 @@ class Comparison:
         self.requests = self.different = self.unrepeatable = self.uneven = self.gap = 0
         self.outcomes, self.reduced = collections.Counter(), collections.Counter()
         self.most = 0.0
+        self.further = 0
 
     def check(self, source, config, version, workers, **bounds):
         request = dict(kind="check-tla", source=source, config=config, irVersion=version,
@@ -254,6 +261,10 @@ class Comparison:
         self.requests += 1
         old, new = before.get("result", {}), after.get("result", {})
         safe = before.get("kind") == after.get("kind") == "safety"
+
+        def rest(result):
+            return {key: value for key, value in result.items() if key != "work"}
+
         reason = "/" + old["reason"] if old.get("reason") else ""
         self.outcomes[old.get("status", before["kind"]) + reason] += 1
         if "crash" in (before["kind"], after["kind"]):
@@ -263,16 +274,20 @@ class Comparison:
             # need less work than BASE.
             same = (workers > 1 or self.less_work or before == after)
             same &= new["work"] <= bounds["maxWork"]
+            if new["reason"] != "work":
+                # NEW got further, so BASE must agree when it has work to spare.
+                self.further += 1
+                spare = {**bounds, "maxWork": 10 * bounds["maxWork"] + 1_000_000}
+                roomy = self.base({**request, "bounds": spare})
+                same &= rest(roomy.get("result", {})) == rest(new)
             if self.new(request) != after:
                 self.unrepeatable += 1
                 same = False
         elif safe:
-            def rest(result):
-                return {key: value for key, value in result.items() if key != "work"}
-
             same = rest(old) == rest(new)
-            if workers == 1 and not self.less_work:
-                same &= old["work"] == new["work"]
+            if workers == 1:
+                same &= new["work"] <= old["work"]
+                same &= self.less_work or new["work"] == old["work"]
             elif old["status"] == "complete":
                 same &= new["work"] <= old["work"]
                 self.most = max(self.most, new["work"] / max(1, old["work"]))
@@ -287,7 +302,7 @@ class Comparison:
 
     def report(self, label):
         print(label, "requests", self.requests, "different", self.different,
-              "unrepeatable", self.unrepeatable, "work reduced", dict(self.reduced),
+              "unrepeatable", self.unrepeatable, "got further", self.further, "work reduced", dict(self.reduced),
               "highest work ratio", round(self.most, 5),
               "other work than one worker", self.uneven, "by at most", self.gap)
         for outcome, count in self.outcomes.most_common():
@@ -316,13 +331,13 @@ def compare_random(comparison, seed, seconds):
                 if full["work"] != work:
                     comparison.uneven += 1
                     comparison.gap = max(comparison.gap, abs(full["work"] - work))
-                for exact, status in ((full["work"], "complete"), (full["work"] - 1, "bounded")):
-                    if exact:
-                        cut = comparison.check(source, config, version, workers,
-                                               **{**limits, "maxWork": exact})
-                        if cut["result"]["status"] != status:
-                            comparison.different += 1
-                            print("not", status, "at", exact, json.dumps([source, config, workers]))
+                for exact in filter(None, (full["work"], full["work"] - 1)):
+                    cut = comparison.check(source, config, version, workers,
+                                           **{**limits, "maxWork": exact})["result"]
+                    # With one less the root may take over a round and need less.
+                    if cut["status"] != "complete" and exact == full["work"]:
+                        comparison.different += 1
+                        print("not complete at", exact, json.dumps([source, config, workers]))
             cuts = [dict(maxWork=r.randint(1, work + 1)) for _ in range(2)]
             cuts += [dict(maxStates=r.randint(1, max(2, states))), dict(maxDepth=r.randint(0, 5))]
             for cut in cuts:
@@ -330,7 +345,7 @@ def compare_random(comparison, seed, seconds):
     comparison.report(f"random seed {seed}")
 
 
-def compare_fixtures(comparison, directory, part, parts):
+def find_pairs(directory):
     pairs = {}
     for module in sorted(glob.glob(os.path.join(directory, "**/*.tla"), recursive=True)):
         if "node_modules" in module or not os.path.isfile(module):
@@ -342,7 +357,12 @@ def compare_fixtures(comparison, directory, part, parts):
             config = open(path, errors="replace").read()
             pairs.setdefault(hashlib.sha1((source + "\0" + config).encode()).digest(),
                              (source, config))
-    selected = list(pairs.values())[part::parts]
+    return list(pairs.values())
+
+
+def compare_fixtures(comparison, directory, part, parts):
+    pairs = find_pairs(directory)
+    selected = pairs[part::parts]
     for source, config in selected:
         for version in (1, 2):
             for workers in (1, 2, 4):
@@ -351,29 +371,52 @@ def compare_fixtures(comparison, directory, part, parts):
     comparison.report(f"fixtures {len(selected)} of {len(pairs)} pairs")
 
 
-REPEATED = r"""---- MODULE Levels ----
+def compare_cuts(comparison, directory, part, parts):
+    pairs = find_pairs(directory)
+    selected = pairs[part::parts]
+    limits = dict(maxDepth=1000, maxStates=300_000, maxWork=400_000_000)
+    for source, config in selected:
+        for workers in (1, 2, 4):
+            result = comparison.check(source, config, 2, workers, **limits)["result"]
+            totals = dict(maxWork=result["work"], maxStates=result["states"],
+                          maxDepth=result["depth"])
+            for bound, total in totals.items():
+                for cut in sorted({total * eighth // 8 for eighth in range(1, 8)} - {0}):
+                    comparison.check(source, config, 2, workers, **{**limits, bound: cut})
+    comparison.report(f"cuts of {len(selected)} of {len(pairs)} pairs")
+
+
+REPEATED = [r"""---- MODULE Levels ----
 EXTENDS Integers
 VARIABLES x, y
-Init == x \in 0..255 /\ y = 0
-Next == y < 4 /\ y' = y + 1 /\ x' = x
-Inv == (\A q \in 0..(IF x < 128 THEN 1 ELSE 40) : q >= 0) /\ [a |-> y] \in [a : 0..9]
-===="""
+Init == x \in 0..1023 /\ y = 0
+Next == y < 6 /\ y' = y + 1 /\ x' = x
+Inv == (\A q \in 0..(IF y % 3 = 0 THEN 0 ELSE IF x < 512 THEN 1 ELSE 40) : q >= 0) /\ [a |-> y] \in [a : 0..9]
+====""", r"""---- MODULE Boxes ----
+EXTENDS Integers, Sequences
+VARIABLES left, right, n
+Init == left = <<>> /\ right = <<>> /\ n = 0
+Next == \/ Len(left) < 4 /\ \E v \in 0..1 : left' = Append(left, v) /\ UNCHANGED <<right, n>>
+        \/ Len(right) < 4 /\ \E v \in 0..1 : right' = Append(right, v) /\ UNCHANGED <<left, n>>
+        \/ n < 3 /\ n' = n + 1 /\ UNCHANGED <<left, right>>
+Inv == \A i \in 1..Len(left) : left[i] + n >= 0
+===="""]
 
 
 def compare_repeats(comparison):
-    def ask(work, workers):
+    def ask(source, work, workers):
         comparison.requests += 1
         return comparison.new(dict(
-            kind="check-tla", source=REPEATED, irVersion=2, workers=workers,
+            kind="check-tla", source=source, irVersion=2, workers=workers,
             config="INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
-            bounds=dict(maxDepth=100, maxStates=5000, maxWork=work)))
+            bounds=dict(maxDepth=100, maxStates=10_000, maxWork=work)))
 
-    for workers in (2, 4):
-        full = ask(10_000_000, workers)["result"]["work"]
-        for work in range(full // 5, full + 20_000, 997):
-            first = ask(work, workers)
+    for source, workers in itertools.product(REPEATED, (2, 4)):
+        full = ask(source, 10_000_000, workers)["result"]["work"]
+        for work in range(full // 50, full + 20_000, full // 45):
+            first = ask(source, work, workers)
             comparison.outcomes[first["result"]["status"]] += 1
-            if any(ask(work, workers) != first for _ in range(39)):
+            if any(ask(source, work, workers) != first for _ in range(39)):
                 comparison.different += 1
                 comparison.unrepeatable += 1
                 print("varying answers at", work, "with", workers, "workers")
@@ -385,18 +428,19 @@ def main():
     parser.add_argument("--allow-less-work", action="store_true")
     parser.add_argument("base")
     parser.add_argument("new")
-    parser.add_argument("mode", choices=["random", "fixtures", "repeats"])
+    parser.add_argument("mode", choices=["random", "fixtures", "cuts", "repeats"])
     parser.add_argument("rest", nargs="*")
     options = parser.parse_args()
     comparison = Comparison(options.base, options.new, options.allow_less_work)
     if options.mode == "random":
         seed, seconds = options.rest
         compare_random(comparison, int(seed), float(seconds))
-    elif options.mode == "fixtures":
+    elif options.mode in ("fixtures", "cuts"):
         directory, part, parts = options.rest[0], *map(int, options.rest[1:])
         if not os.path.isdir(directory) or not 0 <= part < parts:
-            parser.error("fixtures needs a directory and 0 <= PART < PARTS")
-        compare_fixtures(comparison, directory, part, parts)
+            parser.error(f"{options.mode} needs a directory and 0 <= PART < PARTS")
+        compare = compare_fixtures if options.mode == "fixtures" else compare_cuts
+        compare(comparison, directory, part, parts)
     else:
         compare_repeats(comparison)
 

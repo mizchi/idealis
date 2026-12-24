@@ -119,6 +119,9 @@ pub(crate) struct Arena<'a> {
     pub(crate) memo_epoch: u64,
     pub(crate) last_scalar: Option<usize>,
     pub(crate) registered_work: u64,
+    /// Lists of elements allocated for sets and functions so far, also for those
+    /// that turned out to be known.
+    pub(crate) allocated: u64,
     pub(crate) candidate_sets: crate::safety_expressions::CandidateSets,
 }
 
@@ -219,6 +222,7 @@ impl<'scope> Arena<'scope> {
             memo_epoch: 0,
             last_scalar: None,
             registered_work: 0,
+            allocated: 0,
             candidate_sets: Default::default(),
         }
     }
@@ -357,6 +361,7 @@ impl<'scope> Arena<'scope> {
             membership: self.membership,
             offset: self.offset,
             work: self.work,
+            allocated: self.allocated,
         }
     }
     /// Merges values whose registration `delta` has already charged to `work`,
@@ -364,9 +369,11 @@ impl<'scope> Arena<'scope> {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn merge_charged(&mut self, delta: ValueDelta) -> Result<ValueRemap, CoreError> {
         let charged = delta.cells.len();
+        let allocated = delta.allocated;
         let before = self.cells.len();
         let mapping = self.merge(delta)?;
         self.work -= (charged - (self.cells.len() - before)) as u64;
+        self.allocated += allocated;
         Ok(mapping)
     }
     #[cfg(not(target_arch = "wasm32"))]
@@ -583,6 +590,11 @@ impl<'scope> Arena<'scope> {
         }
     }
     fn intern(&mut self, cell: Cell) -> Result<Scalar, CoreError> {
+        self.allocated += u64::from(match &cell {
+            Cell::Set(values) => !values.is_empty(),
+            Cell::Function(function) => function.binary_kind().is_none(),
+            Cell::String(_) | Cell::ModelValue(_) => false,
+        });
         self.insert(cell, true)
     }
     fn find(&self, hash: u64, cell: &Cell) -> Option<u32> {
@@ -1992,6 +2004,7 @@ impl<'scope> Arena<'scope> {
                 return Ok(Scalar::Ref(index));
             }
             let updated = probe.materialize(self.update_domain(&entries.domain));
+            self.allocated += 1;
             return self.insert_new(Cell::Function(updated), hash, true);
         }
         let updated = entries.updated(position, updated, self.update_domain(&entries.domain));
@@ -2181,6 +2194,7 @@ pub(crate) struct ValueDelta {
     membership: MembershipCache,
     offset: usize,
     pub work: u64,
+    allocated: u64,
 }
 
 #[cfg(not(target_arch = "wasm32"))]

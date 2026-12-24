@@ -1,8 +1,29 @@
-use crate::compile::{Environment, Number, Predicate, Term};
+use crate::compile::{Environment, Escape, IntegerOperand, Integers, Number, Predicate, Term};
 use crate::{indexed, indexed_sets};
 use idealis_syntax::{Compare, Expr, Formula, Int, Model, Mult, Shape};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+
+/// One element of a sequence that an expression builds. Only an element with
+/// a code can be stored; the others may still be removed before the sequence
+/// is stored, counted, or compared (#426).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Item {
+    Code(u64),
+    /// An integer outside `scope Int`.
+    Outside(i64),
+    /// A record or a variant that holds a value without a code, and why.
+    Missing(Escape),
+}
+
+impl Item {
+    pub(crate) fn code(self) -> Option<u64> {
+        match self {
+            Self::Code(code) => Some(code),
+            Self::Outside(_) | Self::Missing(_) => None,
+        }
+    }
+}
 
 #[derive(Clone)]
 pub(crate) enum Encoding {
@@ -18,17 +39,31 @@ impl Encoding {
         }
     }
 
-    pub(crate) fn encode(&self, items: &[u64]) -> Option<u64> {
+    pub(crate) fn encode(&self, items: &[Item]) -> Option<u64> {
         match self {
             Self::Bits(layout) => layout.encode(items),
-            Self::Ordinal(layout) => layout.encode(items.iter().copied().map(Some)),
+            Self::Ordinal(layout) => layout.encode(items.iter().map(|item| item.code())),
         }
     }
 
-    fn decode(&self, code: u64) -> Vec<u64> {
+    /// The code an assignment stores, or why none holds the sequence.
+    pub(crate) fn store(&self, items: &[Item]) -> Result<u64, Escape> {
+        if items.len() > self.max() {
+            return Err(Escape::Scope);
+        }
+        self.encode(items).ok_or_else(|| {
+            let missing = items.iter().filter_map(|item| match item {
+                Item::Missing(escape) => Some(*escape),
+                Item::Code(_) | Item::Outside(_) => None,
+            });
+            missing.max().unwrap_or(Escape::Scope)
+        })
+    }
+
+    fn decode(&self, code: u64) -> Vec<Item> {
         match self {
-            Self::Bits(layout) => layout.decode(code),
-            Self::Ordinal(layout) => layout.sequence_codes(code),
+            Self::Bits(layout) => layout.items(code, Item::Code),
+            Self::Ordinal(layout) => layout.sequence_items(code, Item::Code),
         }
     }
 
@@ -58,9 +93,13 @@ impl Layout {
     }
 
     pub(crate) fn decode(&self, bit: u64) -> Vec<u64> {
+        self.items(bit, |code| code)
+    }
+
+    fn items<T: Clone>(&self, bit: u64, item: impl Fn(u64) -> T) -> Vec<T> {
         let mut rank = (bit.trailing_zeros() - self.values[0].trailing_zeros()) as usize;
         if let Some(literals) = &self.literals {
-            return literals[rank].clone();
+            return literals[rank].iter().map(|&code| item(code)).collect();
         }
         let base = self.elements.len();
         let length = (0..=self.max)
@@ -74,27 +113,29 @@ impl Layout {
                 }
             })
             .expect("stored bit is a sequence in its domain");
-        let mut items = vec![0; length];
+        let mut items = vec![item(0); length];
         for element in items.iter_mut().rev() {
-            *element = self.elements[rank % base];
+            *element = item(self.elements[rank % base]);
             rank /= base;
         }
         items
     }
 
-    pub(crate) fn encode(&self, elements: &[u64]) -> Option<u64> {
+    pub(crate) fn encode(&self, elements: &[Item]) -> Option<u64> {
         if elements.len() > self.max {
             return None;
         }
         if let Some(literals) = &self.literals {
+            let codes = || elements.iter().map(|element| element.code());
             return literals
                 .iter()
-                .position(|value| value == elements)
+                .position(|value| value.iter().copied().map(Some).eq(codes()))
                 .map(|index| self.values[index]);
         }
         let base = self.elements.len();
         let rank = elements.iter().try_fold(0, |rank, element| {
-            let index = self.elements.iter().position(|item| item == element)?;
+            let code = element.code()?;
+            let index = self.elements.iter().position(|&item| item == code)?;
             Some(rank * base + index)
         })?;
         self.values
@@ -338,6 +379,8 @@ pub(crate) enum Expression {
     Take(Box<Self>, Number),
     RemoveAt(Box<Self>, Number),
     RemoveAll(Box<Self>, Term),
+    /// Without the integers of a set that the state gives (#426).
+    RemoveIntegers(Box<Self>, Box<IntegerOperand>, Integers),
     RemoveIndexed(Box<Self>, Box<indexed_sets::Expression>),
     If(Predicate, Box<Self>, Box<Self>),
 }
@@ -350,6 +393,7 @@ impl Expression {
             Self::Append(seq, value) | Self::RemoveAll(seq, value) => {
                 seq.reads_state() || value.reads_state()
             }
+            Self::RemoveIntegers(seq, values, _) => seq.reads_state() || values.reads_state(),
             Self::RemoveIndexed(seq, values) => seq.reads_state() || values.reads_state(),
             Self::Tail(seq) => seq.reads_state(),
             Self::Take(seq, n) | Self::RemoveAt(seq, n) => seq.reads_state() || n.reads_state(),
@@ -359,13 +403,26 @@ impl Expression {
         }
     }
 
-    pub(crate) fn evaluate(&self, env: Environment<'_>, layout: &Encoding) -> Vec<u64> {
+    pub(crate) fn length(&self, env: Environment<'_>, layout: &Encoding) -> usize {
+        match self {
+            Self::Literal(items) => items.len(),
+            Self::Append(seq, _) => seq.length(env, layout) + 1,
+            Self::Tail(seq) => seq.length(env, layout).saturating_sub(1),
+            Self::If(condition, yes, no) => {
+                let branch = if condition.evaluate(env) { yes } else { no };
+                branch.length(env, layout)
+            }
+            _ => self.evaluate(env, layout).len(),
+        }
+    }
+
+    pub(crate) fn evaluate(&self, env: Environment<'_>, layout: &Encoding) -> Vec<Item> {
         match self {
             Self::Stored(value) => layout.decode(value.evaluate(env)),
-            Self::Literal(items) => items.iter().map(|item| item.evaluate(env)).collect(),
+            Self::Literal(items) => items.iter().map(|item| item.evaluate_item(env)).collect(),
             Self::Append(seq, value) => {
                 let mut items = seq.evaluate(env, layout);
-                items.push(value.evaluate(env));
+                items.push(value.evaluate_item(env));
                 items
             }
             Self::Tail(seq) => {
@@ -392,13 +449,21 @@ impl Expression {
             Self::RemoveAll(seq, excluded) => {
                 let mut items = seq.evaluate(env, layout);
                 let excluded = excluded.evaluate(env);
-                items.retain(|item| item & excluded == 0);
+                items.retain(|item| item.code().is_none_or(|code| code & excluded == 0));
+                items
+            }
+            Self::RemoveIntegers(seq, excluded, integers) => {
+                let mut items = seq.evaluate(env, layout);
+                let excluded = excluded.evaluate(env, *integers);
+                items.retain(|item| !excluded.holds(*item));
                 items
             }
             Self::RemoveIndexed(seq, excluded) => {
                 let mut items = seq.evaluate(env, layout);
                 let excluded = excluded.evaluate(env);
-                items.retain(|item| excluded.binary_search(item).is_err());
+                items.retain(|item| {
+                    (item.code()).is_none_or(|code| excluded.binary_search(&code).is_err())
+                });
                 items
             }
             Self::If(condition, yes, no) => {
@@ -418,7 +483,8 @@ pub(crate) enum Operand {
 enum Value {
     Encoded(u64),
     Indexed(u64),
-    Oversized(Vec<u64>),
+    /// A sequence that is too long, or has an element without a code.
+    Unstored(Vec<Item>),
 }
 
 impl Operand {
@@ -440,7 +506,7 @@ impl Operand {
                         Encoding::Bits(_) => Value::Encoded(code),
                         Encoding::Ordinal(_) => Value::Indexed(code),
                     },
-                    None => Value::Oversized(items),
+                    None => Value::Unstored(items),
                 }
             }
         }
@@ -458,8 +524,8 @@ impl Operand {
             (Value::Encoded(left), Value::Encoded(right)) if subset => left & !right == 0,
             (Value::Encoded(left), Value::Encoded(right)) => left == right,
             (Value::Indexed(left), Value::Indexed(right)) => left == right || (subset && left == 0),
-            (Value::Oversized(left), Value::Oversized(right)) => left == right,
-            (Value::Encoded(0) | Value::Indexed(0), Value::Oversized(_)) => subset,
+            (Value::Unstored(left), Value::Unstored(right)) => left == right,
+            (Value::Encoded(0) | Value::Indexed(0), Value::Unstored(_)) => subset,
             (Value::Encoded(0), Value::Indexed(right)) => subset || right == 0,
             (Value::Indexed(left), Value::Encoded(0)) => left == 0,
             _ => false,

@@ -884,6 +884,15 @@ impl<'a> Translator<'a> {
     /// A model as the value of every circuit input, or `None`.
     fn satisfy(&mut self, root: Gate) -> Result<Option<Vec<bool>>, ()> {
         let (mut solver, inputs) = self.circuit.encode(root);
+        // The stage that breaks symmetry also eliminates the variables of
+        // gates; the values of the inputs are the model (plans 0184, 0184b).
+        if self.symmetry {
+            let mut frozen = vec![false; solver.variables()];
+            for &variable in inputs.iter().flatten() {
+                frozen[variable] = true;
+            }
+            solver.eliminate(&frozen, &mut self.budget)?;
+        }
         Ok(solver.solve(&mut self.budget)?.map(|model| {
             inputs
                 .iter()
@@ -1743,21 +1752,8 @@ mod tests {
     /// covers. Returns the commands compared, the instances checked and
     /// those beyond the enumerator.
     fn differential(symmetric: bool) -> (usize, usize, usize) {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/alloy");
         let (mut compared, mut instances, mut beyond) = (0, 0, 0);
-        let mut paths: Vec<_> = std::fs::read_dir(&root)
-            .unwrap()
-            .map(|entry| entry.unwrap().path())
-            // The vendored upstream models have their own replay test.
-            .filter(|path| path.is_dir() && !path.ends_with("upstream"))
-            .flat_map(|group| {
-                std::fs::read_dir(group)
-                    .unwrap()
-                    .map(|entry| entry.unwrap().path())
-            })
-            .collect();
-        paths.sort();
-        for path in paths {
+        for path in corpus() {
             let model = crate::corpus::model(&path);
             for index in 0..model.commands().len() {
                 let (command, body, _) = model.get_command(index).unwrap();
@@ -1780,6 +1776,24 @@ mod tests {
         (compared, instances, beyond)
     }
 
+    /// The corpus models outside the vendored upstream ones, which have
+    /// their own replay test.
+    fn corpus() -> Vec<std::path::PathBuf> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/alloy");
+        let mut paths: Vec<_> = std::fs::read_dir(&root)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.is_dir() && !path.ends_with("upstream"))
+            .flat_map(|group| {
+                std::fs::read_dir(group)
+                    .unwrap()
+                    .map(|entry| entry.unwrap().path())
+            })
+            .collect();
+        paths.sort();
+        paths
+    }
+
     /// On every corpus command the backend covers, SAT answers like the
     /// enumerator, and its instances pass the instance check.
     #[test]
@@ -1790,6 +1804,47 @@ mod tests {
             compared > 150 && instances > 90,
             "{compared} {instances} {beyond}"
         );
+    }
+
+    /// Plan 0184: on every temporal corpus command the backend covers, SAT
+    /// with symmetry broken from the start, where variables are eliminated,
+    /// answers as the first stage does (no symmetry breaking, nothing
+    /// eliminated), and its instances pass the instance check.
+    #[test]
+    fn the_second_stage_answers_temporal_commands_as_the_first_does() {
+        let (mut compared, mut instances) = (0, 0);
+        for path in corpus() {
+            let model = crate::corpus::model(&path);
+            for index in 0..model.commands().len() {
+                // The module of this command, with its skolem relations.
+                let (command, body, syntax) = model.get_command(index).unwrap();
+                if !supported_for(&syntax, body) || !syntax.temporal_for(body) {
+                    continue;
+                }
+                let label = format!("{} {}", path.display(), command.label);
+                let (expected, _) = Translator::new(&syntax, command, 50_000_000)
+                    .solve(command, body)
+                    .expect(&label);
+                let mut translator = Translator::new(&syntax, command, 50_000_000);
+                translator.symmetry = true;
+                let (status, instance) = translator.solve(command, body).expect(&label);
+                assert_eq!(status, expected, "{label}");
+                if let Some(instance) = &instance {
+                    let check = model
+                        .check_instance(index, instance, 50_000_000)
+                        .unwrap_or_else(|error| panic!("{label}: {error:?}"));
+                    let expected = match command.kind {
+                        Kind::Run => (CheckStatus::Matched, None),
+                        Kind::Check => (CheckStatus::Mismatch, Some(CheckReason::Property)),
+                    };
+                    assert_eq!((check.status, check.reason), expected, "{label}");
+                    instances += 1;
+                }
+                compared += 1;
+            }
+        }
+        eprintln!("temporal second stage: {compared} compared, {instances} instances");
+        assert!(compared > 100 && instances > 40, "{compared} {instances}");
     }
 
     /// The same with symmetry broken from the start, so the lex-leader and
@@ -1807,7 +1862,7 @@ mod tests {
         );
     }
 
-    /// Signatures of a known count hold fixed atoms (plan 0184). Every shape
+    /// Signatures of a known count hold fixed atoms (plan 0184-sat-selection). Every shape
     /// of hierarchy keeps the answers of the enumerator, with and without
     /// the lex-leader, which may swap only the atoms left over. Each command
     /// with a name `yes` has an instance or a counterexample.

@@ -46,6 +46,12 @@ const thresholds: Record<string, (name: string) => number> = {
   "0144a-ralloy-sat-staged-symmetry-breaking": () => 1.1,
   // evals/plans/0183-ralloy-fixed-orders.md
   "0183-ralloy-fixed-orders": () => 1.1,
+  // evals/plans/0184-ralloy-variable-elimination.md
+  "0184-ralloy-variable-elimination": () => 1.1,
+  // evals/plans/0184a-ralloy-variable-elimination-first-stage.md
+  "0184a-ralloy-variable-elimination-first-stage": () => 1.1,
+  // evals/plans/0184b-ralloy-variable-elimination-fixed-values.md
+  "0184b-ralloy-variable-elimination-fixed-values": () => 1.1,
 };
 // Plans that void a set when the 1-minute load went above this in any run.
 const loadCeilings: Record<string, number> = {
@@ -53,6 +59,9 @@ const loadCeilings: Record<string, number> = {
   "0144-ralloy-sat-symmetry-breaking": 8,
   "0144a-ralloy-sat-staged-symmetry-breaking": 8,
   "0183-ralloy-fixed-orders": 3,
+  "0184-ralloy-variable-elimination": 3,
+  "0184a-ralloy-variable-elimination-first-stage": 3,
+  "0184b-ralloy-variable-elimination-fixed-values": 3,
 };
 const required = thresholds[plan];
 assert.ok(required, plan);

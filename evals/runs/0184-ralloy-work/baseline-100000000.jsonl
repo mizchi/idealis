@@ -1,0 +1,158 @@
+{"command":0,"model":"book/appendixA/addressBook1","status":"Instance","work":14}
+{"error":"Unsupported: at least one run/check is required","model":"book/appendixA/addressBook2"}
+{"error":"Unsupported: at least one run/check is required","model":"book/appendixA/barbers"}
+{"command":0,"model":"book/appendixA/closure","status":"Counterexample","work":643}
+{"error":"Unsupported: expected supported identifier, got set","model":"book/appendixA/distribution"}
+{"error":"Unsupported: at least one run/check is required","model":"book/appendixA/phones"}
+{"command":0,"model":"book/appendixA/prison","status":"Instance","work":9}
+{"command":0,"model":"book/appendixA/properties","status":"NoInstance","work":24646}
+{"command":1,"model":"book/appendixA/properties","status":"NoCounterexample","work":72878}
+{"command":0,"model":"book/appendixA/ring","status":"Instance","work":27}
+{"command":0,"model":"book/appendixA/spanning","status":"Instance","work":183}
+{"command":0,"model":"book/appendixA/tree","status":"Instance","work":39}
+{"command":0,"model":"book/appendixA/tube","status":"Instance","work":157}
+{"command":0,"model":"book/appendixA/undirected","status":"Instance","work":283}
+{"command":0,"model":"book/appendixE/p300-hotel","status":"Counterexample","work":51316}
+{"command":0,"model":"book/appendixE/p303-hotel","status":"NoCounterexample","work":203234}
+{"command":1,"model":"book/appendixE/p303-hotel","status":"Counterexample","work":227155}
+{"error":"Resource: signature scope exceeds 8","model":"book/appendixE/p306-hotel"}
+{"command":0,"model":"book/chapter2/addressBook1a","status":"Instance","work":9}
+{"command":0,"model":"book/chapter2/addressBook1b","status":"Instance","work":423}
+{"command":0,"model":"book/chapter2/addressBook1c","status":"NoInstance","work":3901}
+{"command":0,"model":"book/chapter2/addressBook1d","status":"Instance","work":631}
+{"command":0,"model":"book/chapter2/addressBook1e","status":"Instance","work":426}
+{"command":0,"model":"book/chapter2/addressBook1f","status":"Instance","work":8281}
+{"command":0,"model":"book/chapter2/addressBook1g","status":"Counterexample","work":2598}
+{"error":"Resource: supported scope: 0-8 atoms per signature, 0-5 integer bits","model":"book/chapter2/addressBook1h"}
+{"command":0,"model":"book/chapter2/addressBook2a","status":"Instance","work":81}
+{"command":0,"model":"book/chapter2/addressBook2b","status":"Instance","work":3664}
+{"command":0,"model":"book/chapter2/addressBook2c","status":"Instance","work":5480}
+{"command":0,"model":"book/chapter2/addressBook2d","status":"Instance","work":5549}
+{"command":0,"model":"book/chapter2/addressBook2e","status":"NoCounterexample","work":207728}
+{"command":1,"model":"book/chapter2/addressBook2e","status":"NoCounterexample","work":62151}
+{"command":2,"model":"book/chapter2/addressBook2e","status":"Counterexample","work":34240}
+{"command":3,"model":"book/chapter2/addressBook2e","status":"Counterexample","work":7247}
+{"command":0,"model":"book/chapter2/addressBook3a","status":"Instance","work":20679}
+{"command":0,"model":"book/chapter2/addressBook3b","status":"NoCounterexample","work":69026}
+{"command":1,"model":"book/chapter2/addressBook3b","status":"NoCounterexample","work":46223}
+{"command":2,"model":"book/chapter2/addressBook3b","status":"NoCounterexample","work":36971}
+{"command":3,"model":"book/chapter2/addressBook3b","status":"Counterexample","work":13570}
+{"command":0,"model":"book/chapter2/addressBook3c","status":"NoCounterexample","work":102901}
+{"command":1,"model":"book/chapter2/addressBook3c","status":"NoCounterexample","work":101936}
+{"command":2,"model":"book/chapter2/addressBook3c","status":"NoCounterexample","work":50513}
+{"command":3,"model":"book/chapter2/addressBook3c","status":"Counterexample","work":18186}
+{"command":0,"model":"book/chapter2/addressBook3d","status":"NoCounterexample","work":210329}
+{"command":1,"model":"book/chapter2/addressBook3d","status":"NoCounterexample","work":102789}
+{"command":2,"model":"book/chapter2/addressBook3d","status":"NoCounterexample","work":50909}
+{"command":3,"model":"book/chapter2/addressBook3d","status":"NoCounterexample","work":37393}
+{"command":4,"model":"book/chapter2/addressBook3d","status":"NoCounterexample","work":14378438}
+{"command":0,"model":"book/chapter4/filesystem","status":"NoCounterexample","work":5577}
+{"command":1,"model":"book/chapter4/filesystem","status":"Counterexample","work":702}
+{"command":2,"model":"book/chapter4/filesystem","status":"NoCounterexample","work":5607}
+{"command":0,"model":"book/chapter4/grandpa1","status":"NoCounterexample","work":5824}
+{"command":1,"model":"book/chapter4/grandpa1","status":"NoInstance","work":7640}
+{"command":2,"model":"book/chapter4/grandpa1","status":"NoCounterexample","work":8090}
+{"command":0,"model":"book/chapter4/grandpa2","status":"NoCounterexample","work":5824}
+{"command":1,"model":"book/chapter4/grandpa2","status":"Instance","work":9533}
+{"command":0,"model":"book/chapter4/grandpa3","status":"NoCounterexample","work":5985}
+{"command":1,"model":"book/chapter4/grandpa3","status":"Instance","work":10848}
+{"command":2,"model":"book/chapter4/grandpa3","status":"NoCounterexample","work":9864}
+{"command":0,"model":"book/chapter4/lights","status":"NoCounterexample","work":59931}
+{"command":0,"model":"book/chapter5/addressBook","status":"Instance","work":7647}
+{"command":1,"model":"book/chapter5/addressBook","status":"Counterexample","work":33797}
+{"command":0,"model":"book/chapter5/lists","status":"NoInstance","work":11403}
+{"command":0,"model":"book/chapter5/sets1","status":"Counterexample","work":4447}
+{"error":"Resource: signature scope exceeds 8","model":"book/chapter5/sets2"}
+{"command":0,"model":"book/chapter6/hotel1","status":"Counterexample","work":246789}
+{"error":"Resource: signature scope exceeds 8","model":"book/chapter6/hotel2"}
+{"command":0,"model":"book/chapter6/hotel3","status":"Counterexample","work":183936}
+{"error":"Resource: signature scope exceeds 8","model":"book/chapter6/hotel4"}
+{"error":"Unsupported: expected supported identifier, got disj","model":"book/chapter6/mediaAssets"}
+{"command":0,"model":"book/chapter6/memory/abstractMemory","status":"NoCounterexample","work":58335}
+{"command":1,"model":"book/chapter6/memory/abstractMemory","status":"NoCounterexample","work":76102}
+{"error":"Unsupported: expected supported identifier, got set","model":"book/chapter6/memory/cacheMemory"}
+{"error":"Unsupported: expected supported identifier, got set","model":"book/chapter6/memory/checkCache"}
+{"command":0,"model":"book/chapter6/memory/checkFixedSize","status":"NoCounterexample","work":31663}
+{"command":1,"model":"book/chapter6/memory/checkFixedSize","status":"NoCounterexample","work":50363}
+{"command":2,"model":"book/chapter6/memory/checkFixedSize","status":"NoCounterexample","work":2165855}
+{"error":"Unsupported: at least one run/check is required","model":"book/chapter6/memory/fixedSizeMemory"}
+{"error":"Unsupported: at least one run/check is required","model":"book/chapter6/memory/fixedSizeMemory_H"}
+{"command":0,"model":"book/chapter6/ringElection1","status":"Instance","work":26772}
+{"command":1,"model":"book/chapter6/ringElection1","status":"NoCounterexample","work":86964}
+{"command":2,"model":"book/chapter6/ringElection1","status":"Counterexample","work":56453}
+{"error":"Resource: signature scope exceeds 8","model":"book/chapter6/ringElection2"}
+{"command":0,"model":"examples/algorithms/dijkstra","status":"Instance","work":6146}
+{"command":1,"model":"examples/algorithms/dijkstra","status":"NoInstance","work":28343}
+{"command":2,"model":"examples/algorithms/dijkstra","status":"NoCounterexample","work":527320}
+{"error":"Unsupported: expected supported identifier, got sum","model":"examples/algorithms/messaging"}
+{"command":0,"model":"examples/algorithms/opt_spantree","status":"Instance","work":93567}
+{"command":1,"model":"examples/algorithms/opt_spantree","status":"NoInstance","work":712503}
+{"command":2,"model":"examples/algorithms/opt_spantree","status":"NoCounterexample","work":580810}
+{"error":"Type: expected relation","model":"examples/algorithms/peterson"}
+{"error":"Unsupported: expected supported identifier, got sum","model":"examples/algorithms/ringlead"}
+{"error":"Unsupported: expected supported identifier, got set","model":"examples/algorithms/s_ringlead"}
+{"error":"Unsupported: multiplicity arrows in a parameter","model":"examples/algorithms/stable_mutex_ring"}
+{"command":0,"model":"examples/algorithms/stable_orient_ring","status":"Instance","work":22465}
+{"command":1,"model":"examples/algorithms/stable_orient_ring","status":"Counterexample","work":24230}
+{"error":"Syntax: expected ), got x at token 382","model":"examples/algorithms/stable_ringlead"}
+{"command":0,"model":"examples/case_studies/chord","status":"NoCounterexample","work":152947}
+{"command":1,"model":"examples/case_studies/chord","status":"NoCounterexample","work":54015}
+{"command":2,"model":"examples/case_studies/chord","status":"NoCounterexample","work":309871}
+{"command":3,"model":"examples/case_studies/chord","status":"Instance","work":28}
+{"command":4,"model":"examples/case_studies/chord","status":"NoCounterexample","work":386704}
+{"command":5,"model":"examples/case_studies/chord","status":"NoCounterexample","work":22216}
+{"command":6,"model":"examples/case_studies/chord","status":"NoCounterexample","work":196045}
+{"command":7,"model":"examples/case_studies/chord","status":"Instance","work":8916}
+{"command":8,"model":"examples/case_studies/chord","status":"Counterexample","work":43339}
+{"command":9,"model":"examples/case_studies/chord","status":"Counterexample","work":140324}
+{"command":10,"model":"examples/case_studies/chord","status":"NoCounterexample","work":204974}
+{"command":11,"model":"examples/case_studies/chord","status":"NoCounterexample","work":204999}
+{"command":12,"model":"examples/case_studies/chord","status":"Instance","work":5493}
+{"command":13,"model":"examples/case_studies/chord","status":"Instance","work":14286}
+{"command":14,"model":"examples/case_studies/chord","status":"Instance","work":41494}
+{"command":15,"model":"examples/case_studies/chord","status":"NoCounterexample","work":167284}
+{"command":16,"model":"examples/case_studies/chord","status":"Counterexample","work":26026}
+{"command":0,"model":"examples/case_studies/chord2","status":"NoCounterexample","work":1178747}
+{"command":0,"model":"examples/case_studies/chordbugmodel","status":"Instance","work":5940}
+{"command":1,"model":"examples/case_studies/chordbugmodel","status":"Instance","work":21824}
+{"command":2,"model":"examples/case_studies/chordbugmodel","status":"Instance","work":21810}
+{"command":3,"model":"examples/case_studies/chordbugmodel","status":"Instance","work":240321}
+{"command":4,"model":"examples/case_studies/chordbugmodel","status":"NoInstance","work":2136271}
+{"command":5,"model":"examples/case_studies/chordbugmodel","status":"Counterexample","work":48722}
+{"command":0,"model":"examples/case_studies/com","status":"NoCounterexample","work":188086}
+{"command":1,"model":"examples/case_studies/com","status":"NoCounterexample","work":190378}
+{"command":2,"model":"examples/case_studies/com","status":"NoCounterexample","work":69186}
+{"command":3,"model":"examples/case_studies/com","status":"NoCounterexample","work":221505}
+{"command":4,"model":"examples/case_studies/com","status":"NoCounterexample","work":57766}
+{"error":"Unsupported: token at byte 10545","model":"examples/case_studies/firewire"}
+{"error":"Unsupported: expected supported identifier, got set","model":"examples/case_studies/ins"}
+{"error":"Resource: signature scope exceeds 8","model":"examples/puzzles/handshake"}
+{"error":"Unsupported: token at byte 280","model":"examples/systems/file_system"}
+{"error":"Unsupported: token at byte 1061","model":"examples/systems/javatypes_soundness"}
+{"command":0,"model":"examples/systems/lists","status":"NoCounterexample","work":459982}
+{"command":1,"model":"examples/systems/lists","status":"NoCounterexample","work":1848170}
+{"command":2,"model":"examples/systems/lists","status":"NoCounterexample","work":334238}
+{"command":3,"model":"examples/systems/lists","status":"Instance","work":25660}
+{"command":0,"model":"examples/systems/marksweepgc","status":"NoCounterexample","work":821668}
+{"command":1,"model":"examples/systems/marksweepgc","status":"NoCounterexample","work":1179301}
+{"command":2,"model":"examples/systems/marksweepgc","status":"NoCounterexample","work":1243833}
+{"error":"Syntax: expected {, got . at token 548","model":"examples/systems/views"}
+{"command":0,"model":"examples/temporal/buffer","status":"Instance","work":22194}
+{"command":1,"model":"examples/temporal/buffer","status":"NoCounterexample","work":2817477}
+{"command":2,"model":"examples/temporal/buffer","status":"NoCounterexample","work":32919270}
+{"command":3,"model":"examples/temporal/buffer","status":"Instance","work":51105}
+{"command":4,"model":"examples/temporal/buffer","status":"NoCounterexample","work":11356557}
+{"command":0,"model":"examples/temporal/leader","status":"Instance","work":215299}
+{"command":1,"model":"examples/temporal/leader","status":"Instance","work":178262}
+{"command":2,"model":"examples/temporal/leader","status":"NoCounterexample","work":766018}
+{"command":3,"model":"examples/temporal/leader","status":"Counterexample","work":77524}
+{"command":0,"model":"examples/temporal/leader_events","status":"Instance","work":331151}
+{"command":1,"model":"examples/temporal/leader_events","status":"Instance","work":166916}
+{"command":2,"model":"examples/temporal/leader_events","status":"NoCounterexample","work":696195}
+{"command":3,"model":"examples/temporal/leader_events","status":"NoCounterexample","work":2594980}
+{"error":"Unsupported: unbounded steps need complete model checking","model":"examples/temporal/trash"}
+{"error":"Resource: supported scope: 0-8 atoms per signature, 0-5 integer bits","model":"examples/toys/ceilingsAndFloors"}
+{"command":0,"model":"examples/toys/numbering","status":"NoCounterexample","work":2366142}
+{"command":1,"model":"examples/toys/numbering","status":"Counterexample","work":1433937}
+{"command":0,"model":"examples/tutorial/farmer","status":"Instance","work":21918}
+{"command":1,"model":"examples/tutorial/farmer","status":"NoCounterexample","work":181145}

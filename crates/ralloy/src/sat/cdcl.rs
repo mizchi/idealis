@@ -1,7 +1,8 @@
 //! A small CDCL SAT solver (plan 0085): two watched literals, first-UIP
 //! clause learning, non-chronological backjumping, activity-ordered
-//! decisions with saved phases and Luby restarts. Every propagated literal
-//! and every conflict spends one unit of the analysis budget.
+//! decisions with saved phases and Luby restarts, and bounded variable
+//! elimination before solving (plans 0184, 0184b). Every propagated literal and
+//! every conflict spends one unit of the analysis budget.
 use crate::eval::Budget;
 
 /// `variable * 2 + negated`.
@@ -48,6 +49,9 @@ impl Solver {
             contradiction: false,
         }
     }
+    pub(crate) fn variables(&self) -> usize {
+        self.values.len()
+    }
     fn value(&self, lit: Lit) -> Option<bool> {
         self.values[var(lit)].map(|value| value != (lit & 1 == 1))
     }
@@ -84,6 +88,142 @@ impl Solver {
                 self.clauses.push(lits);
             }
         }
+    }
+    /// Bounded variable elimination (SatELite, plan 0184): replaces the
+    /// clauses of each variable that is not `frozen` by their resolvents
+    /// when they are no more numerous and none is longer than
+    /// `RESOLVENT_LENGTH`. The clauses left have a model exactly when the
+    /// original ones do, and its values of the variables kept extend to a
+    /// model of the original clauses. An eliminated variable gets the value
+    /// false at level 0 outside the trail (plan 0184b): no clause left or
+    /// learnt mentions it, so propagation, decisions and backjumps never
+    /// see it. Returns the number of variables eliminated. Each clause
+    /// copied and each pair of clauses resolved spends one unit of the
+    /// budget.
+    #[inline(never)]
+    pub(crate) fn eliminate(&mut self, frozen: &[bool], budget: &mut Budget) -> Result<usize, ()> {
+        if self.contradiction {
+            return Ok(0);
+        }
+        if self.propagate(budget)?.is_some() {
+            self.contradiction = true;
+            return Ok(0);
+        }
+        // Without the clauses level 0 satisfies and the literals it makes
+        // false; after propagation each clause left has two free literals.
+        let variables = self.values.len();
+        let mut clauses: Vec<Option<Vec<Lit>>> = Vec::with_capacity(self.clauses.len());
+        for clause in std::mem::take(&mut self.clauses) {
+            budget.tick()?;
+            if clause.iter().any(|&lit| self.value(lit) == Some(true)) {
+                continue;
+            }
+            let free = clause
+                .into_iter()
+                .filter(|&lit| self.value(lit).is_none())
+                .collect();
+            clauses.push(Some(free));
+        }
+        let mut occurs = vec![Vec::new(); variables * 2];
+        for (index, clause) in clauses.iter().enumerate() {
+            for &lit in clause.iter().flatten() {
+                occurs[lit as usize].push(index);
+            }
+        }
+        let mut candidates: Vec<usize> = (0..variables)
+            .filter(|&variable| !frozen[variable] && self.values[variable].is_none())
+            .collect();
+        candidates.sort_by_key(|&variable| {
+            (
+                occurs[2 * variable].len() * occurs[2 * variable + 1].len(),
+                variable,
+            )
+        });
+        let mut eliminated = 0;
+        loop {
+            let mut progress = false;
+            for &variable in &candidates {
+                if self.values[variable].is_some() {
+                    continue;
+                }
+                for lit in [2 * variable, 2 * variable + 1] {
+                    occurs[lit].retain(|&index| clauses[index].is_some());
+                }
+                let (positive, negative) = (&occurs[2 * variable], &occurs[2 * variable + 1]);
+                if positive.len() * negative.len() > RESOLVENT_PAIRS {
+                    continue;
+                }
+                let bound = positive.len() + negative.len();
+                let mut resolvents: Vec<Vec<Lit>> = Vec::new();
+                let mut fits = true;
+                'pairs: for &left in positive {
+                    for &right in negative {
+                        budget.tick()?;
+                        let mut resolvent: Vec<Lit> = clauses[left]
+                            .iter()
+                            .chain(&clauses[right])
+                            .flatten()
+                            .copied()
+                            .filter(|&lit| var(lit) != variable)
+                            .collect();
+                        resolvent.sort_unstable();
+                        resolvent.dedup();
+                        if resolvent.windows(2).any(|pair| pair[0] == negate(pair[1])) {
+                            continue;
+                        }
+                        resolvents.push(resolvent);
+                        if resolvents.last().unwrap().len() > RESOLVENT_LENGTH
+                            || resolvents.len() > bound
+                        {
+                            fits = false;
+                            break 'pairs;
+                        }
+                    }
+                }
+                if !fits {
+                    continue;
+                }
+                for index in positive.iter().chain(negative).copied().collect::<Vec<_>>() {
+                    clauses[index] = None;
+                }
+                for resolvent in resolvents {
+                    if resolvent.is_empty() {
+                        self.contradiction = true;
+                        return Ok(eliminated);
+                    }
+                    for &lit in &resolvent {
+                        occurs[lit as usize].push(clauses.len());
+                    }
+                    clauses.push(Some(resolvent));
+                }
+                self.values[variable] = Some(false);
+                self.levels[variable] = 0;
+                self.reasons[variable] = None;
+                eliminated += 1;
+                progress = true;
+            }
+            if !progress {
+                break;
+            }
+        }
+        // Watches anew; a unit clause is assigned at level 0, and the
+        // propagation of the solve that follows reads it from the trail.
+        self.watches = vec![Vec::new(); variables * 2];
+        for clause in clauses.into_iter().flatten() {
+            if let [lit] = clause[..] {
+                match self.value(lit) {
+                    Some(true) => {}
+                    Some(false) => self.contradiction = true,
+                    None => self.assign(lit, None),
+                }
+                continue;
+            }
+            let index = self.clauses.len();
+            self.watches[clause[0] as usize].push(index);
+            self.watches[clause[1] as usize].push(index);
+            self.clauses.push(clause);
+        }
+        Ok(eliminated)
     }
     /// Unit propagation from the trail; returns a conflicting clause.
     fn propagate(&mut self, budget: &mut Budget) -> Result<Option<usize>, ()> {
@@ -312,6 +452,11 @@ impl Solver {
     }
 }
 
+/// The longest resolvent `eliminate` adds (MiniSat's `clause_lim`).
+const RESOLVENT_LENGTH: usize = 20;
+/// `eliminate` skips a variable with more pairs of clauses to resolve.
+const RESOLVENT_PAIRS: usize = 400;
+
 /// The Luby sequence 1, 1, 2, 1, 1, 2, 4, ...
 fn luby(mut index: u64) -> u64 {
     loop {
@@ -388,6 +533,69 @@ mod tests {
         assert!(
             satisfiable > 300 && unsatisfiable > 300,
             "{satisfiable} {unsatisfiable}"
+        );
+    }
+
+    /// Plan 0184: eliminating the variables that are not frozen keeps the
+    /// answer of random formulas, and the frozen values of a model extend to
+    /// a model of the original clauses.
+    #[test]
+    fn elimination_keeps_the_answer_and_the_frozen_values() {
+        let mut state = 0x0184_u64;
+        let mut next = |bound: u64| {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (state >> 33) % bound
+        };
+        let (mut satisfiable, mut unsatisfiable, mut eliminated) = (0, 0, 0);
+        for _ in 0..2000 {
+            let variables = 1 + next(10) as usize;
+            let count = next(45) as usize;
+            let clauses: Vec<Vec<Lit>> = (0..count)
+                .map(|_| {
+                    (0..1 + next(4))
+                        .map(|_| (next(variables as u64) as Lit) << 1 | next(2) as Lit)
+                        .collect()
+                })
+                .collect();
+            let frozen: Vec<bool> = (0..variables).map(|_| next(3) == 0).collect();
+            let exhaustive = (0u32..1 << variables).any(|bits| {
+                let model: Vec<bool> = (0..variables).map(|v| bits >> v & 1 == 1).collect();
+                satisfies(&clauses, &model)
+            });
+            let mut solver = Solver::new(variables);
+            for clause in &clauses {
+                solver.add(clause);
+            }
+            let mut budget = Budget {
+                stats: Stats::default(),
+                limit: 10_000_000,
+            };
+            eliminated += solver.eliminate(&frozen, &mut budget).unwrap();
+            match solver.solve(&mut budget).unwrap() {
+                Some(model) => {
+                    assert!(exhaustive, "{clauses:?} {frozen:?}");
+                    let free: Vec<usize> = (0..variables).filter(|v| !frozen[*v]).collect();
+                    let extends = (0u32..1 << free.len()).any(|bits| {
+                        let mut extended = model.clone();
+                        for (position, &variable) in free.iter().enumerate() {
+                            extended[variable] = bits >> position & 1 == 1;
+                        }
+                        satisfies(&clauses, &extended)
+                    });
+                    assert!(extends, "{clauses:?} {frozen:?} {model:?}");
+                    satisfiable += 1;
+                }
+                None => {
+                    assert!(!exhaustive, "{clauses:?} {frozen:?}");
+                    unsatisfiable += 1;
+                }
+            }
+        }
+        assert!(
+            satisfiable > 300 && unsatisfiable > 300 && eliminated > 1000,
+            "{satisfiable} {unsatisfiable} {eliminated}"
         );
     }
 }

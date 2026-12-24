@@ -143,8 +143,12 @@ impl Layout {
     }
 
     pub(crate) fn sequence_codes(&self, code: u64) -> Vec<u64> {
+        self.sequence_items(code, |code| code)
+    }
+
+    pub(crate) fn sequence_items<T>(&self, code: u64, item: impl Fn(u64) -> T) -> Vec<T> {
         let (element, digits) = self.sequence_digits((code - 1) as usize);
-        let mut items: Vec<_> = digits.map(|ordinal| element.code(ordinal)).collect();
+        let mut items: Vec<_> = digits.map(|ordinal| item(element.code(ordinal))).collect();
         items.reverse();
         items
     }

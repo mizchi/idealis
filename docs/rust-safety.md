@@ -51,13 +51,15 @@ const command = {
 
 `program`には`compileTlaSafety`が返したIRを入れ、`JSON.stringify(command)`をbinaryのstdinへ1行で送る。新しいpublic helperを追加せず、既存のJSONL requestとRustのmethodでworker数を指定する。初期状態・assumption・初期propertyは逐次で検査する。action property・temporal property・fairnessを含むモデルも逐次へfallbackする。scalarの四則・比較・論理・区間所属だけの軽いモデルと、幅16未満のfrontierは逐次実行する。複合値操作・量化・Bind/Chooseを含む広いfrontierでpoolを起動する。
 
+JSONLの要求は`SafetyProgram::check_adaptive(bounds, workers)`を使い、並列にする得のない層を逐次で展開する。`check_parallel`は幅16以上のfrontierを必ずworkerへ送る。どちらも時計を見ずに決めるので、同じ要求の結果は繰り返しても変わらない。条件は[rtlcの対応範囲](../crates/rtlc/SUPPORT.md)を参照。
+
 state invariantを持つsafety探索では、既存の値を共有し、worker専用の値をcommit時にcanonical化する。親・action・状態の列挙順を保ち、同じ層の処理が終わってから次の層へ進む。十分な予算がある場合の状態数・生成数・最短safety反例は逐次と一致する。hash衝突時には状態全体を比較する。
 
 workはworker専用のcreditから消費し、256 tick分を共通予算から予約する。予約とworker間の未使用creditの移動だけを同期する。全体の残り予算が少ない場合も、未使用creditを使い切れる。
 
 maxStatesとmaxDepthは全体に適用する。maxWorkも全worker共通だが、workerが重複して生成した値と、停止までの先行評価にも課金する。canonical化後の一意な新状態だけを、元の候補順でinvariant検査する。そのためwork量と予算境界での部分結果は逐次と同一とは限らない。返却するworkは上限を超えず、未処理の候補や失敗を残したcompleteを返さない。状態batchは最初64状態/taskで、生成候補数から16〜128状態へ調整する。1 taskあたり1,024候補を目標にし、task数は指定worker上限とfrontier幅に応じて選ぶ。これは1状態から生成する候補数や複合値全体への厳密なメモリ上限ではない。
 
-`check-tla`も省略可能な`workers`を受ける。省略時は従来の`check`と同じ逐次経路で応答は変わらない。指定すると、同じcompile結果を`check_parallel(bounds, workers)`で検査し、範囲外の値は`check-safety-parallel`と同じprotocol errorになる。
+`check-tla`も省略可能な`workers`を受ける。省略時は従来の`check`と同じ逐次経路で応答は変わらない。指定すると、同じcompile結果を`check_adaptive(bounds, workers)`で検査し、範囲外の値は`check-safety-parallel`と同じprotocol errorになる。
 
 並列探索はnative専用。Wasmは`check-safety-parallel`と、`workers`を指定した`check-tla`を明示的に拒否する。ブラウザ側は既存の逐次Wasmと、独立モデルを分配するpoolを使う。[方式と制約](tlc-parallel-adoption.md)を参照。
 

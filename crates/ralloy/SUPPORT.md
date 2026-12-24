@@ -7,14 +7,14 @@
 - [x] sig: トップレベル・`abstract`・`extends`・親が1つの`in`、one/lone/some、`sig A, B {}`、signature fact。子の明示scopeは親を超えず、one/exactlyの子は親を広げる（0080）。
 - [x] scopeを書かないsigは、Alloy 6.2.0のScopeComputerと同じ順で決める。子のscopeがすべて決まったabstract sigはその和、scopeのあるabstract sigの子で1つだけ決まっていないものは親の残り（0未満は0）、最上位は全体scope、子は親のscope。どの規則でも決まらないsigは、Alloyと同じくscopeの不足として拒否する。`exactly`・`one sig`・`util/ordering`で数が決まる`extends`の子は親のscopeで切り詰めず、親のscopeを上げ、`in`のsubset sigは上げた後の親のscopeを上限にする（ScopeComputer.computeLowerBound、#414のreview）。enumのscopeを明示してもAlloyのようには拒否しない（#211）。[テスト](tests/derived_scopes.rs)
 - [x] field: 名前が一意で4項まで、`A m -> n B`。fact、assert、run/check、全体scope・型ごとの上限・exactly、`for`なしの既定3（0079、0080）。
-- [x] 宣言数はシグネチャ62、フィールド32、述語とアサーションの合計128、コマンド64まで。シグネチャは64 bitの型のマスクを1 bitずつ使い、`Int`と`String`が残りの2 bitを使う（0184）。Alloy同梱のモデルはフィールド11・述語75までを使う。複数名を展開した後の件数を数え、上限を超えた種類・件数・上限を返す。[上限チェック](src/lib.rs)、[境界のテスト](tests/semantics.rs)
+- [x] 宣言数はシグネチャ62、フィールド32、述語とアサーションの合計128、コマンド64まで。シグネチャは64 bitの型のマスクを1 bitずつ使い、`Int`と`String`が残りの2 bitを使う（0184-sat-selection）。Alloy同梱のモデルはフィールド11・述語75までを使う。複数名を展開した後の件数を数え、上限を超えた種類・件数・上限を返す。[上限チェック](src/lib.rs)、[境界のテスト](tests/semantics.rs)
 - [x] 名前は2文字目から`"`を含められる（`b"`）。`a.r[x]`はdot joinが先に結合して`(a.r)[x]`になる（Alloyの優先順位）。
 - [x] 式: 4項までの和・差・交差・積・join・domain/range制限、転置・閉包、比較・論理結合、atomを束縛する量化とdisj、none/univ/iden/Int/String、引数付きpred/funとbox join（0079、0081）。名前でない式のbox join（`(s.data)[n]`）とsig factの中の`f[x]`も読む。[テスト](tests/box_join.rs)
 - [x] 整数: リテラル、`#e`、`plus`などの算術、比較。Int型の関係は値の和になり、bit幅の2の補数で桁あふれする（0082）。
 - [x] `条件 implies 値 else 値` は、同じ種類の式または同じ項数の関係から値を選ぶ。有限列挙と SAT が同じ結果を返し、反例を評価器で再検査する。[条件式のテスト](tests/semantics.rs)。
 - [x] 入れ替えられるatomの対称性を、lex-leaderで探索の途中で除く。2列以上のfieldとsubset sigも扱う（0083、0084）。
-- [x] SATでも、小さな予算で決まらないcommandには、lex-leaderの制約で対称性を断つ（0144a）。
-- [x] SATは、個数の決まった静的なsig（exactなscope、またはすべての`extends`の子の個数が決まった`abstract sig`）を、親のatomの先頭から宣言の順に置き、所属を定数にする。enumの値は定数になる。lex-leaderは、同じsigに残ったatomどうしだけを入れ替える（0184）。[テスト](src/sat/mod.rs)
+- [x] SATでも、小さな予算で決まらないcommandには、lex-leaderの制約で対称性を断つ（0144a）。その段では、解く前に、回路の入力でない変数を有界変数消去で消す（0184、0184b）。
+- [x] SATは、個数の決まった静的なsig（exactなscope、またはすべての`extends`の子の個数が決まった`abstract sig`）を、親のatomの先頭から宣言の順に置き、所属を定数にする。enumの値は定数になる。lex-leaderは、同じsigに残ったatomどうしだけを入れ替える（0184-sat-selection）。[テスト](src/sat/mod.rs)
 - [x] `div`・`rem`を含まないモデルのcommandは、列挙を5000 workまで試し、決まらなければ残りの予算で関係・階層・整数をSATへ符号化してralloy内のCDCLで解く（0085、0086、0088、0143）。1か所からだけ使われるandを多入力のandにまとめ、必要な向きの節だけを作り、学習節を最小化する。
 - [x] 時相（Alloy 6）: fieldの`var`、`always`・`eventually`・`after`、prime、`N steps`（既定10）。長さstepsのlassoをSATへ展開して解き、traceを評価器で検査し直す。時相の演算子のないfactとcommandは最初の状態で、fieldの宣言は全状態で成り立つ（0090）。
 - [x] 時相の順次`a ; b`（`a and after b`）と`exactly N steps`・`L..N steps`。`;`の優先順位・結合・量化子の本体との境界はAlloy.cupの`TRCSEQ`の規則に合わせ、Alloy 6.2.0の答えと照合する。stepsの範囲は長さNのlassoで解く（短いlassoは展開すれば長さNになる）。traceは1〜32 stepsまでで、`L..N`は1 ≤ L ≤ N ≤ 32のときに解き、Nが32を超えるとresource errorにする。`L.. steps`、`exactly L..N`、scopeの増分は拒否する（#204）。[テスト](tests/sequence.rs)

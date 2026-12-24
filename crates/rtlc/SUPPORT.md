@@ -37,6 +37,7 @@
 - [x] 遷移が読んだ現在状態の値が同じ親では、その遷移の評価を省き、記録したworkと生成数を加える。1 workerでも複数workerでも働く（[実装](src/safety_reuse.rs)）。対象は変数が2〜64個で、temporal property・fairness・CONSTRAINT・ACTION_CONSTRAINT・action property・SYMMETRY・半順序・被覆・graphの出力・外部cacheのない検査。表はworkerごとに持ち、worker間では共有しない。容量を超えた後は新しい記録を足さない。
 - [x] 複数workerの展開は、引数なし定義の記録をrootから引き継ぐ。workerが新しい記録を作った区間は、rootで順に展開し直して記録をrootに残す。展開し直す回数は定義の数の2倍までで、超えた後はworkerの結果を使う（[検査](src/safety_parallel.rs)）。
 - [x] 軽いscalar・狭いfrontier・action/temporal property・fairnessは逐次へfallbackする。Wasmは逐次check。
+- [x] `check_adaptive`と`SafetyOptions::adaptive_workers`は、並列にする得のない区間も逐次で展開する。直前の区間の費用（work＋5×確保した要素の列の数）から次の区間の費用を見積もり、合計24,000以上・生成1つあたり12以上の区間が、見送った分を含めて48,000に届いた後だけworkerへ送る。最初の層は16状態を展開してから決める。時計を使わないので、同じ要求の応答は変わらない。`check_parallel`は幅16以上の層を必ずworkerで展開する。SYMMETRYを持つモデルは対象外（[検査](src/safety_schedule.rs)、[計画と計測](../../evals/plans/0182-adaptive-workers.md)）。
 - [x] Rust rlibとしてnative/Wasmへビルドでき、idealis-coreやparser、外部solverには依存しない。
 - [x] 関数・record・sequenceのimmutable domainを共有し、64要素以下の全Boolまたは全Int(0/1)を別tagのbit列に保持する。混在・範囲外・65要素以上はScalar列へ戻す。公開Value/IRとcanonical identity、workを維持する。
 - [x] domainと関数のhash衝突を完全比較し、worker新規domainのkey/payload Refをrootへremapする。root所属domainはimmutableに共有し、所属metadataを等値性へ含めない。
