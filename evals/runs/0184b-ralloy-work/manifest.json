@@ -1,0 +1,27 @@
+{
+  "plan": "0184b-ralloy-variable-elimination-fixed-values",
+  "measurement": "answer and work of every upstream command (deterministic)",
+  "command": "crates/ralloy/target/release/examples/upstream_work <budget>",
+  "budgets": [
+    5000000,
+    100000000
+  ],
+  "trees": {
+    "baseline": {
+      "commit": "26a3ef751",
+      "note": "crates/ralloy/examples/upstream_work.rs copied in from 3552f67f7; nothing else changed. Run again for this plan; the outputs equal 0184's byte for byte",
+      "binarySha256": "a271c984a1e9bc4510d8ed4aaec2db8055652ce88cb7931a111c7688c0fb8cb1"
+    },
+    "candidate": {
+      "commit": "84bc63e82",
+      "note": "the outputs equal 0184's candidate (3552f67f7) byte for byte",
+      "binarySha256": "65ef59b4bc1c8457cad220df9be8cfff97a38c11eaebfb187d2e6f6e3f720427"
+    }
+  },
+  "outputs": {
+    "baseline-100000000.jsonl": "8e0bd1284efa16fb028b356f5a941f4026f12a7f3a8b1b369189d1b29e3ffe75",
+    "baseline-5000000.jsonl": "abc0ab3157c7e0bf20062a2a3d7c248d862dc93ff3a0a9ec72fd7a8f34880d05",
+    "candidate-100000000.jsonl": "70cc789d82f31f9a571d2ded623be52f3fac62ec82d2bee4aec18a10747f1dbf",
+    "candidate-5000000.jsonl": "810d04873be7c5d87e0d10a9618248928b1687da2e9b38f1e72ed13923c503b7"
+  }
+}
