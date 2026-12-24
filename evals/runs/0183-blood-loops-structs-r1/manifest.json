@@ -1,0 +1,27 @@
+{
+  "blood": {
+    "archiveSha256": "d04da5052614a835d88a8b8f8e6a49d1a0351bdb8d20b0428f71d397247ab53c",
+    "binarySha256": "a5a0475d74991e6fc4cfb894c31dd27d889379f473bc45d64a0d91bfc8a7a493",
+    "version": "blood 0.0.21 (#ecd70744, store vintage #84dcf744)"
+  },
+  "dirtyPaths": [],
+  "plan": "evals/plans/0183-blood-loops-structs.md",
+  "revision": "ef0128e98e66e67b41f52d14d751cb5151aa3e89",
+  "sample": 100000,
+  "seed": "0x183a",
+  "sources": {
+    "evals/experiments/blood-ownership/Cargo.lock": "af9553cece2417e6ff4ab4a1730038c37e9ae114c7c0dafe0b04de04c52eba4f",
+    "evals/experiments/blood-ownership/Cargo.toml": "f64889596b764827bd9434c6eef126add1115a2293af50f8e1573c08bbfc981e",
+    "evals/experiments/blood-ownership/README.md": "40639a74269cab4bb648bc8a28df5ee3b2a70a3894cc88b153d1f0269fe9049a",
+    "evals/experiments/blood-ownership/ownership.ideal": "5948d5b948f17b7c060f798207d264dbaf1f55061d711d8e4701e43108d74446",
+    "evals/experiments/blood-ownership/src/blood.rs": "9b59d723112f87f87952ef24e0b5630481f489e735d17fdd2991ddec3c3b702f",
+    "evals/experiments/blood-ownership/src/lib.rs": "c801d7651733dbdb5a269ce12208aa0db1de0d56d83f1f734efb212bd0af3309",
+    "evals/experiments/blood-ownership/src/main.rs": "19c07074ff25dffd033312caccae3652a8ca40cfa8a1d9e049fac8adfc892d4e",
+    "evals/experiments/blood-ownership/src/measure.rs": "1300cfc485126ea9d44feb8509998e741c4941e30cbb18e7e016716ae554b804",
+    "evals/experiments/blood-ownership/src/oracle.rs": "f30cc46634330c2cb9ce354823e29c2a86a5e558892871743f3b059c859b51cd",
+    "evals/experiments/blood-ownership/src/program.rs": "97cd228e28873c1fa3212af6544c67015f18c9af2198ba014280452bf96f902c",
+    "evals/experiments/blood-ownership/tests/model.rs": "b56c33a62beb36ccfbf82dcfd5f985c6d1ab651e7483f63f90ffecc1c7781e41",
+    "fixtures/blood-ownership/examples.json": "780534fb2586ea8c11d2ac84b0cba6d3509dde884b93ad53344cd58403c1c4cd",
+    "fixtures/blood-ownership/verdicts.json": "4743da30de689625c8dca28d386fe2655abfc72efbe3d0a08bdf17624207513c"
+  }
+}

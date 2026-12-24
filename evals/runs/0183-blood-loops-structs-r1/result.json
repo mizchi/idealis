@@ -1,0 +1,1925 @@
+{
+  "model": [
+    {
+      "config": "blood",
+      "invariants": {
+        "AwayIsInLoop": "inductive",
+        "DanglingIsStale": "inductive",
+        "EmptyIsMoved": "inductive",
+        "OnlyFieldsAreVoid": "inductive",
+        "PointsIsTracked": "inductive",
+        "RefusedBeforeHazard": "inductive",
+        "TurnIsInLoop": "inductive",
+        "VoidIsLost": "inductive"
+      },
+      "seconds": 1.476849728,
+      "status": "inductive"
+    },
+    {
+      "config": "fieldwise",
+      "invariants": {
+        "AwayIsInLoop": "inductive",
+        "DanglingIsStale": "inductive",
+        "EmptyIsMoved": "inductive",
+        "OnlyFieldsAreVoid": "inductive",
+        "PointsIsTracked": "inductive",
+        "RefusedBeforeHazard": "inductive",
+        "TurnIsInLoop": "inductive",
+        "VoidIsLost": "inductive"
+      },
+      "seconds": 1.659788684,
+      "status": "inductive"
+    },
+    {
+      "config": "withoutWholeMove",
+      "invariants": {
+        "AwayIsInLoop": "inductive",
+        "DanglingIsStale": "inductive",
+        "EmptyIsMoved": "inductive",
+        "OnlyFieldsAreVoid": "inductive",
+        "PointsIsTracked": "inductive",
+        "RefusedBeforeHazard": "inductive",
+        "TurnIsInLoop": "inductive",
+        "VoidIsLost": "inductive"
+      },
+      "seconds": 1.618283483,
+      "status": "inductive"
+    },
+    {
+      "config": "straight",
+      "invariants": {
+        "AwayIsInLoop": "inductive",
+        "DanglingIsStale": "inductive",
+        "EmptyIsMoved": "inductive",
+        "OnlyFieldsAreVoid": "inductive",
+        "PointsIsTracked": "inductive",
+        "RefusedBeforeHazard": "inductive",
+        "TurnIsInLoop": "inductive",
+        "VoidIsLost": "inductive"
+      },
+      "seconds": 0.974980634,
+      "status": "inductive"
+    }
+  ],
+  "prefixes": 2842,
+  "seconds": 410.313672046,
+  "sets": {
+    "examples": {
+      "bloodSeconds": 0.300275552,
+      "codes": [
+        {
+          "blood": "accepted",
+          "count": 16,
+          "model": "accepted"
+        },
+        {
+          "blood": "live_view",
+          "count": 12,
+          "model": "live_view"
+        },
+        {
+          "blood": "mut_place_empty",
+          "count": 1,
+          "model": "mut_place_empty"
+        },
+        {
+          "blood": "use_after_move",
+          "count": 7,
+          "model": "use_after_move"
+        },
+        {
+          "blood": "view_escapes",
+          "count": 4,
+          "model": "view_escapes"
+        }
+      ],
+      "codesDiffer": {
+        "count": 0,
+        "explainedBySecondCause": 0
+      },
+      "dangerousAccepted": 0,
+      "dangerousAcceptedBy": {
+        "dropsElse": {
+          "count": 0,
+          "shortest": null
+        },
+        "fieldForgets": {
+          "count": 8,
+          "shortest": [
+            "borrowInner One",
+            "seeKeep"
+          ]
+        },
+        "forgetsZeroTurns": {
+          "count": 1,
+          "shortest": [
+            "take S",
+            "loop",
+            "write S",
+            "end",
+            "read S"
+          ]
+        },
+        "keepForgets": {
+          "count": 2,
+          "shortest": [
+            "borrow One S",
+            "passKeep",
+            "write S",
+            "seeKeep"
+          ]
+        },
+        "omitsCallWrite": {
+          "count": 1,
+          "shortest": [
+            "borrow V B",
+            "touchB",
+            "useView V"
+          ]
+        },
+        "omitsStore": {
+          "count": 0,
+          "shortest": null
+        },
+        "oneTurn": {
+          "count": 4,
+          "shortest": [
+            "loop",
+            "take S",
+            "end"
+          ]
+        },
+        "overwritesOnBranch": {
+          "count": 0,
+          "shortest": null
+        },
+        "rebindForgets": {
+          "count": 1,
+          "shortest": [
+            "borrow One S",
+            "rebind One V",
+            "write S",
+            "useView V"
+          ]
+        },
+        "turnLives": {
+          "count": 2,
+          "shortest": [
+            "loop",
+            "useView V",
+            "borrowTurn V",
+            "end"
+          ]
+        },
+        "withoutLiveView": {
+          "count": 12,
+          "shortest": [
+            "borrow V S",
+            "write S",
+            "useView V"
+          ]
+        },
+        "withoutMutPlaceEmpty": {
+          "count": 1,
+          "shortest": [
+            "take A"
+          ]
+        },
+        "withoutUseAfterMove": {
+          "count": 5,
+          "shortest": [
+            "take S",
+            "read S"
+          ]
+        },
+        "withoutViewEscapes": {
+          "count": 4,
+          "shortest": [
+            "borrowInner V",
+            "useView V"
+          ]
+        },
+        "withoutWholeMove": {
+          "count": 0,
+          "shortest": null
+        }
+      },
+      "mismatches": [],
+      "modelSeconds": 0.42367795,
+      "notAboutOwnership": {
+        "count": 0,
+        "first": []
+      },
+      "passes": 3,
+      "programs": 40,
+      "programsThatSeparate": {
+        "dropsElse": 0,
+        "fieldForgets": 8,
+        "forgetsZeroTurns": 1,
+        "keepForgets": 2,
+        "omitsCallWrite": 1,
+        "omitsStore": 0,
+        "oneTurn": 4,
+        "overwritesOnBranch": 0,
+        "rebindForgets": 1,
+        "turnLives": 2,
+        "withoutLiveView": 12,
+        "withoutMutPlaceEmpty": 1,
+        "withoutUseAfterMove": 5,
+        "withoutViewEscapes": 4,
+        "withoutWholeMove": 1
+      },
+      "readings": {
+        "bloodAccepts": 0,
+        "bloodRefuses": 0,
+        "differ": 0
+      },
+      "safelyRefused": [
+        {
+          "conditional": false,
+          "count": 1,
+          "rule": "WholeMove",
+          "shortest": [
+            [
+              "takeKeep",
+              "borrow One S"
+            ]
+          ]
+        }
+      ],
+      "table": [
+        {
+          "blood": "accepted",
+          "count": 16,
+          "dangerous": false,
+          "model": "accepted"
+        },
+        {
+          "blood": "refused",
+          "count": 1,
+          "dangerous": false,
+          "model": "refused"
+        },
+        {
+          "blood": "refused",
+          "count": 23,
+          "dangerous": true,
+          "model": "refused"
+        }
+      ],
+      "unsupported": []
+    },
+    "loops": {
+      "bloodSeconds": 1.6957746280000001,
+      "codes": [
+        {
+          "blood": "accepted",
+          "count": 7947,
+          "model": "accepted"
+        },
+        {
+          "blood": "view_escapes",
+          "count": 2,
+          "model": "accepted"
+        },
+        {
+          "blood": "mut_place_empty",
+          "count": 314,
+          "model": "mut_place_empty"
+        },
+        {
+          "blood": "mut_place_empty",
+          "count": 917,
+          "model": "use_after_move"
+        },
+        {
+          "blood": "use_after_move",
+          "count": 832,
+          "model": "use_after_move"
+        },
+        {
+          "blood": "view_escapes",
+          "count": 8,
+          "model": "use_after_move"
+        },
+        {
+          "blood": "accepted",
+          "count": 32,
+          "model": "view_escapes"
+        },
+        {
+          "blood": "view_escapes",
+          "count": 155,
+          "model": "view_escapes"
+        }
+      ],
+      "codesDiffer": {
+        "count": 925,
+        "explainedBySecondCause": 909
+      },
+      "dangerousAccepted": 0,
+      "dangerousAcceptedBy": {
+        "dropsElse": {
+          "count": 0,
+          "shortest": null
+        },
+        "fieldForgets": {
+          "count": 38,
+          "shortest": [
+            "loop",
+            "borrowInner One",
+            "useView One",
+            "end"
+          ]
+        },
+        "forgetsZeroTurns": {
+          "count": 0,
+          "shortest": null
+        },
+        "keepForgets": {
+          "count": 0,
+          "shortest": null
+        },
+        "omitsCallWrite": {
+          "count": 0,
+          "shortest": null
+        },
+        "omitsStore": {
+          "count": 0,
+          "shortest": null
+        },
+        "oneTurn": {
+          "count": 557,
+          "shortest": [
+            "loop",
+            "take S",
+            "end"
+          ]
+        },
+        "overwritesOnBranch": {
+          "count": 0,
+          "shortest": null
+        },
+        "rebindForgets": {
+          "count": 0,
+          "shortest": null
+        },
+        "turnLives": {
+          "count": 18,
+          "shortest": [
+            "loop",
+            "useView V",
+            "borrowTurn V",
+            "end"
+          ]
+        },
+        "withoutLiveView": {
+          "count": 0,
+          "shortest": null
+        },
+        "withoutMutPlaceEmpty": {
+          "count": 314,
+          "shortest": [
+            "loop",
+            "write A",
+            "take A",
+            "end"
+          ]
+        },
+        "withoutUseAfterMove": {
+          "count": 611,
+          "shortest": [
+            "loop",
+            "take S",
+            "end"
+          ]
+        },
+        "withoutViewEscapes": {
+          "count": 43,
+          "shortest": [
+            "loop",
+            "borrowInner V",
+            "useView V",
+            "end"
+          ]
+        },
+        "withoutWholeMove": {
+          "count": 0,
+          "shortest": null
+        }
+      },
+      "mismatches": [
+        {
+          "blood": "accepted",
+          "count": 32,
+          "dangerous": false,
+          "model": "ViewEscapes",
+          "shortest": [
+            [
+              "loop",
+              "borrowInner One",
+              "rebind Two V",
+              "end"
+            ],
+            [
+              "loop",
+              "borrowInner One",
+              "rebind Two One",
+              "end"
+            ],
+            [
+              "loop",
+              "borrowInner One",
+              "useView Two",
+              "end"
+            ],
+            [
+              "loop",
+              "borrowInner Two",
+              "rebind One V",
+              "end"
+            ],
+            [
+              "loop",
+              "borrowInner Two",
+              "rebind One Two",
+              "end"
+            ]
+          ],
+          "withheld": false
+        },
+        {
+          "blood": "view_escapes",
+          "count": 2,
+          "dangerous": false,
+          "model": "accepted",
+          "shortest": [
+            [
+              "loop",
+              "borrowTurn One",
+              "passKeep",
+              "end"
+            ],
+            [
+              "loop",
+              "borrowTurn Two",
+              "passKeep",
+              "end"
+            ]
+          ],
+          "withheld": false
+        }
+      ],
+      "modelSeconds": 2.270781294,
+      "notAboutOwnership": {
+        "count": 0,
+        "first": []
+      },
+      "passes": 4,
+      "programs": 10441,
+      "programsThatSeparate": {
+        "dropsElse": 0,
+        "fieldForgets": 142,
+        "forgetsZeroTurns": 0,
+        "keepForgets": 0,
+        "omitsCallWrite": 0,
+        "omitsStore": 1,
+        "oneTurn": 618,
+        "overwritesOnBranch": 0,
+        "rebindForgets": 2,
+        "turnLives": 77,
+        "withoutLiveView": 0,
+        "withoutMutPlaceEmpty": 314,
+        "withoutUseAfterMove": 613,
+        "withoutViewEscapes": 183,
+        "withoutWholeMove": 0
+      },
+      "readings": {
+        "bloodAccepts": 32,
+        "bloodRefuses": 0,
+        "differ": 32
+      },
+      "safelyRefused": [
+        {
+          "conditional": true,
+          "count": 4,
+          "rule": "UseAfterMove",
+          "shortest": [
+            [
+              "loop",
+              "writeMaybe S",
+              "takeMaybe S",
+              "end"
+            ],
+            [
+              "loop",
+              "takeMaybe S",
+              "writeMaybe S",
+              "end"
+            ],
+            [
+              "loop",
+              "takeMaybe A",
+              "writeMaybe A",
+              "end"
+            ],
+            [
+              "loop",
+              "takeMaybe B",
+              "writeMaybe B",
+              "end"
+            ]
+          ]
+        },
+        {
+          "conditional": false,
+          "count": 59,
+          "rule": "ViewEscapes",
+          "shortest": [
+            [
+              "loop",
+              "borrowTurn V",
+              "storeOne V",
+              "end"
+            ],
+            [
+              "loop",
+              "borrowTurn One",
+              "rebind One Two",
+              "end"
+            ],
+            [
+              "loop",
+              "borrowTurn One",
+              "swapKeep",
+              "end"
+            ],
+            [
+              "loop",
+              "borrowTurn Two",
+              "rebind Two One",
+              "end"
+            ],
+            [
+              "loop",
+              "borrowTurn Two",
+              "swapKeep",
+              "end"
+            ]
+          ]
+        },
+        {
+          "conditional": true,
+          "count": 81,
+          "rule": "ViewEscapes",
+          "shortest": [
+            [
+              "loop",
+              "borrowInner V",
+              "rebind V W",
+              "end"
+            ],
+            [
+              "loop",
+              "borrowInner V",
+              "rebind V One",
+              "end"
+            ],
+            [
+              "loop",
+              "borrowInner V",
+              "rebind V Two",
+              "end"
+            ],
+            [
+              "loop",
+              "borrowInner V",
+              "makeKeep V V",
+              "end"
+            ],
+            [
+              "loop",
+              "borrowInner V",
+              "makeKeep V W",
+              "end"
+            ]
+          ]
+        }
+      ],
+      "table": [
+        {
+          "blood": "accepted",
+          "count": 7947,
+          "dangerous": false,
+          "model": "accepted"
+        },
+        {
+          "blood": "refused",
+          "count": 2,
+          "dangerous": false,
+          "model": "accepted"
+        },
+        {
+          "blood": "accepted",
+          "count": 32,
+          "dangerous": false,
+          "model": "refused"
+        },
+        {
+          "blood": "refused",
+          "count": 112,
+          "dangerous": false,
+          "model": "refused"
+        },
+        {
+          "blood": "refused",
+          "count": 2114,
+          "dangerous": true,
+          "model": "refused"
+        }
+      ],
+      "unsupported": [
+        {
+          "count": 234,
+          "dangerous": false,
+          "kind": "BIR ownership rule LenderKilled: lender was overwritten or dropped while a loan was live",
+          "model": "accepted",
+          "shortest": [
+            [
+              "loop",
+              "borrow One S",
+              "write S",
+              "end"
+            ],
+            [
+              "loop",
+              "borrow One S",
+              "writeMaybe S",
+              "end"
+            ],
+            [
+              "loop",
+              "borrow One A",
+              "write A",
+              "end"
+            ],
+            [
+              "loop",
+              "borrow One A",
+              "writeMaybe A",
+              "end"
+            ],
+            [
+              "loop",
+              "borrow One A",
+              "writeWhole",
+              "end"
+            ]
+          ]
+        }
+      ]
+    },
+    "sample": {
+      "bloodSeconds": 20.582664553,
+      "codes": [
+        {
+          "blood": "accepted",
+          "count": 27671,
+          "model": "accepted"
+        },
+        {
+          "blood": "live_view",
+          "count": 9,
+          "model": "accepted"
+        },
+        {
+          "blood": "view_escapes",
+          "count": 11,
+          "model": "accepted"
+        },
+        {
+          "blood": "accepted",
+          "count": 326,
+          "model": "live_view"
+        },
+        {
+          "blood": "live_view",
+          "count": 9744,
+          "model": "live_view"
+        },
+        {
+          "blood": "mut_place_empty",
+          "count": 960,
+          "model": "live_view"
+        },
+        {
+          "blood": "use_after_move",
+          "count": 605,
+          "model": "live_view"
+        },
+        {
+          "blood": "view_escapes",
+          "count": 544,
+          "model": "live_view"
+        },
+        {
+          "blood": "mut_place_empty",
+          "count": 8972,
+          "model": "mut_place_empty"
+        },
+        {
+          "blood": "live_view",
+          "count": 2279,
+          "model": "use_after_move"
+        },
+        {
+          "blood": "mut_place_empty",
+          "count": 8895,
+          "model": "use_after_move"
+        },
+        {
+          "blood": "use_after_move",
+          "count": 18525,
+          "model": "use_after_move"
+        },
+        {
+          "blood": "view_escapes",
+          "count": 251,
+          "model": "use_after_move"
+        },
+        {
+          "blood": "accepted",
+          "count": 337,
+          "model": "view_escapes"
+        },
+        {
+          "blood": "live_view",
+          "count": 276,
+          "model": "view_escapes"
+        },
+        {
+          "blood": "mut_place_empty",
+          "count": 2043,
+          "model": "view_escapes"
+        },
+        {
+          "blood": "use_after_move",
+          "count": 1460,
+          "model": "view_escapes"
+        },
+        {
+          "blood": "view_escapes",
+          "count": 6691,
+          "model": "view_escapes"
+        }
+      ],
+      "codesDiffer": {
+        "count": 17313,
+        "explainedBySecondCause": 13902
+      },
+      "dangerousAccepted": 0,
+      "dangerousAcceptedBy": {
+        "dropsElse": {
+          "count": 70,
+          "shortest": [
+            "borrow V A",
+            "borrowEither One",
+            "write A",
+            "seeClone"
+          ]
+        },
+        "fieldForgets": {
+          "count": 2227,
+          "shortest": [
+            "borrowInner Two",
+            "takeKeepMaybe"
+          ]
+        },
+        "forgetsZeroTurns": {
+          "count": 511,
+          "shortest": [
+            "take B",
+            "loop",
+            "write B",
+            "end"
+          ]
+        },
+        "keepForgets": {
+          "count": 4,
+          "shortest": [
+            "borrowEither V",
+            "borrowMaybe V B",
+            "rebind V Two",
+            "loop",
+            "passKeep",
+            "writeMaybe B",
+            "useView Two",
+            "end",
+            "borrowMaybe Two B"
+          ]
+        },
+        "omitsCallWrite": {
+          "count": 16,
+          "shortest": [
+            "borrow Two B",
+            "take S",
+            "loop",
+            "touchB",
+            "end",
+            "takeKeepMaybe"
+          ]
+        },
+        "omitsStore": {
+          "count": 1,
+          "shortest": [
+            "borrow V B",
+            "borrow Two B",
+            "borrowInner V",
+            "loop",
+            "borrowTurn V",
+            "storeOne V",
+            "rebind One W",
+            "end",
+            "writeMaybe S",
+            "useView W"
+          ]
+        },
+        "oneTurn": {
+          "count": 1318,
+          "shortest": [
+            "borrow One A",
+            "loop",
+            "take S",
+            "end"
+          ]
+        },
+        "overwritesOnBranch": {
+          "count": 40,
+          "shortest": [
+            "borrow One A",
+            "borrowMaybe One B",
+            "write A",
+            "takeKeep"
+          ]
+        },
+        "rebindForgets": {
+          "count": 10,
+          "shortest": [
+            "borrowEither V",
+            "borrowMaybe V B",
+            "rebind V Two",
+            "loop",
+            "write B",
+            "useView Two",
+            "end"
+          ]
+        },
+        "turnLives": {
+          "count": 105,
+          "shortest": [
+            "borrow Two B",
+            "borrowEither One",
+            "loop",
+            "borrowTurn Two",
+            "end",
+            "takeKeepMaybe"
+          ]
+        },
+        "withoutLiveView": {
+          "count": 1205,
+          "shortest": [
+            "borrow One S",
+            "take S",
+            "seeKeep"
+          ]
+        },
+        "withoutMutPlaceEmpty": {
+          "count": 8964,
+          "shortest": [
+            "borrow One B",
+            "takeMaybe A"
+          ]
+        },
+        "withoutUseAfterMove": {
+          "count": 5118,
+          "shortest": [
+            "borrow One A",
+            "take S",
+            "takeMaybe S"
+          ]
+        },
+        "withoutViewEscapes": {
+          "count": 1745,
+          "shortest": [
+            "borrowInner Two",
+            "takeKeepMaybe"
+          ]
+        },
+        "withoutWholeMove": {
+          "count": 0,
+          "shortest": null
+        }
+      },
+      "mismatches": [
+        {
+          "blood": "accepted",
+          "count": 326,
+          "dangerous": false,
+          "model": "LiveView",
+          "shortest": [
+            [
+              "borrow Two A",
+              "write A",
+              "rebind One V"
+            ],
+            [
+              "borrow Two S",
+              "take S",
+              "rebind One V"
+            ],
+            [
+              "borrowEither Two",
+              "take S",
+              "useView One"
+            ],
+            [
+              "borrow One B",
+              "borrow Two A",
+              "write A",
+              "rebind One V"
+            ],
+            [
+              "borrow One B",
+              "borrow Two A",
+              "write A",
+              "useView One"
+            ]
+          ],
+          "withheld": false
+        },
+        {
+          "blood": "accepted",
+          "count": 337,
+          "dangerous": false,
+          "model": "ViewEscapes",
+          "shortest": [
+            [
+              "borrow Two A",
+              "borrowInner One",
+              "rebind Two One"
+            ],
+            [
+              "borrow V B",
+              "borrowInner Two",
+              "rebind One Two"
+            ],
+            [
+              "borrowEither V",
+              "borrowInner One",
+              "rebind Two One"
+            ],
+            [
+              "borrow One B",
+              "borrow Two S",
+              "borrowInner One",
+              "rebind Two One"
+            ],
+            [
+              "borrow One B",
+              "borrowEither V",
+              "borrowInner One",
+              "rebind Two One"
+            ]
+          ],
+          "withheld": false
+        },
+        {
+          "blood": "live_view",
+          "count": 9,
+          "dangerous": false,
+          "model": "accepted",
+          "shortest": [
+            [
+              "borrow V A",
+              "borrow W B",
+              "borrow One S",
+              "loop",
+              "storeOne W",
+              "writeMaybe S",
+              "end"
+            ],
+            [
+              "borrow V S",
+              "borrow One B",
+              "borrowInner W",
+              "loop",
+              "storeOne V",
+              "touchB",
+              "end"
+            ],
+            [
+              "borrow V S",
+              "borrow W B",
+              "borrowEither One",
+              "loop",
+              "storeOne W",
+              "write S",
+              "end"
+            ],
+            [
+              "borrowEither One",
+              "borrowMaybe One B",
+              "loop",
+              "storeOne V",
+              "touchB",
+              "end",
+              "borrow W S"
+            ],
+            [
+              "borrow One B",
+              "borrow Two B",
+              "loop",
+              "storeOne V",
+              "touchB",
+              "borrow Two B",
+              "end",
+              "borrow One B"
+            ]
+          ],
+          "withheld": false
+        },
+        {
+          "blood": "view_escapes",
+          "count": 11,
+          "dangerous": false,
+          "model": "accepted",
+          "shortest": [
+            [
+              "borrow One A",
+              "borrow Two B",
+              "borrowInner One",
+              "loop",
+              "borrowTurn One",
+              "passKeep",
+              "end"
+            ],
+            [
+              "borrow One S",
+              "borrow Two A",
+              "borrowInner Two",
+              "loop",
+              "borrowTurn Two",
+              "passKeep",
+              "end"
+            ],
+            [
+              "borrow V A",
+              "write A",
+              "borrowEither W",
+              "loop",
+              "borrowTurn One",
+              "passKeep",
+              "end"
+            ],
+            [
+              "borrow V B",
+              "borrow Two S",
+              "write B",
+              "loop",
+              "borrowTurn Two",
+              "passKeep",
+              "end"
+            ],
+            [
+              "borrow One A",
+              "borrowEither V",
+              "write A",
+              "loop",
+              "borrowTurn One",
+              "touchB",
+              "passKeep",
+              "end"
+            ]
+          ],
+          "withheld": false
+        }
+      ],
+      "modelSeconds": 194.100127238,
+      "notAboutOwnership": {
+        "count": 0,
+        "first": []
+      },
+      "passes": 6,
+      "programs": 100000,
+      "programsThatSeparate": {
+        "dropsElse": 401,
+        "fieldForgets": 8532,
+        "forgetsZeroTurns": 950,
+        "keepForgets": 16,
+        "omitsCallWrite": 99,
+        "omitsStore": 6,
+        "oneTurn": 1770,
+        "overwritesOnBranch": 462,
+        "rebindForgets": 35,
+        "turnLives": 448,
+        "withoutLiveView": 5105,
+        "withoutMutPlaceEmpty": 8972,
+        "withoutUseAfterMove": 5132,
+        "withoutViewEscapes": 7462,
+        "withoutWholeMove": 1753
+      },
+      "readings": {
+        "bloodAccepts": 663,
+        "bloodRefuses": 798,
+        "differ": 1461
+      },
+      "safelyRefused": [
+        {
+          "conditional": false,
+          "count": 766,
+          "rule": "LiveView",
+          "shortest": [
+            [
+              "borrow One A",
+              "write A",
+              "swapKeep"
+            ],
+            [
+              "borrow One B",
+              "write B",
+              "rebind One Two"
+            ],
+            [
+              "borrow Two A",
+              "write A",
+              "copyKeep"
+            ],
+            [
+              "borrow Two A",
+              "write A",
+              "firstOfKeep V"
+            ],
+            [
+              "borrow Two A",
+              "write A",
+              "rebind One V"
+            ]
+          ]
+        },
+        {
+          "conditional": true,
+          "count": 3533,
+          "rule": "LiveView",
+          "shortest": [
+            [
+              "borrowEither One",
+              "take S",
+              "swapKeep"
+            ],
+            [
+              "borrowEither One",
+              "write S",
+              "copyKeep"
+            ],
+            [
+              "borrowEither Two",
+              "take S",
+              "swapKeep"
+            ],
+            [
+              "borrowEither Two",
+              "take S",
+              "useView One"
+            ],
+            [
+              "borrowEither Two",
+              "write S",
+              "rebind Two One"
+            ]
+          ]
+        },
+        {
+          "conditional": true,
+          "count": 8,
+          "rule": "MutPlaceEmpty",
+          "shortest": [
+            [
+              "borrow One S",
+              "borrow Two A",
+              "takeMaybe B",
+              "writeMaybe B",
+              "pick V"
+            ],
+            [
+              "borrow One A",
+              "borrowEither V",
+              "borrowInner One",
+              "borrow One S",
+              "takeMaybe A",
+              "writeMaybe A"
+            ],
+            [
+              "borrow Two B",
+              "borrowEither V",
+              "borrowInner V",
+              "takeMaybe B",
+              "writeMaybe B",
+              "borrow Two A"
+            ],
+            [
+              "borrow One S",
+              "borrow Two B",
+              "borrowInner One",
+              "loop",
+              "write B",
+              "takeMaybe B",
+              "writeMaybe B",
+              "end"
+            ],
+            [
+              "borrow Two A",
+              "borrowEither V",
+              "borrowInner One",
+              "loop",
+              "borrowMaybe W S",
+              "end",
+              "takeMaybe B",
+              "writeMaybe B"
+            ]
+          ]
+        },
+        {
+          "conditional": true,
+          "count": 27,
+          "rule": "UseAfterMove",
+          "shortest": [
+            [
+              "borrow V A",
+              "take S",
+              "writeMaybe S",
+              "borrowEither One"
+            ],
+            [
+              "borrow V S",
+              "take S",
+              "writeMaybe S",
+              "borrowEither W",
+              "borrowMaybe W S"
+            ],
+            [
+              "borrow One A",
+              "borrow Two B",
+              "take S",
+              "writeMaybe S",
+              "takeMaybe S",
+              "borrowMaybe V A"
+            ],
+            [
+              "borrow V S",
+              "borrowMaybe V B",
+              "take S",
+              "writeMaybe S",
+              "borrowMaybe W S",
+              "rebind Two One"
+            ],
+            [
+              "borrow V S",
+              "makeKeep V V",
+              "borrowMaybe One B",
+              "takeMaybe S",
+              "writeMaybe S",
+              "borrowEither W"
+            ]
+          ]
+        },
+        {
+          "conditional": false,
+          "count": 73,
+          "rule": "ViewEscapes",
+          "shortest": [
+            [
+              "borrow One S",
+              "loop",
+              "rebind V W",
+              "borrowTurn V",
+              "end"
+            ],
+            [
+              "borrow One A",
+              "borrow Two B",
+              "loop",
+              "rebind Two V",
+              "borrowTurn Two",
+              "end"
+            ],
+            [
+              "borrow Two S",
+              "loop",
+              "borrow V S",
+              "borrowTurn One",
+              "end",
+              "storeOne V"
+            ],
+            [
+              "borrow V B",
+              "borrow One B",
+              "loop",
+              "borrowTurn W",
+              "end",
+              "storeOne W"
+            ],
+            [
+              "borrow V S",
+              "borrow Two S",
+              "loop",
+              "rebind One Two",
+              "borrowTurn One",
+              "end"
+            ]
+          ]
+        },
+        {
+          "conditional": true,
+          "count": 5313,
+          "rule": "ViewEscapes",
+          "shortest": [
+            [
+              "borrow One A",
+              "borrowInner V",
+              "makeKeep V V"
+            ],
+            [
+              "borrow One B",
+              "borrowInner Two",
+              "storeOne V"
+            ],
+            [
+              "borrow One S",
+              "borrowInner V",
+              "storeOne V"
+            ],
+            [
+              "borrow Two A",
+              "borrowInner One",
+              "passKeep"
+            ],
+            [
+              "borrow Two A",
+              "borrowInner One",
+              "rebind One Two"
+            ]
+          ]
+        },
+        {
+          "conditional": false,
+          "count": 93,
+          "rule": "WholeMove",
+          "shortest": [
+            [
+              "takeKeep",
+              "borrow Two B"
+            ],
+            [
+              "borrow V S",
+              "takeKeep",
+              "borrow One B"
+            ],
+            [
+              "borrow V S",
+              "takeKeep",
+              "borrow Two S"
+            ],
+            [
+              "borrow V S",
+              "takeKeep",
+              "rebind W One"
+            ],
+            [
+              "takeKeep",
+              "pick One",
+              "read A"
+            ]
+          ]
+        },
+        {
+          "conditional": true,
+          "count": 1771,
+          "rule": "WholeMove",
+          "shortest": [
+            [
+              "borrow One A",
+              "takeKeepMaybe",
+              "borrow One A"
+            ],
+            [
+              "borrow One A",
+              "takeKeepMaybe",
+              "borrow One S"
+            ],
+            [
+              "borrow One A",
+              "takeKeepMaybe",
+              "borrowEither One"
+            ],
+            [
+              "borrow One A",
+              "takeKeepMaybe",
+              "borrowMaybe Two S"
+            ],
+            [
+              "borrow One A",
+              "takeKeepMaybe",
+              "pick Two"
+            ]
+          ]
+        }
+      ],
+      "table": [
+        {
+          "blood": "accepted",
+          "count": 27671,
+          "dangerous": false,
+          "model": "accepted"
+        },
+        {
+          "blood": "refused",
+          "count": 20,
+          "dangerous": false,
+          "model": "accepted"
+        },
+        {
+          "blood": "accepted",
+          "count": 663,
+          "dangerous": false,
+          "model": "refused"
+        },
+        {
+          "blood": "refused",
+          "count": 10921,
+          "dangerous": false,
+          "model": "refused"
+        },
+        {
+          "blood": "refused",
+          "count": 50324,
+          "dangerous": true,
+          "model": "refused"
+        }
+      ],
+      "unsupported": [
+        {
+          "count": 265,
+          "dangerous": false,
+          "kind": "BIR ownership rule LenderKilled: lender was overwritten or dropped while a loan was live",
+          "model": "LiveView",
+          "shortest": [
+            [
+              "borrow One A",
+              "write A",
+              "borrowEither Two",
+              "rebind Two V"
+            ],
+            [
+              "borrow One S",
+              "write S",
+              "borrowEither Two",
+              "rebind Two V"
+            ],
+            [
+              "borrowEither One",
+              "borrowInner One",
+              "take S",
+              "rebind Two V"
+            ],
+            [
+              "borrow One A",
+              "write A",
+              "borrow Two A",
+              "borrow V A",
+              "rebind Two W"
+            ],
+            [
+              "borrow One A",
+              "write A",
+              "borrow V A",
+              "borrowMaybe One S",
+              "useView Two"
+            ]
+          ]
+        },
+        {
+          "count": 533,
+          "dangerous": false,
+          "kind": "BIR ownership rule LenderKilled: lender was overwritten or dropped while a loan was live",
+          "model": "ViewEscapes",
+          "shortest": [
+            [
+              "borrow One B",
+              "borrowInner Two",
+              "useView One"
+            ],
+            [
+              "borrow Two S",
+              "borrowInner One",
+              "rebind Two V"
+            ],
+            [
+              "borrow Two S",
+              "borrowInner Two",
+              "useView One"
+            ],
+            [
+              "borrowInner V",
+              "borrowInner Two",
+              "rebind One W"
+            ],
+            [
+              "borrow One A",
+              "borrow Two S",
+              "borrowInner One",
+              "rebind Two V"
+            ]
+          ]
+        },
+        {
+          "count": 9602,
+          "dangerous": false,
+          "kind": "BIR ownership rule LenderKilled: lender was overwritten or dropped while a loan was live",
+          "model": "accepted",
+          "shortest": [
+            [
+              "borrowInner One"
+            ],
+            [
+              "borrowEither One",
+              "borrow Two A"
+            ],
+            [
+              "borrowEither Two",
+              "borrowInner One"
+            ],
+            [
+              "borrowEither V",
+              "borrowInner One"
+            ],
+            [
+              "borrowInner One",
+              "takeMaybe S"
+            ]
+          ]
+        },
+        {
+          "count": 1,
+          "dangerous": false,
+          "kind": "BIR ownership rule UseUninit: reading from an uninitialized or already-moved slot",
+          "model": "accepted",
+          "shortest": [
+            [
+              "borrow One A",
+              "take A",
+              "take B",
+              "loop",
+              "rebind V Two",
+              "borrowInner Two",
+              "writeMaybe A",
+              "end",
+              "writeWhole"
+            ]
+          ]
+        }
+      ]
+    },
+    "structs2": {
+      "bloodSeconds": 0.607800726,
+      "codes": [
+        {
+          "blood": "accepted",
+          "count": 3148,
+          "model": "accepted"
+        },
+        {
+          "blood": "mut_place_empty",
+          "count": 334,
+          "model": "mut_place_empty"
+        },
+        {
+          "blood": "use_after_move",
+          "count": 122,
+          "model": "use_after_move"
+        },
+        {
+          "blood": "accepted",
+          "count": 2,
+          "model": "view_escapes"
+        },
+        {
+          "blood": "view_escapes",
+          "count": 30,
+          "model": "view_escapes"
+        }
+      ],
+      "codesDiffer": {
+        "count": 0,
+        "explainedBySecondCause": 0
+      },
+      "dangerousAccepted": 0,
+      "dangerousAcceptedBy": {
+        "dropsElse": {
+          "count": 0,
+          "shortest": null
+        },
+        "fieldForgets": {
+          "count": 10,
+          "shortest": [
+            "borrowInner One",
+            "useView One"
+          ]
+        },
+        "forgetsZeroTurns": {
+          "count": 0,
+          "shortest": null
+        },
+        "keepForgets": {
+          "count": 0,
+          "shortest": null
+        },
+        "omitsCallWrite": {
+          "count": 0,
+          "shortest": null
+        },
+        "omitsStore": {
+          "count": 0,
+          "shortest": null
+        },
+        "oneTurn": {
+          "count": 0,
+          "shortest": null
+        },
+        "overwritesOnBranch": {
+          "count": 0,
+          "shortest": null
+        },
+        "rebindForgets": {
+          "count": 0,
+          "shortest": null
+        },
+        "turnLives": {
+          "count": 0,
+          "shortest": null
+        },
+        "withoutLiveView": {
+          "count": 0,
+          "shortest": null
+        },
+        "withoutMutPlaceEmpty": {
+          "count": 334,
+          "shortest": [
+            "borrow One S",
+            "take A"
+          ]
+        },
+        "withoutUseAfterMove": {
+          "count": 42,
+          "shortest": [
+            "take S",
+            "borrow One S"
+          ]
+        },
+        "withoutViewEscapes": {
+          "count": 10,
+          "shortest": [
+            "borrowInner One",
+            "useView One"
+          ]
+        },
+        "withoutWholeMove": {
+          "count": 0,
+          "shortest": null
+        }
+      },
+      "mismatches": [
+        {
+          "blood": "accepted",
+          "count": 2,
+          "dangerous": false,
+          "model": "ViewEscapes",
+          "shortest": [
+            [
+              "borrowInner One",
+              "rebind Two One"
+            ],
+            [
+              "borrowInner Two",
+              "rebind One Two"
+            ]
+          ],
+          "withheld": false
+        }
+      ],
+      "modelSeconds": 0.612094,
+      "notAboutOwnership": {
+        "count": 0,
+        "first": []
+      },
+      "passes": 0,
+      "programs": 3866,
+      "programsThatSeparate": {
+        "dropsElse": 0,
+        "fieldForgets": 30,
+        "forgetsZeroTurns": 0,
+        "keepForgets": 0,
+        "omitsCallWrite": 0,
+        "omitsStore": 0,
+        "oneTurn": 0,
+        "overwritesOnBranch": 0,
+        "rebindForgets": 0,
+        "turnLives": 0,
+        "withoutLiveView": 0,
+        "withoutMutPlaceEmpty": 334,
+        "withoutUseAfterMove": 42,
+        "withoutViewEscapes": 36,
+        "withoutWholeMove": 40
+      },
+      "readings": {
+        "bloodAccepts": 2,
+        "bloodRefuses": 4,
+        "differ": 6
+      },
+      "safelyRefused": [
+        {
+          "conditional": true,
+          "count": 22,
+          "rule": "ViewEscapes",
+          "shortest": [
+            [
+              "borrowInner V",
+              "rebind V One"
+            ],
+            [
+              "borrowInner V",
+              "rebind V Two"
+            ],
+            [
+              "borrowInner V",
+              "makeKeep V V"
+            ],
+            [
+              "borrowInner V",
+              "makeKeep V W"
+            ],
+            [
+              "borrowInner V",
+              "makeKeep W V"
+            ]
+          ]
+        },
+        {
+          "conditional": false,
+          "count": 10,
+          "rule": "WholeMove",
+          "shortest": [
+            [
+              "takeKeep",
+              "borrow One S"
+            ],
+            [
+              "takeKeep",
+              "borrow One A"
+            ],
+            [
+              "takeKeep",
+              "borrow One B"
+            ],
+            [
+              "takeKeep",
+              "borrow Two S"
+            ],
+            [
+              "takeKeep",
+              "borrow Two A"
+            ]
+          ]
+        },
+        {
+          "conditional": true,
+          "count": 30,
+          "rule": "WholeMove",
+          "shortest": [
+            [
+              "takeKeep",
+              "borrowEither One"
+            ],
+            [
+              "takeKeep",
+              "borrowEither Two"
+            ],
+            [
+              "takeKeep",
+              "borrowMaybe One S"
+            ],
+            [
+              "takeKeep",
+              "borrowMaybe One A"
+            ],
+            [
+              "takeKeep",
+              "borrowMaybe One B"
+            ]
+          ]
+        }
+      ],
+      "table": [
+        {
+          "blood": "accepted",
+          "count": 3148,
+          "dangerous": false,
+          "model": "accepted"
+        },
+        {
+          "blood": "accepted",
+          "count": 2,
+          "dangerous": false,
+          "model": "refused"
+        },
+        {
+          "blood": "refused",
+          "count": 60,
+          "dangerous": false,
+          "model": "refused"
+        },
+        {
+          "blood": "refused",
+          "count": 426,
+          "dangerous": true,
+          "model": "refused"
+        }
+      ],
+      "unsupported": [
+        {
+          "count": 4,
+          "dangerous": false,
+          "kind": "BIR ownership rule LenderKilled: lender was overwritten or dropped while a loan was live",
+          "model": "ViewEscapes",
+          "shortest": [
+            [
+              "borrowInner One",
+              "rebind Two V"
+            ],
+            [
+              "borrowInner One",
+              "useView Two"
+            ],
+            [
+              "borrowInner Two",
+              "rebind One V"
+            ],
+            [
+              "borrowInner Two",
+              "useView One"
+            ]
+          ]
+        },
+        {
+          "count": 226,
+          "dangerous": false,
+          "kind": "BIR ownership rule LenderKilled: lender was overwritten or dropped while a loan was live",
+          "model": "accepted",
+          "shortest": [
+            [
+              "borrowInner One"
+            ],
+            [
+              "borrowInner Two"
+            ],
+            [
+              "borrow V S",
+              "borrowInner One"
+            ],
+            [
+              "borrow V S",
+              "borrowInner Two"
+            ],
+            [
+              "borrow V A",
+              "borrowInner One"
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  "statements": {
+    "inside": 90,
+    "outside": 86
+  },
+  "straight": {
+    "dangerousStatesNotRefused": 0,
+    "reachableStates": 631656
+  },
+  "unrolled": {
+    "different": 0,
+    "first": [],
+    "same": 9768,
+    "withTurnLocals": 673
+  }
+}
