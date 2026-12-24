@@ -306,6 +306,21 @@ pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
             bound.0 = bound.0.max(required);
             needed.insert(name, required);
         }
+        // A subset signature ranges over its parent's atoms, so it takes the
+        // parent's bound once the parent has grown; a `one` or `lone` one
+        // stays at one atom.
+        for &index in &order {
+            let signature = &module.signatures[index];
+            if let Some((Parent::In, parent)) = &signature.parent
+                && !matches!(signature.mult, Mult::One | Mult::Lone)
+            {
+                let maximum = bounds[parent.as_str()].0;
+                bounds
+                    .get_mut(signature.name.as_str())
+                    .expect("bounded signature")
+                    .0 = maximum;
+            }
+        }
         let signatures: Vec<_> = module
             .signatures
             .iter()

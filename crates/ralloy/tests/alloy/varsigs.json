@@ -5,7 +5,7 @@
   "implementations": [
     "ralloy"
   ],
-  "status": "matched",
+  "status": "mismatch",
   "cases": [
     {
       "case": {
@@ -252,6 +252,36 @@
               "ChildFills": true,
               "ParentNoMore": false,
               "ParentRaised": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "raised-subsets",
+        "input": {
+          "source": "-- Static and var subset signatures take their parents' scopes after the\n-- parents are raised for an exact grandchild (CodeRabbit on #414).\nsig P {}\nsig C extends P {}\nsig G extends C {}\nsig S in C {}\nvar sig V in P {}\nFullChild: run { S = C and #S = 2 } for 1 but exactly 2 G, 2 steps\nVarFull: run { eventually V = P and #P = 2 } for 1 but exactly 2 G, 2 steps\nVarBound: check { always #V <= 1 } for 1 but exactly 2 G, 2 steps\n"
+        }
+      },
+      "reference": {
+        "kind": "value",
+        "value": {
+          "FullChild": true,
+          "VarBound": true,
+          "VarFull": true
+        }
+      },
+      "comparisons": [
+        {
+          "id": "ralloy",
+          "status": "mismatch",
+          "actual": {
+            "kind": "value",
+            "value": {
+              "FullChild": false,
+              "VarBound": false,
+              "VarFull": false
             }
           }
         }

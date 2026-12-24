@@ -45,6 +45,10 @@
       "sha256": "77161d8bdc50f3da5f7181703800d3ed6df009772103aabbbecddd2a1c1ea412"
     },
     {
+      "id": "raised-subsets",
+      "sha256": "23469264d585e210c4ea0979ebc8ad0adb2039f6331c7ab7e9f5beaadda55209"
+    },
+    {
       "id": "remainder",
       "sha256": "3b8bbbc2d4a901fe33245e1874353e663e6bb4cab287aeb8aed90cb0357f3236"
     }

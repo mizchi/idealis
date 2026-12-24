@@ -5,7 +5,7 @@
   "implementations": [
     "ralloy"
   ],
-  "status": "matched",
+  "status": "invalid",
   "cases": [
     {
       "case": {
@@ -314,6 +314,34 @@
               "SiblingEmpty": true,
               "SiblingNoRoom": false
             }
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "raised-subsets",
+        "input": {
+          "source": "-- A subset signature takes its parent's scope after the parent is raised\n-- for an exact child, and a `lone` subset stays at one atom (CodeRabbit on\n-- #414).\nsig P {}\nsig C extends P {}\nsig S in P {}\nsig T in S {}\nlone sig L in P {}\nFullSubset: run { S = P } for 1 but exactly 2 C\nFullNested: run { T = P } for 1 but exactly 2 C\nTwoInSubset: run { #S = 2 } for 1 but exactly 2 C\nLoneCap: run { #L = 2 } for 1 but exactly 2 C\nSubsetBound: check { #S <= 1 } for 1 but exactly 2 C\n"
+        }
+      },
+      "reference": {
+        "kind": "value",
+        "value": {
+          "FullNested": true,
+          "FullSubset": true,
+          "LoneCap": false,
+          "SubsetBound": true,
+          "TwoInSubset": true
+        }
+      },
+      "comparisons": [
+        {
+          "id": "ralloy",
+          "status": "invalid",
+          "actual": {
+            "kind": "invalid",
+            "reason": "FullSubset: instance fails its own check"
           }
         }
       ]
