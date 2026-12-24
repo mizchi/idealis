@@ -151,13 +151,10 @@ pub fn code(rule: &str) -> &'static str {
     }
 }
 
-fn judge(config: &str, programs: &[Program]) -> Result<(Vec<Verdict>, usize), String> {
+fn judge(config: &str, programs: &[Program]) -> Result<Vec<Verdict>, String> {
     let mut oracle = Oracle::new(config)?;
-    let verdicts = programs
-        .iter()
-        .map(|program| oracle.judge(program))
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok((verdicts, oracle.states()))
+    let verdicts = programs.iter().map(|program| oracle.judge(program));
+    verdicts.collect()
 }
 
 /// Runs `work` on every item, as many at a time as there are processors.
@@ -187,7 +184,7 @@ fn parallel<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec
 fn judge_all(
     configs: &[&'static str],
     programs: &[Program],
-) -> Result<BTreeMap<&'static str, (Vec<Verdict>, usize)>, String> {
+) -> Result<BTreeMap<&'static str, Vec<Verdict>>, String> {
     let judged = parallel(configs, |config| judge(config, programs));
     let named = configs.iter().zip(judged);
     named.map(|(c, result)| Ok((*c, result?))).collect()
@@ -240,10 +237,10 @@ fn compare(blood: &Blood, programs: &[Program], private: &mut Vec<Value>) -> Res
     let mut dangerous_accepted = 0;
     let (mut codes_differ, mut second_cause) = (0, 0);
     let mut safely_refused: BTreeMap<(String, bool), Vec<&Program>> = BTreeMap::new();
-    let (model, memory) = (&judged["blood"].0, &judged["memory"].0);
+    let (model, memory) = (&judged["blood"], &judged["memory"]);
     for (index, program) in programs.iter().enumerate() {
         let hazard = memory[index].hazard;
-        if model[index].hazard || judged["fieldwise"].0[index].hazard {
+        if model[index].hazard || judged["fieldwise"][index].hazard {
             return Err(format!(
                 "the model accepts a dangerous program: {program:?}"
             ));
@@ -279,7 +276,7 @@ fn compare(blood: &Blood, programs: &[Program], private: &mut Vec<Value>) -> Res
                 codes_differ += 1;
                 // Without the rule the model named, is the program refused
                 // for the reason Blood named?
-                let rest = &judged[&*format!("without{rule}")].0[index].refused;
+                let rest = &judged[&*format!("without{rule}")][index].refused;
                 second_cause += usize::from(rest.as_deref().map(code) == Some(found.as_str()));
             }
             if !hazard {
@@ -329,7 +326,7 @@ fn compare(blood: &Blood, programs: &[Program], private: &mut Vec<Value>) -> Res
         })
         .collect();
     let passes = model.iter().map(|verdict| verdict.passes).max();
-    let fieldwise = &judged["fieldwise"].0;
+    let fieldwise = &judged["fieldwise"];
     let parted =
         |index: &usize| fieldwise[*index].refused.is_some() != model[*index].refused.is_some();
     let parted: Vec<usize> = (0..programs.len()).filter(parted).collect();
@@ -342,7 +339,7 @@ fn compare(blood: &Blood, programs: &[Program], private: &mut Vec<Value>) -> Res
     let unsafe_variants: BTreeMap<&str, Value> = VARIANTS
         .iter()
         .map(|variant| {
-            let verdicts = judged[variant].0.iter().zip(programs);
+            let verdicts = judged[variant].iter().zip(programs);
             let accepts = verdicts.filter(|(verdict, _)| verdict.hazard);
             let accepts: Vec<&Program> = accepts.map(|(_, program)| program).collect();
             let shortest = accepts.iter().min_by_key(|program| program.len());
@@ -355,7 +352,7 @@ fn compare(blood: &Blood, programs: &[Program], private: &mut Vec<Value>) -> Res
     let sensitivity: BTreeMap<&str, usize> = VARIANTS
         .iter()
         .map(|variant| {
-            let pairs = judged[variant].0.iter().zip(model);
+            let pairs = judged[variant].iter().zip(model);
             let differs = pairs.filter(|(a, b)| a.refused.is_some() != b.refused.is_some());
             (*variant, differs.count())
         })
@@ -381,7 +378,6 @@ fn compare(blood: &Blood, programs: &[Program], private: &mut Vec<Value>) -> Res
             "bloodRefuses": parted.len() - accepted,
         },
         "passes": passes,
-        "modelStates": judged.iter().map(|(c, (_, states))| (*c, *states)).collect::<BTreeMap<_, _>>(),
         "modelSeconds": model_seconds,
         "bloodSeconds": blood_seconds,
     }))

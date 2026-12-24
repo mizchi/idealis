@@ -3,6 +3,7 @@ use crate::{crate_dir, read};
 use idealis_semantics::reference::{Data, Machine, Next, Snapshot};
 use idealis_syntax::Model;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::sync::Arc;
 
 /// What the model says about a whole program, over both values of the branch
 /// condition and every number of turns of its loops.
@@ -19,12 +20,10 @@ pub struct Verdict {
 type Relations = Vec<(String, Vec<Vec<Data>>)>;
 
 struct State {
-    snapshot: Snapshot,
+    snapshot: Arc<Snapshot>,
     stopped: bool,
     refused: Option<String>,
     hazard: bool,
-    /// The checker's side, which the branch condition must not change.
-    checker: Relations,
     /// The successors asked for so far, by statement.
     next: BTreeMap<usize, Option<usize>>,
 }
@@ -41,7 +40,7 @@ struct Path {
     configuration: Snapshot,
     initial: usize,
     states: Vec<State>,
-    ids: BTreeMap<Snapshot, usize>,
+    ids: BTreeMap<Arc<Snapshot>, usize>,
 }
 
 pub struct Oracle {
@@ -50,6 +49,9 @@ pub struct Oracle {
     index: BTreeMap<String, usize>,
     paths: Vec<Path>,
 }
+
+/// States kept for one value of the branch condition.
+const KEPT_STATES: usize = 200_000;
 
 const FINISH: &str = "finish";
 /// How a program writes `for i in 0..m {` and `}`.
@@ -190,6 +192,7 @@ impl Oracle {
         let hazard = single(&data, "hazard").is_some();
         let done = single(&data, "done").as_deref() == Some("true");
         let id = path.states.len();
+        let snapshot = Arc::new(snapshot);
         path.ids.insert(snapshot.clone(), id);
         path.states.push(State {
             snapshot,
@@ -197,13 +200,26 @@ impl Oracle {
             // A refused program never runs.
             hazard: hazard && refused.is_none(),
             refused,
-            checker: CHECKER
-                .iter()
-                .map(|name| (name.to_string(), relation(&data, name).to_vec()))
-                .collect(),
             next: BTreeMap::new(),
         });
         id
+    }
+
+    /// The checker's side of a state, which the real path must not change.
+    fn checker(&self, state: &State) -> Relations {
+        let mut data = self.machine.state_data(&state.snapshot);
+        data.retain(|(name, _)| CHECKER.contains(&name.as_str()));
+        data
+    }
+
+    /// Forgets the states met so far when there are too many to keep.
+    fn trim(&self, path: &mut Path) {
+        if path.states.len() > KEPT_STATES {
+            let initial = path.states[path.initial].snapshot.clone();
+            path.states.clear();
+            path.ids.clear();
+            path.initial = self.state(path, Arc::unwrap_or_clone(initial));
+        }
     }
 
     /// The state after a statement, or `None` when the model does not allow it.
@@ -328,6 +344,7 @@ impl Oracle {
             let mut verdicts = BTreeSet::new();
             let mut passes = 0;
             for path in paths {
+                oracle.trim(path);
                 let (ends, turns) = oracle.run(path, program)?;
                 passes = passes.max(turns);
                 for end in ends {
@@ -356,7 +373,7 @@ impl Oracle {
         let alphabet = self.alphabet()?;
         self.with_paths(|oracle, paths| {
             let path = &mut paths[0];
-            let mut seen = BTreeSet::from([path.states[path.initial].checker.clone()]);
+            let mut seen = BTreeSet::from([oracle.checker(&path.states[path.initial])]);
             let mut programs = vec![Vec::new()];
             let mut queue = VecDeque::from([(path.initial, Vec::<String>::new())]);
             while let Some((state, program)) = queue.pop_front() {
@@ -367,7 +384,7 @@ impl Oracle {
                     let next = oracle.step(path, state, oracle.index[statement])?;
                     let next = next.ok_or(format!("`{statement}` is not allowed there"))?;
                     let end = &path.states[next];
-                    if !end.stopped && seen.insert(end.checker.clone()) {
+                    if !end.stopped && seen.insert(oracle.checker(end)) {
                         let mut longer = program.clone();
                         longer.push(statement.clone());
                         programs.push(longer.clone());
@@ -398,10 +415,5 @@ impl Oracle {
             }
             Ok((states, hazards))
         })
-    }
-
-    /// Distinct states met so far, both values of the condition together.
-    pub fn states(&self) -> usize {
-        self.paths.iter().map(|path| path.states.len()).sum()
     }
 }
