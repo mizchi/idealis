@@ -108,6 +108,13 @@ pub fn mutants(model: &Model) -> Vec<(String, Model)> {
             changed(format!("update-drop:{name}.{var}"), &|action| {
                 action.drop_update(var);
             });
+            // One row alone is the whole update (#422).
+            let rows = action.updated_rows(var);
+            for row in (0..rows).filter(|_| rows > 1) {
+                changed(format!("update-drop:{name}.{var}#{row}"), &|action| {
+                    action.drop_updated_row(var, row);
+                });
+            }
         }
         let mut dropped = model.clone();
         dropped.actions.remove(index);

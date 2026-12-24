@@ -281,7 +281,7 @@ model Root {
 }
 
 #[test]
-fn a_mutant_drops_the_rows_of_a_step_together() {
+fn a_mutant_drops_each_row_of_a_step_and_all_of_them() {
     let model = idealis_model::parse(&fixture("store.ideal")).unwrap();
     let dropped: Vec<String> = (idealis_check::mutate::mutants(&model).into_iter())
         .map(|(id, _)| id)
@@ -291,10 +291,18 @@ fn a_mutant_drops_the_rows_of_a_step_together() {
         dropped,
         [
             "update-drop:move.count",
+            "update-drop:move.count#0",
+            "update-drop:move.count#1",
             "update-drop:trash.count",
+            "update-drop:trash.count#0",
+            "update-drop:trash.count#1",
             "update-drop:restock_ask.asked",
             "update-drop:restock_ask.count",
+            "update-drop:restock_ask.count#0",
+            "update-drop:restock_ask.count#1",
             "update-drop:restock_take.count",
+            "update-drop:restock_take.count#0",
+            "update-drop:restock_take.count#1",
         ]
     );
 }
