@@ -393,7 +393,6 @@ pub(crate) fn resolve_ranges(module: &mut Module) -> Result<(), Error> {
         }
         pending = waiting;
     }
-    let temporal = module.fields.iter().any(|field| field.var);
     let mut fresh = 0;
     for index in general {
         let field: &mut Field = &mut module.fields[index];
@@ -421,12 +420,9 @@ pub(crate) fn resolve_ranges(module: &mut Module) -> Result<(), Error> {
         };
         let mut parts: Vec<Expr> = multiplicity(mult, name.clone()).into_iter().collect();
         parts.push(contain(name, &range, &arity, &mut fresh)?);
-        let mut fact = conjunction(parts);
-        // Declarations hold in every state (plan 0090).
-        if temporal {
-            fact = Expr::Unary(Unary::Always, Box::new(fact));
-        }
-        module.signature_facts.push((owner, fact));
+        // `parse` makes it hold in every state with the signature's other
+        // facts (plan 0090).
+        module.signature_facts.push((owner, conjunction(parts)));
     }
     Ok(())
 }

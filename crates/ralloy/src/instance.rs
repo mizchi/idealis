@@ -86,11 +86,10 @@ fn evaluate(
         budget.tick()?;
         let values = &instance.signatures[&signature.name];
         // A var signature lists the atoms that are members in some state;
-        // its scope and multiplicity are checked in each state below.
-        // Members of a var subset signature differ across states, so only
-        // their count in one state is bounded.
-        let var_subset = signature.var && signature.parent.is_some();
-        if !var_subset && values.len() > bound.maximum
+        // its scope and multiplicity are checked in each state below, and
+        // the atoms a var child ever holds once the trace is read.
+        let var_child = signature.var && signature.parent.is_some();
+        if !var_child && values.len() > bound.maximum
             || !signature.var && bound.exact && values.len() != bound.maximum
         {
             return Err(Failure::Invalid(CheckReason::Scope));
@@ -137,13 +136,12 @@ fn evaluate(
         if signature.var
             || module.signatures.iter().any(|child| {
                 child.var
-                    && child
-                        .parent
-                        .as_ref()
-                        .is_some_and(|(_, parent)| *parent == signature.name)
+                    && child.parent.as_ref().is_some_and(|(kind, parent)| {
+                        *kind == Parent::Extends && *parent == signature.name
+                    })
             })
         {
-            // Checked state by state.
+            // Checked state by state, by `var_hierarchy`.
             continue;
         }
         let children: Vec<u64> = module
@@ -212,7 +210,7 @@ fn evaluate(
         1
     };
     let base = world;
-    let mut trace = Vec::with_capacity(states);
+    let mut trace: Vec<World> = Vec::with_capacity(states);
     for state in 0..states {
         let mut world = base.clone();
         var_members(
@@ -224,7 +222,14 @@ fn evaluate(
             &atoms,
             budget,
         )?;
-        for field in &module.fields {
+        for (index, field) in module.fields.iter().enumerate() {
+            // A skolem relation stands for a quantifier of the first state.
+            if state > 0 && !field.var && field.skolem.is_some() {
+                let first = &trace[0];
+                world.fields.push(first.fields[index].clone());
+                world.spaces.push(first.spaces[index].clone());
+                continue;
+            }
             let tuples = if field.var {
                 &instance.trace[state][&field.name]
             } else {
@@ -235,6 +240,9 @@ fn evaluate(
             world.spaces.push(space);
         }
         trace.push(world);
+    }
+    if temporal {
+        var_hierarchy(module, command, &trace, budget)?;
     }
     budget.stats.candidates = 1;
     let mut evaluator = Evaluator {
@@ -261,8 +269,8 @@ fn evaluate(
 
 /// The members of each var signature in one state, checked against its
 /// declaration: within the parent's members of the state, within the scope,
-/// of its multiplicity, disjoint from its `extends` siblings. The state's
-/// `univ` gains the members of the top-level ones.
+/// of its multiplicity. A static signature inside a var one is inside it in
+/// the state. The state's `univ` gains the members of the top-level ones.
 fn var_members(
     module: &Module,
     command: &Command,
@@ -272,11 +280,17 @@ fn var_members(
     atoms: &BTreeMap<String, usize>,
     budget: &mut Budget,
 ) -> Result<(), Failure> {
+    let var = |name: &str| {
+        module
+            .signatures
+            .iter()
+            .any(|signature| signature.var && signature.name == name)
+    };
     for &index in &module.hierarchy {
         let signature = &module.signatures[index];
         if !signature.var {
-            // A static signature inside a var one stays among its members.
             if let Some((_, parent)) = &signature.parent
+                && var(parent)
                 && world.sets[&signature.name] & !world.sets[parent] != 0
             {
                 return Err(Failure::Invalid(CheckReason::Declaration));
@@ -316,7 +330,37 @@ fn var_members(
             *world.sets.get_mut("univ").expect("univ") |= set;
         }
     }
+    Ok(())
+}
+
+/// The declarations of `extends` hierarchies with a var member, over the
+/// whole trace (Alloy 6.2.0's BoundsComputer): an atom is in at most one
+/// child in all states together, an abstract parent is its children in each
+/// state, an atom ever in a var child is never in the rest of its parent,
+/// and a var `extends` child ever holds at most its scope's atoms (a subset
+/// signature has no scope of its own).
+fn var_hierarchy(
+    module: &Module,
+    command: &Command,
+    trace: &[World],
+    budget: &mut Budget,
+) -> Result<(), Failure> {
+    let ever = |name: &str| {
+        trace
+            .iter()
+            .fold(0u64, |ever, world| ever | world.sets[name])
+    };
+    for (index, signature) in module.signatures.iter().enumerate() {
+        budget.tick()?;
+        if signature.var
+            && matches!(signature.parent, Some((Parent::Extends, _)))
+            && ever(&signature.name).count_ones() as usize > command.scope.signatures[index].maximum
+        {
+            return Err(Failure::Invalid(CheckReason::Scope));
+        }
+    }
     for parent in &module.signatures {
+        budget.tick()?;
         let children: Vec<&crate::syntax::Signature> = module
             .signatures
             .iter()
@@ -327,18 +371,25 @@ fn var_members(
                     .is_some_and(|(kind, name)| *kind == Parent::Extends && *name == parent.name)
             })
             .collect();
-        if !parent.var && !children.iter().any(|child| child.var) {
+        let varying = children.iter().any(|child| child.var);
+        if children.is_empty() || !parent.var && !varying {
             continue;
         }
-        let sets: Vec<u64> = children
-            .iter()
-            .map(|child| world.sets[&child.name])
-            .collect();
-        let union = sets.iter().fold(0, |union, set| union | set);
-        if sets.iter().map(|set| set.count_ones()).sum::<u32>() != union.count_ones()
-            || parent.abstract_ && !children.is_empty() && union != world.sets[&parent.name]
-        {
+        let evers: Vec<u64> = children.iter().map(|child| ever(&child.name)).collect();
+        let in_child = evers.iter().fold(0, |union, set| union | set);
+        if evers.iter().map(|set| set.count_ones()).sum::<u32>() != in_child.count_ones() {
             return Err(Failure::Invalid(CheckReason::Declaration));
+        }
+        for world in trace {
+            let now = children
+                .iter()
+                .fold(0, |union, child| union | world.sets[&child.name]);
+            let members = world.sets[&parent.name];
+            if parent.abstract_ && members != now
+                || !parent.abstract_ && varying && members & in_child & !now != 0
+            {
+                return Err(Failure::Invalid(CheckReason::Declaration));
+            }
         }
     }
     Ok(())

@@ -202,8 +202,26 @@ pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
             if explicit.insert(name.clone(), (*maximum, *exact)).is_some() {
                 return Err(Error::new(ErrorKind::Scope, "duplicate signature scope"));
             }
-            if signature.mult == Mult::One && *maximum != 1
-                || signature.mult == Mult::Lone && *maximum > 1
+            // A var signature's scope bounds the atoms it ever holds, so it
+            // is never exact, and a var signature inside another takes its
+            // parent's (Alloy 6.2.0's CompModule).
+            if signature.var && *exact {
+                return Err(Error::new(
+                    ErrorKind::Scope,
+                    format!("the var signature {name} cannot have an exact scope"),
+                ));
+            }
+            if signature.var && signature.parent.is_some() {
+                return Err(Error::new(
+                    ErrorKind::Scope,
+                    format!("the var signature {name} is not top-level, so it has no scope"),
+                ));
+            }
+            // A var `one` or `lone` signature holds one atom in each state,
+            // possibly another in the next (ScopeComputer).
+            if signature.mult == Mult::One && *maximum != 1 && !signature.var
+                || signature.mult == Mult::One && *maximum == 0
+                || signature.mult == Mult::Lone && *maximum > 1 && !signature.var
                 || signature.mult == Mult::Some && *maximum == 0
             {
                 return Err(Error::new(
@@ -236,7 +254,7 @@ pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
                 .as_ref()
                 .map(|(_, parent)| bounds[parent.as_str()].0);
             let (maximum, exact) = match (subset(signature), signature.mult) {
-                (_, Mult::One) => (1, true),
+                (_, Mult::One) if !signature.var || subset(signature) => (1, true),
                 (true, Mult::Lone) => (1, false),
                 (true, _) => (parent.expect("a subset signature has a parent"), false),
                 (false, _) => (
@@ -246,24 +264,28 @@ pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
                         .is_some_and(|(_, exact)| *exact),
                 ),
             };
-            let maximum = parent.map_or(maximum, |bound| maximum.min(bound));
-            if signature.var
-                && (explicit
-                    .get(&signature.name)
-                    .is_some_and(|(_, exact)| *exact)
-                    || module.exact_signatures.contains(&signature.name))
-            {
+            // `util/ordering` makes its signature exact.
+            if signature.var && module.exact_signatures.contains(&signature.name) {
                 return Err(Error::new(
                     ErrorKind::Unsupported,
                     format!("an exact scope for the var signature {}", signature.name),
                 ));
             }
             let exact = exact || module.exact_signatures.contains(&signature.name);
+            // An exact count of an extends child is kept and raises its
+            // parent below; a subset signature's count is a constraint
+            // inside its parent's atoms.
+            let maximum = match parent {
+                Some(bound) if !exact || subset(signature) => maximum.min(bound),
+                _ => maximum,
+            };
             bounds.insert(&signature.name, (maximum, exact));
         }
-        // Children with exact counts (one sigs, `exactly N`) grow their
-        // parent to fit them, as Alloy's ScopeComputer does; other explicit
-        // child scopes stay capped by the parent.
+        // Each signature needs the atoms of its exact children and what its
+        // other children need, and its scope grows to hold them, as
+        // ScopeComputer.computeLowerBound does; other explicit child scopes
+        // stay capped by the parent.
+        let mut needed: BTreeMap<&str, usize> = BTreeMap::new();
         for &index in order.iter().rev() {
             let name = module.signatures[index].name.as_str();
             let required: usize = module
@@ -275,12 +297,29 @@ pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
                         .as_ref()
                         .is_some_and(|(kind, parent)| *kind == Parent::Extends && parent == name)
                 })
-                .map(|child| bounds[child.name.as_str()])
-                .filter(|(_, exact)| *exact)
-                .map(|(maximum, _)| maximum)
+                .map(|child| match bounds[child.name.as_str()] {
+                    (maximum, true) => maximum,
+                    (_, false) => needed[child.name.as_str()],
+                })
                 .sum();
             let bound = bounds.get_mut(name).expect("bounded signature");
             bound.0 = bound.0.max(required);
+            needed.insert(name, required);
+        }
+        // A subset signature ranges over its parent's atoms, so it takes the
+        // parent's bound once the parent has grown; a `one` or `lone` one
+        // stays at one atom.
+        for &index in &order {
+            let signature = &module.signatures[index];
+            if let Some((Parent::In, parent)) = &signature.parent
+                && !matches!(signature.mult, Mult::One | Mult::Lone)
+            {
+                let maximum = bounds[parent.as_str()].0;
+                bounds
+                    .get_mut(signature.name.as_str())
+                    .expect("bounded signature")
+                    .0 = maximum;
+            }
         }
         let signatures: Vec<_> = module
             .signatures
@@ -333,8 +372,9 @@ pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
 }
 
 /// The scope of every signature `extends` builds, as Alloy 6.2.0's
-/// ScopeComputer derives it (#211). The command's scopes come first, a one
-/// signature has one atom and a lone one at most one unless scoped 0. Then
+/// ScopeComputer derives it (#211). The command's scopes come first, a static
+/// one signature has one atom and a static lone one at most one unless
+/// scoped 0. Then
 /// each rule runs until it changes nothing, and the abstract rule is tried
 /// again after any change: an abstract signature whose children are all
 /// scoped gets their sum, the one child a scoped abstract signature leaves
@@ -363,9 +403,9 @@ fn derive_scopes<'m>(
     let mut scopes: BTreeMap<&str, usize> = BTreeMap::new();
     for signature in &primitive {
         let given = explicit.get(&signature.name).map(|(maximum, _)| *maximum);
-        let scope = match signature.mult {
-            Mult::One => Some(1),
-            Mult::Lone => Some(given.unwrap_or(1)),
+        let scope = match (signature.mult, signature.var) {
+            (Mult::One, false) => Some(1),
+            (Mult::Lone, false) => Some(given.unwrap_or(1)),
             _ => given,
         };
         if let Some(scope) = scope {

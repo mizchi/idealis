@@ -236,9 +236,45 @@ impl<'a> Translator<'a> {
     /// relation over `univ`.
     fn column(&self, column: &str) -> Relation {
         match column {
-            "univ" => self.universe.clone(),
+            "univ" => {
+                // Every atom some state may hold.
+                let mut universe = self.universe.clone();
+                for signature in &self.module.signatures {
+                    if signature.var && signature.parent.is_none() {
+                        for atom in self.signatures[&signature.name].tuples.keys() {
+                            universe.tuples.insert(atom.clone(), TRUE);
+                        }
+                    }
+                }
+                universe
+            }
             _ => self.signatures[column].clone(),
         }
+    }
+    /// The atoms a field column (or owner) holds in a state.
+    fn column_at(&self, column: &str, state: usize) -> Relation {
+        match column {
+            "univ" => self.universe_at(state),
+            _ => self.members(column, state),
+        }
+    }
+    /// Whether a column's members can differ between states: a var
+    /// signature, or `univ` beside a top-level var signature.
+    fn varies(&self, column: &str) -> bool {
+        self.module.signatures.iter().any(|signature| {
+            signature.var
+                && (signature.name == column || column == "univ" && signature.parent.is_none())
+        })
+    }
+    /// Whether an atom is a member of a signature in some state.
+    fn ever(&mut self, signature: &Signature, atom: &[u8]) -> Gate {
+        if !signature.var {
+            return self.signatures[&signature.name].get(atom);
+        }
+        let gates: Vec<Gate> = (0..self.states.len())
+            .map(|state| self.states[state][&signature.name].get(atom))
+            .collect();
+        self.circuit.any(gates)
     }
     /// The members of a signature in a state: a var signature's of that
     /// state, any other's of every state.
@@ -251,10 +287,13 @@ impl<'a> Translator<'a> {
     /// The atoms present in the current state: the static universe and the
     /// members of the top-level var signatures in this state.
     fn universe_now(&self) -> Relation {
+        self.universe_at(self.time)
+    }
+    fn universe_at(&self, state: usize) -> Relation {
         let mut universe = self.universe.clone();
         for signature in &self.module.signatures {
             if signature.var && signature.parent.is_none() {
-                for (atom, &gate) in &self.states[self.time][&signature.name].tuples {
+                for (atom, &gate) in &self.states[state][&signature.name].tuples {
                     universe.tuples.insert(atom.clone(), gate);
                 }
             }
@@ -421,15 +460,10 @@ impl<'a> Translator<'a> {
         }
         let states = self.states.len();
         for signature in &self.module.signatures {
-            // A var signature's declaration holds in each state, and so
-            // does a static one's inside a var parent.
-            let parent_var = signature.parent.as_ref().is_some_and(|(_, parent)| {
-                self.module
-                    .signatures
-                    .iter()
-                    .any(|candidate| candidate.name == *parent && candidate.var)
-            });
-            let copies = if signature.var || parent_var {
+            let parent = signature.parent.as_ref().map(|(_, parent)| parent.as_str());
+            // A var signature's declaration holds in each state, and so does
+            // being inside a var parent (Alloy 6.2.0's BoundsComputer).
+            let copies = if signature.var || parent.is_some_and(|parent| self.varies(parent)) {
                 states
             } else {
                 1
@@ -437,33 +471,57 @@ impl<'a> Translator<'a> {
             for state in 0..copies {
                 let relation = self.members(&signature.name, state);
                 let members: Vec<Gate> = relation.tuples.values().copied().collect();
-                constraints.push(match signature.mult {
-                    Mult::One => self.circuit.exactly_one(&members),
-                    Mult::Lone => self.circuit.at_most_one(&members),
-                    Mult::Some => self.circuit.any(members.iter().copied()),
-                    Mult::Set => TRUE,
-                });
-                let Some((_, parent)) = &signature.parent else {
+                let declared = state == 0 || signature.var;
+                if declared {
+                    constraints.push(match signature.mult {
+                        Mult::One => self.circuit.exactly_one(&members),
+                        Mult::Lone => self.circuit.at_most_one(&members),
+                        Mult::Some => self.circuit.any(members.iter().copied()),
+                        Mult::Set => TRUE,
+                    });
+                }
+                let Some(parent) = parent else {
                     continue;
                 };
                 // Within the parent, at most the scope's bound, exactly it
                 // when exact (plan 0086).
                 let (maximum, exact) = self.scopes[&signature.name];
-                constraints.push(if exact && !signature.var {
-                    self.circuit.exactly(&members, maximum)
-                } else {
-                    self.circuit.at_most(&members, maximum)
-                });
+                if declared {
+                    constraints.push(if exact && !signature.var {
+                        self.circuit.exactly(&members, maximum)
+                    } else {
+                        self.circuit.at_most(&members, maximum)
+                    });
+                }
                 let inside = self.members(parent, state);
                 for (atom, &gate) in &relation.tuples {
                     let within = inside.get(atom);
                     constraints.push(self.circuit.implies(gate, within));
                 }
             }
+            // A var signature's scope bounds the atoms it ever holds, not
+            // only those of each state. A top-level one has only that many.
+            if signature.var && matches!(signature.parent, Some((Parent::Extends, _))) {
+                let (maximum, _) = self.scopes[&signature.name];
+                let atoms: Vec<Vec<u8>> = self.signatures[&signature.name]
+                    .tuples
+                    .keys()
+                    .cloned()
+                    .collect();
+                if atoms.len() > maximum {
+                    let ever: Vec<Gate> = atoms
+                        .iter()
+                        .map(|atom| self.ever(signature, atom))
+                        .collect();
+                    constraints.push(self.circuit.at_most(&ever, maximum));
+                }
+            }
         }
         // `extends` children of one parent are disjoint, and an abstract
-        // parent with children has no atoms of its own; in each state when
-        // one of them is var.
+        // parent with children has no atoms of its own. When one of them is
+        // var, an atom is in at most one child over the whole trace, an
+        // abstract parent is its children in each state, and an atom ever in
+        // a var child is never in the rest of the parent (BoundsComputer).
         for parent in &self.module.signatures {
             let children: Vec<&Signature> = self
                 .module
@@ -478,25 +536,32 @@ impl<'a> Translator<'a> {
             if children.is_empty() {
                 continue;
             }
-            let copies = if parent.var || children.iter().any(|child| child.var) {
-                states
-            } else {
-                1
-            };
-            for state in 0..copies {
-                let child_members: Vec<Relation> = children
+            let varying = children.iter().any(|child| child.var);
+            let copies = if parent.var || varying { states } else { 1 };
+            let atoms: Vec<Vec<u8>> = self.signatures[&parent.name]
+                .tuples
+                .keys()
+                .cloned()
+                .collect();
+            for atom in &atoms {
+                let ever: Vec<Gate> = children
                     .iter()
-                    .map(|child| self.members(&child.name, state))
+                    .map(|child| self.ever(child, atom))
                     .collect();
-                for (atom, &member) in &self.members(&parent.name, state).tuples {
-                    let gates: Vec<Gate> = child_members
+                constraints.push(self.circuit.at_most_one(&ever));
+                let in_child = self.circuit.any(ever);
+                for state in 0..copies {
+                    let member = self.members(&parent.name, state).get(atom);
+                    let now: Vec<Gate> = children
                         .iter()
-                        .map(|relation| relation.get(atom))
+                        .map(|child| self.members(&child.name, state).get(atom))
                         .collect();
-                    constraints.push(self.circuit.at_most_one(&gates));
+                    let now = self.circuit.any(now);
                     if parent.abstract_ {
-                        let some = self.circuit.any(gates);
-                        constraints.push(self.circuit.implies(member, some));
+                        constraints.push(self.circuit.implies(member, now));
+                    } else if varying {
+                        let kept = self.circuit.and(member, in_child);
+                        constraints.push(self.circuit.implies(kept, now));
                     }
                 }
             }
@@ -504,43 +569,27 @@ impl<'a> Translator<'a> {
         // The lasso closes on exactly one state.
         let loops = self.loops.clone();
         constraints.push(self.circuit.exactly_one(&loops));
-        // Field declarations hold in every state (plan 0090), over the
-        // members of a var signature in that state (#207).
+        // Field declarations hold in every state (plan 0090), with the
+        // members of that state. A skolem relation stands for a quantifier
+        // of the first state.
         let states = self.states.len();
-        let var = |name: &str| {
-            self.module
-                .signatures
-                .iter()
-                .any(|signature| signature.name == name && signature.var)
-        };
-        let changing: Vec<bool> = self
-            .module
-            .fields
-            .iter()
-            .map(|field| {
-                field.var || var(&field.owner) || field.columns.iter().any(|column| var(column))
+        let fields: Vec<(usize, &crate::syntax::Field)> = (0..states)
+            .flat_map(|state| self.module.fields.iter().map(move |field| (state, field)))
+            .filter(|(state, field)| {
+                *state == 0
+                    || field.var
+                    || field.skolem.is_none()
+                        && (self.varies(&field.owner)
+                            || field.columns.iter().any(|column| self.varies(column)))
             })
             .collect();
-        for (state, (_, field)) in (0..states)
-            .flat_map(|state| {
-                self.module
-                    .fields
-                    .iter()
-                    .enumerate()
-                    .map(move |field| (state, field))
-            })
-            .filter(|(state, (index, _))| *state == 0 || changing[*index])
-        {
+        for (state, field) in fields {
             let relation = self.states[state][&field.name].clone();
-            let in_state = |translator: &Self, name: &str| match name {
-                "univ" => translator.column(name),
-                name => translator.members(name, state),
-            };
-            let owner = in_state(self, &field.owner);
+            let owner = self.column_at(&field.owner, state);
             let columns: Vec<Relation> = field
                 .columns
                 .iter()
-                .map(|column| in_state(self, column))
+                .map(|column| self.column_at(column, state))
                 .collect();
             for (tuple, &gate) in &relation.tuples {
                 self.budget.tick()?;
@@ -724,7 +773,15 @@ impl<'a> Translator<'a> {
             }
             let mut index = 0;
             for (tuple, &gate) in &self.signatures[&signature.name].tuples {
-                if self.holds(gate, model) {
+                // A var signature names the atoms it holds in some state.
+                let member = if signature.var {
+                    self.states
+                        .iter()
+                        .any(|state| self.holds(state[&signature.name].get(tuple), model))
+                } else {
+                    self.holds(gate, model)
+                };
+                if member {
                     renamed.insert(tuple[0], format!("{}${index}", signature.name));
                     index += 1;
                 }

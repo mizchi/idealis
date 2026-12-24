@@ -2,7 +2,7 @@
   "group": "temporal",
   "jar": "org.alloytools.alloy.dist.jar",
   "jarSha256": "6b8c1cb5bc93bedfc7c61435c4e1ab6e688a242dc702a394628d9a9801edb78d",
-  "java": "openjdk version \"21.0.13\" 2026-10-20 LTS",
+  "java": "openjdk version \"21.0.13.1\" 2026-11-17",
   "models": [
     {
       "id": "counter",
@@ -19,6 +19,10 @@
     {
       "id": "mutex",
       "sha256": "0f8a652ef6718fe53ff3dc721101e96de814dc8a061ec80989177c672a7ae0a6"
+    },
+    {
+      "id": "signature-facts",
+      "sha256": "0f704d2693e6ce9508c7c27470524c6697087fe01a3e93698e72aa8b82cb750a"
     },
     {
       "id": "token",

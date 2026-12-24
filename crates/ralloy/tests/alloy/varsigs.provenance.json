@@ -1,0 +1,70 @@
+{
+  "group": "varsigs",
+  "jar": "org.alloytools.alloy.dist.jar",
+  "jarSha256": "6b8c1cb5bc93bedfc7c61435c4e1ab6e688a242dc702a394628d9a9801edb78d",
+  "java": "openjdk version \"21.0.13.1\" 2026-11-17",
+  "models": [
+    {
+      "id": "abstract-static",
+      "sha256": "015811c29af9d46ae38b299f7e6ff3052ae7d8beefef68152ab1c4427009b0b1"
+    },
+    {
+      "id": "child-scope",
+      "sha256": "227d836b164c66eef2bb4c96ecafcc59eb5f0a2b2142ce779c217cd3ad5c67b9"
+    },
+    {
+      "id": "fields",
+      "sha256": "6bfb92d8420cd454fb65ebf259b65908f97ca26cb79cb446640a26d4f95dd886"
+    },
+    {
+      "id": "general-ranges",
+      "sha256": "0c51f6d06450c713c11468c47d00140c22537d4fbc561c626f00c6a64d570fa9"
+    },
+    {
+      "id": "hierarchy",
+      "sha256": "56574f47dcfce80d3629a9b3e148991f950ce29d773288449996052cb701931a"
+    },
+    {
+      "id": "mult",
+      "sha256": "1f065821441bd11618efc28250d3a5ee9d127ba740d0c5624d0be7accd2bf0d1"
+    },
+    {
+      "id": "raised-parent",
+      "sha256": "1a4254b608cb7b44aa9b5f8ca0305ae983693418e0e2a74c50ad3785f4d915ff"
+    },
+    {
+      "id": "raised-subsets",
+      "sha256": "23bcca04e82771190dc1d2a8a72df8b01a38bc8d503e597ddc54e0de09a9c094"
+    },
+    {
+      "id": "relations",
+      "sha256": "d8cb1d374946be8c2e1a946ce06eb80b196d9137b58ba21226daa65b73a195fd"
+    },
+    {
+      "id": "scopes",
+      "sha256": "52d69478e855f8cd233fda4349150375aaa2328934d1175c582a52bda8161815"
+    },
+    {
+      "id": "siblings",
+      "sha256": "03a26ff3a1f095ec4ca31207f8f97f0a47dc5191e0f2b051d1b0995bf5e207ec"
+    },
+    {
+      "id": "signature-facts",
+      "sha256": "99364406b50b5f0eb805458effaddabe84c1858e8ed33d9084cd9c764cb979af"
+    },
+    {
+      "id": "static-parent",
+      "sha256": "5201f1ab30b0867a22b50e80e8efe9e89eac317164083a93e64a9681a4bc7532"
+    },
+    {
+      "id": "var-parent",
+      "sha256": "0c02de5420cff6284cae26f0d9eac30db263b07982f77e340bbdf17d7494c73f"
+    },
+    {
+      "id": "var-ranges",
+      "sha256": "eeafac7be8f020d1c12ea657955186a1e03796f8508969419fdbe1e1782e6dfd"
+    }
+  ],
+  "reference": "alloy-6.2.0",
+  "solver": "sat4j"
+}

@@ -1,7 +1,7 @@
 use crate::library;
 use crate::syntax::{
     Binary, Declaration, Expr, Field, MAX_HEIGHT, Module, Mult, Parent, Predicate, Quantifier,
-    RawCommand, RawScope, Signature, Unary, too_high,
+    RawCommand, RawScope, Signature, Unary, too_high, uses_temporal,
 };
 use crate::{DeclarationCounts, Error, ErrorKind, Kind, Limits};
 use std::collections::{BTreeMap, BTreeSet};
@@ -57,9 +57,18 @@ pub(crate) fn parse_within(
         ));
     }
     crate::ranges::resolve_ranges(&mut module)?;
+    // A signature fact, field declarations included, holds in every state
+    // for the members of that state: Alloy's TranslateAlloyToKodkod wraps a
+    // temporal one as `always (all this: S | ...)`.
+    let varying = module.fields.iter().any(|field| field.var)
+        || module.signatures.iter().any(|signature| signature.var);
     for (signature, body) in std::mem::take(&mut module.signature_facts) {
         let fact = signature_fact(&module, &signature, body);
-        module.facts.push(fact);
+        module.facts.push(if varying || uses_temporal(&fact) {
+            Expr::Unary(Unary::Always, Box::new(fact))
+        } else {
+            fact
+        });
     }
     resolve_calls(&mut module)?;
     unite(&mut module, &companions, &overloads)?;
