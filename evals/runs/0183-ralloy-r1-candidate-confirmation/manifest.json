@@ -1,0 +1,28 @@
+{
+  "plan": "0183-ralloy-fixed-orders",
+  "stage": "candidate-confirmation",
+  "library": "7ae6cf2ff+0183",
+  "binary": {
+    "path": "/tmp/claude-0/s/767942556729/scratchpad/0183/final/bench-candidate",
+    "sha256": "eae365e61529401349236079de0fd160581d81bd3d41368de3d39edfac8c2934"
+  },
+  "benchSource": "e01f08be4338afdc96f78af4602e7b6438250f6ac5c5d05cfcfbafbc25b518b5",
+  "environment": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "logicalCpus": 4,
+    "os": "6.18.44-fc-v5705",
+    "loadAverage": [
+      0.98,
+      0.96,
+      0.91
+    ],
+    "dedicatedHost": false
+  },
+  "conditions": {
+    "samples": 20,
+    "warmupSeconds": 1,
+    "measurementSeconds": 2,
+    "statistic": "median",
+    "confidence": 0.95
+  }
+}

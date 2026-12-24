@@ -810,3 +810,8 @@
 {"runId":"0144a-ralloy-r4-candidate-confirmation","kind":"ralloy-criterion","plan":"0144a-ralloy-sat-staged-symmetry-breaking","stage":"candidate-confirmation","status":"complete","binary":"b46b9dbd7b4245e1a546a514188a0c77cc81071fd3cc035ec83cb1c1e1d24d19"}
 {"runId":"0144a-ralloy-r4-baseline-confirmation","kind":"ralloy-criterion","plan":"0144a-ralloy-sat-staged-symmetry-breaking","stage":"baseline-confirmation","status":"complete","binary":"ca0a732635784f27e5ce1a168dd780551dd3839842c47da65b9ef30477c87dcb"}
 {"runId":"0144a-ralloy-r4-comparison","kind":"ralloy-comparison","plan":"0144a-ralloy-sat-staged-symmetry-breaking","status":"complete","decision":"adopt"}
+{"runId":"0183-ralloy-r1-baseline-development","kind":"ralloy-criterion","plan":"0183-ralloy-fixed-orders","stage":"baseline-development","status":"complete","binary":"2aa595ef0a5a59e4483028cb5e36351ad77cb6777559551df334001ee121ff25"}
+{"runId":"0183-ralloy-r1-candidate-development","kind":"ralloy-criterion","plan":"0183-ralloy-fixed-orders","stage":"candidate-development","status":"complete","binary":"eae365e61529401349236079de0fd160581d81bd3d41368de3d39edfac8c2934"}
+{"runId":"0183-ralloy-r1-candidate-confirmation","kind":"ralloy-criterion","plan":"0183-ralloy-fixed-orders","stage":"candidate-confirmation","status":"complete","binary":"eae365e61529401349236079de0fd160581d81bd3d41368de3d39edfac8c2934"}
+{"runId":"0183-ralloy-r1-baseline-confirmation","kind":"ralloy-criterion","plan":"0183-ralloy-fixed-orders","stage":"baseline-confirmation","status":"complete","binary":"2aa595ef0a5a59e4483028cb5e36351ad77cb6777559551df334001ee121ff25"}
+{"runId":"0183-ralloy-r1-comparison","kind":"ralloy-comparison","plan":"0183-ralloy-fixed-orders","status":"complete","decision":"adopt"}

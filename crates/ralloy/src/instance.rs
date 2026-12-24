@@ -1,15 +1,13 @@
-use crate::eval::{Budget, Evaluator, World, admits, arrow_admits};
+use crate::eval::{Budget, Evaluator, World, admits, arrow_admits, arrow_admits_tuples};
 use crate::syntax::{Expr, Module, Parent};
 use crate::{CheckReason, CheckStatus, Command, Error, ErrorKind, Instance, InstanceCheck, Stats};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 enum Failure {
     Invalid(CheckReason),
     Mismatch,
     Unknown,
     Protocol(&'static str),
-    /// A field's column product exceeds the 64-bit rows.
-    Resource(String),
 }
 impl From<()> for Failure {
     fn from(_: ()) -> Self {
@@ -34,7 +32,6 @@ pub(crate) fn check(
         Err(Failure::Mismatch) => (CheckStatus::Mismatch, Some(CheckReason::Property)),
         Err(Failure::Unknown) => (CheckStatus::Unknown, Some(CheckReason::Work)),
         Err(Failure::Protocol(message)) => return Err(Error::new(ErrorKind::Protocol, message)),
-        Err(Failure::Resource(message)) => return Err(Error::new(ErrorKind::Resource, message)),
     };
     Ok(InstanceCheck {
         command: command.clone(),
@@ -228,6 +225,12 @@ fn evaluate(
                 let first = &trace[0];
                 world.fields.push(first.fields[index].clone());
                 world.spaces.push(first.spaces[index].clone());
+                if let Some(tuples) = first.wide.get(&index) {
+                    for _ in 0..tuples.len() {
+                        budget.tick()?;
+                    }
+                    world.wide.insert(index, tuples.clone());
+                }
                 continue;
             }
             let tuples = if field.var {
@@ -235,9 +238,12 @@ fn evaluate(
             } else {
                 &instance.fields[&field.name]
             };
-            let (rows, space) = field_rows(field, tuples, &world, &atoms, budget)?;
+            let (rows, space, wide) = field_rows(field, tuples, &world, &atoms, budget)?;
             world.fields.push(rows);
             world.spaces.push(space);
+            if let Some(tuples) = wide {
+                world.wide.insert(index, tuples);
+            }
         }
         trace.push(world);
     }
@@ -395,11 +401,14 @@ fn var_hierarchy(
     Ok(())
 }
 
-/// Per owner atom the target set or column-product mask, and the product.
-type FieldRows = (Vec<u64>, Option<Vec<Vec<u8>>>);
+/// Per owner atom the target set or column-product mask, the product, and
+/// the tuples of a field whose product exceeds the 64-bit rows.
+type FieldRows = (Vec<u64>, Option<Vec<Vec<u8>>>, Option<BTreeSet<Vec<u8>>>);
 /// One field's rows in a world whose signatures are set: per owner atom, the
 /// target set or a mask over the column product, checked against the
-/// declaration.
+/// declaration. A field relating an owner atom to more than 64 column
+/// tuples keeps its tuples as a set instead (`World::wide`); its product is
+/// not built.
 fn field_rows(
     field: &crate::syntax::Field,
     tuples: &[Vec<String>],
@@ -407,13 +416,13 @@ fn field_rows(
     atoms: &BTreeMap<String, usize>,
     budget: &mut Budget,
 ) -> Result<FieldRows, Failure> {
-    let space = (field.columns.len() > 1).then(|| world.space(&field.columns));
-    if space.as_ref().is_some_and(|space| space.len() > 64) {
-        return Err(Failure::Resource(format!(
-            "field {} exceeds 64 tuples per owner atom",
-            field.name
-        )));
-    }
+    let product = field
+        .columns
+        .iter()
+        .map(|column| world.sets[column].count_ones() as usize)
+        .fold(1, usize::saturating_mul);
+    let mut wide = (field.columns.len() > 1 && product > 64).then(BTreeSet::new);
+    let space = (field.columns.len() > 1 && wide.is_none()).then(|| world.space(&field.columns));
     let mut rows = vec![0u64; world.names.len()];
     for tuple in tuples {
         budget.tick()?;
@@ -439,6 +448,12 @@ fn field_rows(
         {
             return Err(Failure::Invalid(CheckReason::Declaration));
         }
+        if let Some(wide) = &mut wide {
+            if !wide.insert(atoms.iter().map(|atom| *atom as u8).collect()) {
+                return Err(Failure::Protocol("duplicate field tuple"));
+            }
+            continue;
+        }
         let bit = match &space {
             None => atoms[1],
             Some(space) => space
@@ -459,8 +474,22 @@ fn field_rows(
     for (source, row) in rows.iter().enumerate() {
         budget.tick()?;
         if world.sets[&field.owner] & (1 << source) != 0 {
-            let admitted = match (&space, field.arrow) {
-                (Some(space), Some(arrow)) => arrow_admits(
+            // The column tuples of this owner atom in a wide field.
+            let owned = || {
+                wide.iter().flat_map(move |wide| {
+                    wide.range::<Vec<u8>, _>(vec![source as u8]..vec![source as u8 + 1])
+                        .map(|tuple: &Vec<u8>| &tuple[1..])
+                })
+            };
+            let admitted = match (&wide, &space, field.arrow) {
+                (Some(_), _, Some(arrow)) => arrow_admits_tuples(
+                    owned,
+                    world.sets[&field.columns[0]],
+                    world.sets[&field.columns[1]],
+                    arrow,
+                ),
+                (Some(_), _, None) => admits(field.mult, owned().count() as u32),
+                (None, Some(space), Some(arrow)) => arrow_admits(
                     *row,
                     space,
                     world.sets[&field.columns[0]],
@@ -474,5 +503,5 @@ fn field_rows(
             }
         }
     }
-    Ok((rows, space))
+    Ok((rows, space, wide))
 }

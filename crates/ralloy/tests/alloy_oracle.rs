@@ -127,6 +127,13 @@ fn var_signatures_agree_with_alloy() {
     replay("varsigs", &[]);
 }
 
+/// `util/ordering` and `pred/totalOrder`: orders SAT fixes to a chain of
+/// atoms, and the ones it leaves free (plan 0183).
+#[test]
+fn orderings_agree_with_alloy() {
+    replay("orderings", &[]);
+}
+
 /// The models shipped with Alloy 6.2.0 (`tests/alloy/upstream`), keyed by
 /// command index. A model ralloy answers must agree with Alloy command by
 /// command; a model ralloy rejects (error) or leaves undecided (unknown) is
