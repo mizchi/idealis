@@ -1,26 +1,63 @@
 use crate::compile::{Environment, Escape, IntegerOperand, Integers, Number, Predicate, Term};
-use crate::{indexed, indexed_sets};
+use crate::{indexed, indexed_sets, value_sets};
 use idealis_syntax::{Compare, Expr, Formula, Int, Model, Mult, Shape};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-/// One element of a sequence that an expression builds. Only an element with
-/// a code can be stored; the others may still be removed before the sequence
-/// is stored, counted, or compared (#426).
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// One value that an expression builds, such as an element of a sequence.
+/// Only a value with a code can be stored; the others may still be removed
+/// before a set or a sequence is stored, counted, or compared (#426, #428).
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Item {
     Code(u64),
     /// An integer outside `scope Int`.
     Outside(i64),
-    /// A record or a variant that holds a value without a code, and why.
-    Missing(Escape),
+    /// A record, a variant or a sequence that has no code.
+    Built(Box<Built>),
+}
+
+/// The parts of a value without a code. A value has a code if its parts
+/// allow one, so two values are equal where their parts are.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Built {
+    /// The tagged bits of the case of a variant, and none for other values.
+    pub(crate) case: u64,
+    pub(crate) parts: Vec<Item>,
+    /// Why the value has no code, which its parts decide.
+    escape: Escape,
 }
 
 impl Item {
-    pub(crate) fn code(self) -> Option<u64> {
+    /// The value of `code`, or the one of its parts if there is none.
+    pub(crate) fn new(
+        code: Option<u64>,
+        case: u64,
+        parts: Vec<Self>,
+        escape: impl FnOnce() -> Escape,
+    ) -> Self {
+        match code {
+            Some(code) => Self::Code(code),
+            None => Self::Built(Box::new(Built {
+                case,
+                parts,
+                escape: escape(),
+            })),
+        }
+    }
+
+    pub(crate) fn code(&self) -> Option<u64> {
         match self {
-            Self::Code(code) => Some(code),
-            Self::Outside(_) | Self::Missing(_) => None,
+            Self::Code(code) => Some(*code),
+            Self::Outside(_) | Self::Built(_) => None,
+        }
+    }
+
+    /// Why the value cannot be stored.
+    pub(crate) fn escape(&self) -> Option<Escape> {
+        match self {
+            Self::Code(_) => None,
+            Self::Outside(_) => Some(Escape::Scope),
+            Self::Built(built) => Some(built.escape),
         }
     }
 }
@@ -52,10 +89,7 @@ impl Encoding {
             return Err(Escape::Scope);
         }
         self.encode(items).ok_or_else(|| {
-            let missing = items.iter().filter_map(|item| match item {
-                Item::Missing(escape) => Some(*escape),
-                Item::Code(_) | Item::Outside(_) => None,
-            });
+            let missing = items.iter().filter_map(Item::escape);
             missing.max().unwrap_or(Escape::Scope)
         })
     }
@@ -382,6 +416,8 @@ pub(crate) enum Expression {
     /// Without the integers of a set that the state gives (#426).
     RemoveIntegers(Box<Self>, Box<IntegerOperand>, Integers),
     RemoveIndexed(Box<Self>, Box<indexed_sets::Expression>),
+    /// Without the values of a set that the state gives (#428).
+    RemoveValues(Box<Self>, Box<value_sets::Expression>),
     If(Predicate, Box<Self>, Box<Self>),
 }
 
@@ -395,6 +431,7 @@ impl Expression {
             }
             Self::RemoveIntegers(seq, values, _) => seq.reads_state() || values.reads_state(),
             Self::RemoveIndexed(seq, values) => seq.reads_state() || values.reads_state(),
+            Self::RemoveValues(seq, values) => seq.reads_state() || values.reads_state(),
             Self::Tail(seq) => seq.reads_state(),
             Self::Take(seq, n) | Self::RemoveAt(seq, n) => seq.reads_state() || n.reads_state(),
             Self::If(condition, yes, no) => {
@@ -455,7 +492,13 @@ impl Expression {
             Self::RemoveIntegers(seq, excluded, integers) => {
                 let mut items = seq.evaluate(env, layout);
                 let excluded = excluded.evaluate(env, *integers);
-                items.retain(|item| !excluded.holds(*item));
+                items.retain(|item| !excluded.holds(item));
+                items
+            }
+            Self::RemoveValues(seq, excluded) => {
+                let mut items = seq.evaluate(env, layout);
+                let excluded = excluded.evaluate(env);
+                items.retain(|item| !excluded.contains(item));
                 items
             }
             Self::RemoveIndexed(seq, excluded) => {

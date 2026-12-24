@@ -258,7 +258,7 @@ fn rprob_adds_a_record_field_computed_from_state_to_a_set() {
             "{question}: {stdout}"
         );
     }
-    // A computed field that is only read is declined with its own reason.
+    // A computed field that is only read has no value to store (#428).
     let path = write(
         "record-field-read",
         &with_declaration(
@@ -268,17 +268,13 @@ fn rprob_adds_a_record_field_computed_from_state_to_a_set() {
     );
     let stdout = assert_verdicts(&path, &[("Ahead", "unreachable")]);
     assert!(
-        answers(&stdout, "Ahead").contains(&(
-            "rprob".into(),
-            "unsupported: a computed Entry.n is supported only in a value an assignment stores"
-                .into()
-        )),
+        answers(&stdout, "Ahead").contains(&("rprob".into(), "unreachable".into())),
         "{stdout}"
     );
 }
 
 #[test]
-fn rprob_declines_a_computed_payload_it_only_reads_with_a_reason() {
+fn rprob_reads_a_computed_payload_that_no_step_stores() {
     let path = write(
         "variant-payload-read",
         &with_declaration(
@@ -288,11 +284,7 @@ fn rprob_declines_a_computed_payload_it_only_reads_with_a_reason() {
     );
     let stdout = assert_verdicts(&path, &[("Ahead", "unreachable")]);
     assert!(
-        answers(&stdout, "Ahead").contains(&(
-            "rprob".into(),
-            "unsupported: a computed Imp payload is supported only in a value an assignment stores"
-                .into()
-        )),
+        answers(&stdout, "Ahead").contains(&("rprob".into(), "unreachable".into())),
         "{stdout}"
     );
 }

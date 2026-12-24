@@ -12,6 +12,7 @@ mod indexed_sets;
 mod sequences;
 mod sparse;
 mod temporal;
+mod value_sets;
 mod values;
 mod witness;
 pub use temporal::{TemporalOutcome, TemporalWitness, temporal_support, temporal_witness};
