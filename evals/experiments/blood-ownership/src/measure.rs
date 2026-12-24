@@ -30,8 +30,17 @@ pub const VARIANTS: [&str; 15] = [
     "omitsStore",
 ];
 
+/// The checkers with the readings of rule 13. The first is the one compared.
+const READINGS: [&str; 3] = ["blood", "bystruct", "fieldwise"];
+
 /// The configurations that never accept a dangerous program.
-const SOUND: [&str; 4] = ["blood", "fieldwise", "withoutWholeMove", "straight"];
+const SOUND: [&str; 5] = [
+    "blood",
+    "bystruct",
+    "fieldwise",
+    "withoutWholeMove",
+    "straight",
+];
 
 /// The longest prefix a sampled program takes from the state cover.
 const PREFIX: usize = 3;
@@ -98,6 +107,35 @@ fn structs(outside: &[String]) -> Vec<Program> {
     programs
 }
 
+/// Every way for the origin of a view to go through one or two statements on
+/// the struct: a view of `s`, the statements, a write to `s`, and a use.
+fn flows(outside: &[String]) -> Vec<Program> {
+    let about: Vec<&String> = outside.iter().filter(|s| program::about_keep(s)).collect();
+    let mut middles: Vec<Vec<&String>> = about.iter().map(|one| vec![*one]).collect();
+    for one in &about {
+        middles.extend(about.iter().map(|two| vec![*one, *two]));
+    }
+    let uses = [
+        "useView V",
+        "useView W",
+        "useView One",
+        "useView Two",
+        "seeKeep",
+    ];
+    let mut programs = Vec::new();
+    for source in ["borrow V S", "borrow One S", "borrow Two S"] {
+        for middle in &middles {
+            for last in uses {
+                let mut program = vec![source.to_string()];
+                program.extend(middle.iter().map(|s| s.to_string()));
+                program.extend(["write S".to_string(), last.to_string()]);
+                programs.push(program);
+            }
+        }
+    }
+    programs
+}
+
 /// Every loop over at most two statements, and every loop over one statement
 /// with one more after it.
 fn loops(outside: &[String], inside: &[String]) -> Vec<Program> {
@@ -117,27 +155,32 @@ fn loops(outside: &[String], inside: &[String]) -> Vec<Program> {
 /// How many loops get the answer of the rules without loops: refused when some
 /// number of turns, written out, is refused.
 fn against_unrolled(programs: &[Program]) -> Result<Value, String> {
-    let mut oracle = Oracle::new("blood")?;
-    let (mut same, mut different, mut skipped) = (0, Vec::new(), 0);
-    for program in programs {
-        if program.iter().any(|s| s.starts_with("borrowTurn")) {
-            skipped += 1;
-            continue;
+    let flat: Vec<&Program> = programs
+        .iter()
+        .filter(|program| !program.iter().any(|s| s.starts_with("borrowTurn")))
+        .collect();
+    let chunks: Vec<&[&Program]> = flat.chunks(1_000).collect();
+    let differs = parallel(&chunks, |chunk| {
+        let mut oracle = Oracle::new("blood")?;
+        let mut different = Vec::new();
+        for program in *chunk {
+            let refused = oracle.refusal(program)?.is_some();
+            let mut unrolled = false;
+            for turns in 0..=TURNS {
+                let written = program::unrolled(program, turns);
+                unrolled |= oracle.refusal(&written)?.is_some();
+            }
+            if unrolled != refused {
+                different.push((*program).clone());
+            }
         }
-        let refused = oracle.judge(program)?.refused.is_some();
-        let mut flat = false;
-        for turns in 0..=TURNS {
-            let verdict = oracle.judge(&program::unrolled(program, turns))?;
-            flat |= verdict.refused.is_some();
-        }
-        if flat == refused {
-            same += 1;
-        } else {
-            different.push(program);
-        }
-    }
+        Ok::<_, String>(different)
+    });
+    let different = differs.into_iter().collect::<Result<Vec<_>, _>>()?.concat();
     Ok(json!({
-        "same": same, "different": different.len(), "withTurnLocals": skipped,
+        "same": flat.len() - different.len(),
+        "different": different.len(),
+        "withTurnLocals": programs.len() - flat.len(),
         "first": different.iter().take(EXAMPLES).collect::<Vec<_>>(),
     }))
 }
@@ -255,7 +298,7 @@ fn check_model(checker: &Path) -> Result<Vec<Value>, String> {
 /// memory side is dangerous; the public result only counts them.
 fn compare(blood: &Blood, programs: &[Program], private: &mut Vec<Value>) -> Result<Value, String> {
     let started = Instant::now();
-    let base = ["blood", "fieldwise", "memory"];
+    let base = ["blood", "bystruct", "fieldwise", "memory"];
     let configs: Vec<&'static str> = base.into_iter().chain(VARIANTS).collect();
     let judged = judge_all(&configs, programs)?;
     let model_seconds = started.elapsed().as_secs_f64();
@@ -274,7 +317,8 @@ fn compare(blood: &Blood, programs: &[Program], private: &mut Vec<Value>) -> Res
     let (model, memory) = (&judged["blood"], &judged["memory"]);
     for (index, program) in programs.iter().enumerate() {
         let hazard = memory[index].hazard;
-        if model[index].hazard || judged["fieldwise"][index].hazard {
+        let readings = READINGS.iter().map(|reading| &judged[reading][index]);
+        if readings.into_iter().any(|verdict| verdict.hazard) {
             return Err(format!(
                 "the model accepts a dangerous program: {program:?}"
             ));
@@ -360,14 +404,24 @@ fn compare(blood: &Blood, programs: &[Program], private: &mut Vec<Value>) -> Res
         })
         .collect();
     let passes = model.iter().map(|verdict| verdict.passes).max();
-    let fieldwise = &judged["fieldwise"];
-    let parted =
-        |index: &usize| fieldwise[*index].refused.is_some() != model[*index].refused.is_some();
-    let parted: Vec<usize> = (0..programs.len()).filter(parted).collect();
-    let accepted = parted
+    // How each reading of rule 13 differs from Blood where Blood judges.
+    let readings: BTreeMap<&str, Value> = READINGS
         .iter()
-        .filter(|i| real[**i] == Real::Accepted)
-        .count();
+        .map(|reading| {
+            let count = |refused: bool| {
+                let pairs = judged[reading].iter().zip(&real);
+                let differ = pairs.filter(|(verdict, real)| match real {
+                    Real::Accepted => refused && verdict.refused.is_some(),
+                    Real::Refused(_) => !refused && verdict.refused.is_none(),
+                    _ => false,
+                });
+                differ.count()
+            };
+            let value =
+                json!({ "onlyModelRefuses": count(true), "onlyBloodRefuses": count(false) });
+            (*reading, value)
+        })
+        .collect();
     // A dangerous program that a faulty checker accepts is a counterexample
     // to its safety, replayed by the reference evaluator.
     let unsafe_variants: BTreeMap<&str, Value> = VARIANTS
@@ -407,10 +461,7 @@ fn compare(blood: &Blood, programs: &[Program], private: &mut Vec<Value>) -> Res
         "dangerousAccepted": dangerous_accepted,
         "programsThatSeparate": sensitivity,
         "dangerousAcceptedBy": unsafe_variants,
-        "readings": {
-            "differ": parted.len(), "bloodAccepts": accepted,
-            "bloodRefuses": parted.len() - accepted,
-        },
+        "readings": readings,
         "passes": passes,
         "modelSeconds": model_seconds,
         "bloodSeconds": blood_seconds,
@@ -462,23 +513,24 @@ pub fn measure(options: &Options) -> Result<(), String> {
         binary: options.binary.clone(),
         work: options.work.clone(),
     };
-    let (model, reachable) = std::thread::scope(|scope| {
-        let model = scope.spawn(|| check_model(&options.checker));
-        let reachable = Oracle::new("straight").and_then(|mut oracle| oracle.reachable());
-        (model.join().unwrap(), reachable)
-    });
-    let (model, (states, unrefused)) = (model?, reachable?);
     let mut oracle = Oracle::new("blood")?;
     let (outside, inside) = (oracle.alphabet()?, oracle.body_alphabet()?);
     let cover = oracle.state_cover(PREFIX)?;
     let looping = loops(&outside, &inside);
-    let unrolled = against_unrolled(&looping)?;
     let sampled = sample(&cover, &outside, &inside, options.seed, SAMPLE);
+    let (model, unrolled, reachable) = std::thread::scope(|scope| {
+        let model = scope.spawn(|| check_model(&options.checker));
+        let unrolled = scope.spawn(|| against_unrolled(&looping));
+        let reachable = Oracle::new("straight").and_then(|mut oracle| oracle.reachable());
+        (model.join().unwrap(), unrolled.join().unwrap(), reachable)
+    });
+    let (model, unrolled, (states, unrefused)) = (model?, unrolled?, reachable?);
     let mut private = Vec::new();
     let mut sets = serde_json::Map::new();
     for (name, programs) in [
         ("examples", examples()?),
         ("structs2", structs(&outside)),
+        ("flows", flows(&outside)),
         ("loops", looping),
         ("sample", sampled),
     ] {
@@ -544,13 +596,26 @@ fn write(path: &Path, value: &Value) -> Result<(), String> {
 pub fn record(binary: PathBuf, work: PathBuf) -> Result<(), String> {
     std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
     let blood = Blood { binary, work };
-    let programs = program::exhaustive(&Oracle::new("straight")?.alphabet()?, 2);
+    let short = program::exhaustive(&Oracle::new("straight")?.alphabet()?, 2);
+    record_to(&blood, "verdicts.json", &short)?;
+    // The programs of this file are chosen by hand: its keys.
+    let chosen = read(&root().join("fixtures/blood-ownership/keep-verdicts.json"))?;
+    let chosen: Value = serde_json::from_str(&chosen).map_err(|e| e.to_string())?;
+    let chosen = chosen["verdicts"].as_object().ok_or("no verdicts")?.keys();
+    let chosen: Vec<Program> = chosen.map(|text| program::parse(text)).collect();
+    record_to(&blood, "keep-verdicts.json", &chosen)
+}
+
+/// Blood's code for each program, `null` when it accepts, and `unsupported`
+/// when only the stage after the checker gives up.
+fn record_to(blood: &Blood, file: &str, programs: &[Program]) -> Result<(), String> {
     let mut verdicts = BTreeMap::new();
-    for (program, real) in programs.iter().zip(blood.judge(&programs)?) {
+    for (program, real) in programs.iter().zip(blood.judge(programs)?) {
         let code = match real {
             Real::Accepted => Value::Null,
             Real::Refused(code) => Value::String(code),
-            Real::Other(text) | Real::Unsupported(text) => return Err(text),
+            Real::Unsupported(_) => json!("unsupported"),
+            Real::Other(text) => return Err(text),
         };
         verdicts.insert(program.join("; "), code);
     }
@@ -559,10 +624,7 @@ pub fn record(binary: PathBuf, work: PathBuf) -> Result<(), String> {
         "archiveSha256": ARCHIVE_SHA256,
         "verdicts": verdicts,
     });
-    write(
-        &root().join("fixtures/blood-ownership/verdicts.json"),
-        &value,
-    )
+    write(&root().join("fixtures/blood-ownership").join(file), &value)
 }
 
 /// Whether Blood can judge what the renderings write: every pair of

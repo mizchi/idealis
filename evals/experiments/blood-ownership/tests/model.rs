@@ -1,6 +1,6 @@
 //! The model against the documented examples and Blood's recorded verdicts.
 //! None of these tests needs the Blood compiler.
-use idealis_blood_ownership::{oracle::Oracle, program, root};
+use idealis_blood_ownership::{measure, oracle::Oracle, program, root};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
@@ -166,6 +166,22 @@ fn the_model_agrees_with_the_recorded_verdicts() {
     assert!(refused > 0 && accepted > 0);
 }
 
+/// Blood's verdicts on what a function does to the origins of `k`. The stage
+/// after the checker gives up on programs that the checker did not refuse.
+#[test]
+fn the_model_agrees_on_structs_passed_through_functions() {
+    let recorded = fixture("keep-verdicts.json");
+    let mut oracle = Oracle::new("blood").unwrap();
+    let mut wrong = Vec::new();
+    for (text, real) in recorded["verdicts"].as_object().unwrap() {
+        let verdict = oracle.judge(&program::parse(text)).unwrap();
+        if verdict.refused.is_some() != !(real.is_null() || real == "unsupported") {
+            wrong.push((text, verdict.refused, real));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// Three kinds of safe programs that both checkers refuse: rule 9 above, a
 /// condition the checker does not follow, and a copy of a stale view.
 #[test]
@@ -207,18 +223,46 @@ fn a_loop_is_refused_when_some_number_of_turns_is() {
     assert!(refused > 0 && accepted > 0);
 }
 
-/// The two readings of rule 13 part on a struct with one stale field.
+/// Where the readings of rule 13 part: a struct with one stale field, and a
+/// struct that came back whole from a function.
 #[test]
 fn the_readings_of_rule_thirteen_part() {
-    let program = ["borrow One S", "write S", "useView Two"].map(String::from);
+    let stale_field = "borrow One S; write S; useView Two";
+    let passed = "borrow One S; passKeep; write S; useView Two";
+    for (config, field, whole) in [
+        ("bystruct", Some("LiveView"), Some("LiveView")),
+        ("fieldwise", None, None),
+        ("blood", None, Some("LiveView")),
+    ] {
+        let mut oracle = Oracle::new(config).unwrap();
+        for (program, expected) in [(stale_field, field), (passed, whole)] {
+            let verdict = oracle.judge(&program::parse(program)).unwrap();
+            assert_eq!(verdict.refused.as_deref(), expected, "{config}: {program}");
+            assert!(!verdict.hazard);
+        }
+    }
+}
+
+/// A counterexample to each checker with a rule removed or a mistake added:
+/// it accepts a dangerous program that the whole checker refuses.
+#[test]
+fn every_faulty_checker_accepts_a_dangerous_program() {
+    let witnesses = fixture("witnesses.json");
+    let witnesses = witnesses["witnesses"].as_object().unwrap();
+    // Rule 9 is not needed for safety: `inductive` proves the model without it.
+    let faulty = measure::VARIANTS
+        .iter()
+        .filter(|v| **v != "withoutWholeMove");
     let mut whole = Oracle::new("blood").unwrap();
-    let mut field = Oracle::new("fieldwise").unwrap();
-    assert_eq!(
-        whole.judge(&program).unwrap().refused.as_deref(),
-        Some("LiveView")
-    );
-    assert_eq!(field.judge(&program).unwrap().refused, None);
-    assert!(!field.judge(&program).unwrap().hazard);
+    let mut seen = 0;
+    for config in faulty {
+        let program = program::parse(witnesses[*config].as_str().unwrap());
+        let verdict = Oracle::new(config).unwrap().judge(&program).unwrap();
+        assert_eq!((verdict.refused, verdict.hazard), (None, true), "{config}");
+        assert!(whole.judge(&program).unwrap().refused.is_some(), "{config}");
+        seen += 1;
+    }
+    assert_eq!(seen, witnesses.len());
 }
 
 /// One real path is enough to know whether the checker refuses.

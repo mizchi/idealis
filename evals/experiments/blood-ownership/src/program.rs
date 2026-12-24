@@ -109,6 +109,12 @@ pub fn render(name: &str, program: &[String]) -> Result<String, String> {
     Ok(source)
 }
 
+/// The statements of a program written in one line.
+pub fn parse(text: &str) -> Vec<String> {
+    let parts = text.split(';').map(|part| part.trim().to_string());
+    parts.filter(|part| !part.is_empty()).collect()
+}
+
 /// A program that is `before`, a loop over `body`, and `after`.
 pub fn with_loop(before: &[String], body: &[String], after: &[String]) -> Vec<String> {
     let (open, close) = ([LOOP.to_string()], [END.to_string()]);

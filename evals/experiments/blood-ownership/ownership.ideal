@@ -5,8 +5,14 @@
 
 // `Inner` はもう消えたブロックの値、`Turn` はループの本体で今の回に作った値。
 enum Place = S | A | B | Inner | Turn
-// `One` と `Two` は、view を持つ構造体 `k` のフィールド。
-enum Holder = V | W | One | Two
+// `One` と `Two` は、view を持つ構造体 `k` のフィールド。`Whole` は `k` の全体に付いた由来の
+// 置き場で、文の引数にはならず、view を指すこともない。
+enum Holder = V | W | One | Two | Whole
+// 規則13の「構造体を使う間」の読み方。
+// `ByStruct` は、`k.one` の使用を構造体全体の使用に数える。`ByField` は、フィールドごとに数える。
+// `ByValue` は、フィールドごとに数えたうえで、関数を通した値の由来を関数の本体の形で決める。
+// `k` を丸ごと返す関数の結果では由来が全体に付き、`mut k` への格納は前の由来を消さない。
+enum Reading = ByStruct | ByField | ByValue
 enum Rule = UseAfterMove | WholeMove | LiveView | MutPlaceEmpty | ViewEscapes
 enum Flaw = DropsElse
   | OverwritesOnBranch
@@ -27,8 +33,7 @@ model Ownership {
   // 使う view の持ち主と、ループを使うか。範囲を絞った構成のためにある。
   const holders: set Holder
   const loops: one Bool
-  // 規則13の読み方。真なら `k.one` の使用は `k.two` を使わない。偽なら構造体全体の使用。
-  const fieldwise: one Bool
+  const reading: one Reading
   // 分岐の条件 `c`。検査器は値を知らず、関数の間で変わらない。
   rel c: one Bool
 
@@ -90,8 +95,11 @@ model Ownership {
     else if { some (stale & hs), LiveView in enforced } then LiveView
     else if { Inner in hs.origins, ViewEscapes in enforced } then ViewEscapes
     else none
+  derive keep = One + Two + Whole
+  // 1つの持ち主の由来が置いてある所。
+  derive held(h: Holder) = if { h in One + Two } then h + Whole else h
   // 1つの持ち主を使うとき、検査器が使ったと見なす持ち主。
-  derive usedWith(h: Holder) = if { h in One + Two, not fieldwise } then One + Two else h
+  derive usedWith(h: Holder) = if { h in One + Two, reading = ByStruct } then keep else held(h)
   derive refuseView(h: Holder) = refuseHolders(usedWith(h))
   // 持ち主に view を入れる文を拒否する規則。
   derive refuseStore(h: Holder) =
@@ -226,8 +234,8 @@ model Ownership {
     update {
       refused = firstOf(refuseView(from), refuseStore(to))
       hazard = voidRead(from)
-      origins[to] = if { RebindForgets in flaws } then none else kept(to, from.origins)
-      stale = if { from in stale, not RebindForgets in flaws } then stale + to else stale - to
+      origins[to] = if { RebindForgets in flaws } then none else kept(to, held(from).origins)
+      stale = if { some (held(from) & stale), not RebindForgets in flaws } then stale + to else stale - to
       lost = lost - to
       if { not away } then {
         points[to] = from.points
@@ -375,7 +383,7 @@ model Ownership {
   behavior seeKeep() {
     guard { running = true, One + Two in holders }
     update {
-      refused = refuseHolders(One + Two)
+      refused = refuseHolders(keep)
       hazard = viewRead(One + Two)
     }
   }
@@ -384,7 +392,7 @@ model Ownership {
   behavior seeClone() {
     guard { running = true, One + Two in holders }
     update {
-      refused = refuseHolders(One + Two)
+      refused = refuseHolders(keep)
       hazard = viewRead(One + Two)
     }
   }
@@ -393,10 +401,10 @@ model Ownership {
   behavior takeKeep() {
     guard { running = true, One + Two in holders }
     update {
-      refused = refuseHolders(One + Two)
+      refused = refuseHolders(keep)
       hazard = viewRead(One + Two)
-      origins = withoutKeys(origins, One + Two)
-      stale = stale - (One + Two)
+      origins = withoutKeys(origins, keep)
+      stale = stale - keep
       lost = One + Two
       keepMoved = true
       if { not away } then {
@@ -411,7 +419,7 @@ model Ownership {
   behavior takeKeepMaybe() {
     guard { running = true, One + Two in holders }
     update {
-      refused = refuseHolders(One + Two)
+      refused = refuseHolders(keep)
       hazard = viewRead(if { c = true } then One + Two else none)
       lost = One + Two
       keepMoved = true
@@ -423,13 +431,19 @@ model Ownership {
     }
   }
 
-  // `k = same(move k)`。move しても view の由来は残る。
+  // `k = same(move k)`。`k` を丸ごと返す関数。move しても view の由来は残る。
   behavior passKeep() {
     guard { running = true, One + Two in holders }
     update {
-      refused = refuseHolders(One + Two)
+      refused = refuseHolders(keep)
       hazard = voidRead(One + Two)
-      origins = if { KeepForgets in flaws } then withoutKeys(origins, One + Two) else origins
+      origins =
+        if { KeepForgets in flaws } then withoutKeys(origins, keep)
+        else if { reading = ByValue } then withoutKeys(origins, keep) + (Whole -> keep.origins)
+        else origins
+      stale =
+        if { reading = ByValue, some (keep & stale) } then (stale - keep) + Whole
+        else stale
     }
   }
 
@@ -437,9 +451,13 @@ model Ownership {
   behavior copyKeep() {
     guard { running = true, One + Two in holders }
     update {
-      refused = refuseHolders(One + Two)
+      refused = refuseHolders(keep)
       hazard = voidRead(One + Two)
-      origins = if { KeepForgets in flaws } then withoutKeys(origins, One + Two) else origins
+      origins =
+        if { KeepForgets in flaws } then withoutKeys(origins, keep)
+        else withoutKeys(origins, keep) + (One -> held(One).origins) + (Two -> held(Two).origins)
+      stale = (stale - keep) + (if { some (held(One) & stale) } then One else none)
+        + (if { some (held(Two) & stale) } then Two else none)
     }
   }
 
@@ -448,9 +466,9 @@ model Ownership {
     guard { running = true, One + Two + V + W in holders }
     update {
       refused = firstOf(refuseView(first), refuseView(second))
-      origins = withoutKeys(origins, One + Two) + (One -> kept(One, first.origins))
+      origins = withoutKeys(origins, keep) + (One -> kept(One, first.origins))
         + (Two -> kept(Two, second.origins))
-      stale = (stale & (V + W)) + (if { first in stale } then One else none)
+      stale = (stale - keep) + (if { first in stale } then One else none)
         + (if { second in stale } then Two else none)
       lost = none
       keepMoved = false
@@ -467,12 +485,12 @@ model Ownership {
   behavior swapKeep() {
     guard { running = true, One + Two in holders }
     update {
-      refused = refuseHolders(One + Two)
+      refused = refuseHolders(keep)
       hazard = voidRead(One + Two)
-      origins = withoutKeys(origins, One + Two) + (One -> kept(One, Two.origins))
-        + (Two -> kept(Two, One.origins))
-      stale = (stale & (V + W)) + (if { One in stale } then Two else none)
-        + (if { Two in stale } then One else none)
+      origins = withoutKeys(origins, keep) + (One -> kept(One, held(Two).origins))
+        + (Two -> kept(Two, held(One).origins))
+      stale = (stale - keep) + (if { some (held(One) & stale) } then Two else none)
+        + (if { some (held(Two) & stale) } then One else none)
       keepMoved = false
       if { not away } then {
         points = withoutKeys(points, One + Two) + (One -> Two.points) + (Two -> One.points)
@@ -486,10 +504,10 @@ model Ownership {
   behavior firstOfKeep(to: V + W) {
     guard { running = true, One + Two + to in holders }
     update {
-      refused = refuseHolders(One + Two)
+      refused = refuseHolders(keep)
       hazard = voidRead(One + Two)
-      origins[to] = One.origins
-      stale = if { One in stale } then stale + to else stale - to
+      origins[to] = held(One).origins
+      stale = if { some (held(One) & stale) } then stale + to else stale - to
       if { not away } then {
         points[to] = One.points
         dangling = if { One in dangling } then dangling + to else dangling - to
@@ -497,14 +515,18 @@ model Ownership {
     }
   }
 
-  // `set_one(mut k, v)`。`k.one = v` をする関数。
+  // `set_one(mut k, v)`。`k.one = v` をする関数。`ByValue` では、書いたとは限らないと見る。
   behavior storeOne(from: V + W) {
     guard { running = true, One + Two + from in holders }
     update {
-      refused = firstOf(refuseView(from), refuseHolders(One + Two))
+      let before = if { reading = ByValue } then One.origins else none
+      refused = firstOf(refuseView(from), refuseHolders(keep))
       hazard = voidRead(One + Two)
-      origins[One] = if { OmitsStore in flaws } then none else from.origins
-      stale = if { from in stale } then stale + One else stale - One
+      origins[One] = if { OmitsStore in flaws } then before else before + from.origins
+      stale =
+        if { from in stale } then stale + One
+        else if { reading = ByValue } then stale
+        else stale - One
       if { not away } then {
         points[One] = from.points
         dangling = if { from in dangling } then dangling + One else dangling - One
@@ -611,14 +633,15 @@ model Ownership {
   // 実際の実行がループを出た後は、先頭の状態が含む。
   invariant PointsIsTracked {
     no refused implies (
-      all h: Holder | h.points in (if { away = true } then h.headOrigins else h.origins)
+      all h: Holder |
+        h.points in (if { away = true } then held(h).headOrigins else held(h).origins)
     )
   }
   invariant DanglingIsStale {
     no refused implies (
       all h: dangling |
-        (not away and (h in stale or Inner in h.origins))
-          or (away and (h in headStale or Inner in h.headOrigins))
+        (not away and (some (held(h) & stale) or Inner in held(h).origins))
+          or (away and (some (held(h) & headStale) or Inner in held(h).headOrigins))
     )
   }
   invariant EmptyIsMoved {
@@ -628,6 +651,7 @@ model Ownership {
     no refused implies void in (if { away = true } then headLost else lost)
   }
   invariant OnlyFieldsAreVoid { void in One + Two }
+  invariant WholeHoldsNoView { no Whole.points, not Whole in dangling }
   invariant AwayIsInLoop { away implies inLoop }
   invariant TurnIsInLoop {
     (not inLoop or away) implies no Turn & Holder.points
@@ -646,79 +670,86 @@ model Ownership {
   // ループの中で消えた view を持ったまま、ループを出る実行がある。
   reachable LeavesWithDangling { inLoop = false, done = false, some One & dangling }
 
-  // 規則をすべて効かせる。規則13は文書のとおり、構造体全体の使用として読む。
-  config blood { enforced = Rule, no flaws, holders = Holder, loops = true, fieldwise = false }
-  // 規則13を、フィールドごとの使用として読む。
-  config fieldwise { enforced = Rule, no flaws, holders = Holder, loops = true, fieldwise = true }
+  // 規則をすべて効かせる。
+  config blood {
+    enforced = Rule, no flaws, holders = Holder - Whole, loops = true, reading = ByValue
+  }
+  // 規則13の、ほかの読み方。
+  config bystruct {
+    enforced = Rule, no flaws, holders = Holder - Whole, loops = true, reading = ByStruct
+  }
+  config fieldwise {
+    enforced = Rule, no flaws, holders = Holder - Whole, loops = true, reading = ByField
+  }
   // 0182 の範囲。
   config straight {
-    enforced = Rule, no flaws, holders = V + W, loops = false, fieldwise = false
+    enforced = Rule, no flaws, holders = V + W, loops = false, reading = ByValue
   } expect { LeavesWithDangling unreachable }
 
   config withoutUseAfterMove {
-    enforced = Rule - UseAfterMove, no flaws, holders = Holder, loops = true, fieldwise = false,
+    enforced = Rule - UseAfterMove, no flaws, holders = Holder - Whole, loops = true, reading = ByValue,
     checks { RefusedBeforeHazard }
   } expect { RefusedBeforeHazard violated }
   config withoutLiveView {
-    enforced = Rule - LiveView, no flaws, holders = Holder, loops = true, fieldwise = false,
+    enforced = Rule - LiveView, no flaws, holders = Holder - Whole, loops = true, reading = ByValue,
     checks { RefusedBeforeHazard }
   } expect { RefusedBeforeHazard violated }
   config withoutMutPlaceEmpty {
-    enforced = Rule - MutPlaceEmpty, no flaws, holders = Holder, loops = true, fieldwise = false,
+    enforced = Rule - MutPlaceEmpty, no flaws, holders = Holder - Whole, loops = true, reading = ByValue,
     checks { RefusedBeforeHazard }
   } expect { RefusedBeforeHazard violated }
   config withoutViewEscapes {
-    enforced = Rule - ViewEscapes, no flaws, holders = Holder, loops = true, fieldwise = false,
+    enforced = Rule - ViewEscapes, no flaws, holders = Holder - Whole, loops = true, reading = ByValue,
     checks { RefusedBeforeHazard }
   } expect { RefusedBeforeHazard violated }
   // フィールドごとに空かどうかを追えば、規則9は安全のためには要らない。
   config withoutWholeMove {
-    enforced = Rule - WholeMove, no flaws, holders = Holder, loops = true, fieldwise = false
+    enforced = Rule - WholeMove, no flaws, holders = Holder - Whole, loops = true, reading = ByValue
   }
   config dropsElse {
-    enforced = Rule, flaws = DropsElse, holders = Holder, loops = true, fieldwise = false,
+    enforced = Rule, flaws = DropsElse, holders = Holder - Whole, loops = true, reading = ByValue,
     checks { RefusedBeforeHazard }
   } expect { RefusedBeforeHazard violated }
   config overwritesOnBranch {
-    enforced = Rule, flaws = OverwritesOnBranch, holders = Holder, loops = true, fieldwise = false,
+    enforced = Rule, flaws = OverwritesOnBranch, holders = Holder - Whole, loops = true, reading = ByValue,
     checks { RefusedBeforeHazard }
   } expect { RefusedBeforeHazard violated }
   config omitsCallWrite {
-    enforced = Rule, flaws = OmitsCallWrite, holders = Holder, loops = true, fieldwise = false,
+    enforced = Rule, flaws = OmitsCallWrite, holders = Holder - Whole, loops = true, reading = ByValue,
     checks { RefusedBeforeHazard }
   } expect { RefusedBeforeHazard violated }
   config rebindForgets {
-    enforced = Rule, flaws = RebindForgets, holders = Holder, loops = true, fieldwise = false,
+    enforced = Rule, flaws = RebindForgets, holders = Holder - Whole, loops = true, reading = ByValue,
     checks { RefusedBeforeHazard }
   } expect { RefusedBeforeHazard violated }
   config oneTurn {
-    enforced = Rule, flaws = OneTurn, holders = Holder, loops = true, fieldwise = false,
+    enforced = Rule, flaws = OneTurn, holders = Holder - Whole, loops = true, reading = ByValue,
     checks { RefusedBeforeHazard }
   } expect { RefusedBeforeHazard violated }
   config forgetsZeroTurns {
-    enforced = Rule, flaws = ForgetsZeroTurns, holders = Holder, loops = true, fieldwise = false,
+    enforced = Rule, flaws = ForgetsZeroTurns, holders = Holder - Whole, loops = true, reading = ByValue,
     checks { RefusedBeforeHazard }
   } expect { RefusedBeforeHazard violated }
   config turnLives {
-    enforced = Rule, flaws = TurnLives, holders = Holder, loops = true, fieldwise = false,
+    enforced = Rule, flaws = TurnLives, holders = Holder - Whole, loops = true, reading = ByValue,
     checks { RefusedBeforeHazard }
   } expect { RefusedBeforeHazard violated }
   config fieldForgets {
-    enforced = Rule, flaws = FieldForgets, holders = Holder, loops = true, fieldwise = false,
+    enforced = Rule, flaws = FieldForgets, holders = Holder - Whole, loops = true, reading = ByValue,
     checks { RefusedBeforeHazard }
   } expect { RefusedBeforeHazard violated }
   config keepForgets {
-    enforced = Rule, flaws = KeepForgets, holders = Holder, loops = true, fieldwise = false,
+    enforced = Rule, flaws = KeepForgets, holders = Holder - Whole, loops = true, reading = ByValue,
     checks { RefusedBeforeHazard }
   } expect { RefusedBeforeHazard violated }
   config omitsStore {
-    enforced = Rule, flaws = OmitsStore, holders = Holder, loops = true, fieldwise = false,
+    enforced = Rule, flaws = OmitsStore, holders = Holder - Whole, loops = true, reading = ByValue,
     checks { RefusedBeforeHazard }
   } expect { RefusedBeforeHazard violated }
 
   // 何も拒否しない検査器。メモリの側だけで、プログラムが危険かを見る。
   config memory {
-    no enforced, no flaws, holders = Holder, loops = true, fieldwise = false,
+    no enforced, no flaws, holders = Holder - Whole, loops = true, reading = ByValue,
     checks { RefusedBeforeHazard }
   } expect { RefusedBeforeHazard violated }
 }

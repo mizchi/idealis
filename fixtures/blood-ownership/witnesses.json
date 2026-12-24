@@ -1,0 +1,18 @@
+{
+  "witnesses": {
+    "dropsElse": "borrowEither V; write A; useView V",
+    "overwritesOnBranch": "borrow V S; borrowMaybe V A; write S; useView V",
+    "omitsCallWrite": "borrow V B; touchB; useView V",
+    "rebindForgets": "borrow V S; rebind V W; write S; useView W",
+    "oneTurn": "loop; take S; end",
+    "forgetsZeroTurns": "take S; loop; write S; end; read S",
+    "turnLives": "loop; useView V; borrowTurn V; end",
+    "fieldForgets": "borrow One S; write S; useView One",
+    "keepForgets": "borrow One S; passKeep; write S; seeKeep",
+    "omitsStore": "borrow V S; storeOne V; write S; useView One",
+    "withoutUseAfterMove": "take S; read S",
+    "withoutLiveView": "borrow V S; write S; useView V",
+    "withoutMutPlaceEmpty": "take A",
+    "withoutViewEscapes": "borrowInner V; useView V"
+  }
+}
