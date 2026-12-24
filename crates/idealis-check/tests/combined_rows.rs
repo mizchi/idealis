@@ -75,6 +75,42 @@ fn every_checker_reads_the_rows_of_a_step_as_those_of_one_update() {
     assert_eq!(store.len(), 32, "{store:#?}");
 }
 
+/// A step reads a row of the relation after all its rows have changed, as
+/// the model that writes the new value again does (#421).
+#[test]
+fn every_checker_reads_a_row_after_the_step_changes_several() {
+    let store = |last: &str| {
+        format!(
+            "model Store {{
+  enum Place = Shelf | Cart | Bin
+  var count: Place -> one Nat
+  var last: one Nat
+  init {{ count = Place -> 1, last = 0 }}
+  behavior take(from: Place) {{ guard {{ from.count > 0 }} update {{ count[from] = from.count - 1 }} }}
+  behavior put(to: Place) {{ guard {{ to.count < 2 }} update {{ count[to] = to.count + 1 }} }}
+  behavior move(from: Place, to: Place) includes take(from), put(to) {{
+    guard {{ from != to }}
+    update {{ last = {last} }}
+  }}
+  not step take, put
+  invariant Few {{ last <= 2 }}
+  invariant Never {{ last != 2 }}
+  scope Int = 0..2
+}}\n"
+        )
+    };
+    let read = write("read", "read.ideal", &store("to.(count')"));
+    let by_hand = write("read", "by-hand.ideal", &store("to.count + 1"));
+    let read = answers(&read, "all");
+    assert_eq!(read, answers(&by_hand, "all"));
+    // Two questions and the declarations, by four checkers.
+    assert_eq!(read.len(), 12, "{read:#?}");
+    assert!(
+        read.contains(&"Few rprob holds null".to_owned()),
+        "{read:#?}"
+    );
+}
+
 #[test]
 fn a_config_and_the_ir_keep_the_rows() {
     let source = fixture("store.ideal");

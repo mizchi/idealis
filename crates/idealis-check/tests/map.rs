@@ -158,12 +158,12 @@ fn map_matches_the_hand_expanded_board() {
 }
 
 /// A map to integers counts each worker's tasks. rprob reads the row of
-/// one key from `map` (#387), and declines the union of the expansion.
+/// one key from `map` (#387), and from the union of the expansion (#421).
 #[test]
 fn a_map_to_integers_matches_the_hand_expanded_counts() {
     let mapped = check_all("counts", &board(false, true));
     let expanded = check_all("counts-expanded", &board(true, true));
-    for checker in ["reference", "explicit"] {
+    for checker in ["reference", "explicit", "rprob"] {
         assert_eq!(verdict(&mapped, "Counts", checker), "holds", "{mapped:?}");
         assert_eq!(
             verdict(&expanded, "Counts", checker),
@@ -171,9 +171,6 @@ fn a_map_to_integers_matches_the_hand_expanded_counts() {
             "{expanded:?}"
         );
     }
-    let reason = verdict(&expanded, "Counts", "rprob");
-    assert!(reason.starts_with("unsupported: "), "{reason}");
-    assert_eq!(verdict(&mapped, "Counts", "rprob"), "holds", "{mapped:?}");
 }
 
 /// A key whose value is empty gets no row, and keys outside the domain

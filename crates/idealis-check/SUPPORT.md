@@ -89,7 +89,7 @@
 - [x] `choose` を IR の `choose`（`of`）に運び、読み戻した型検査で要素の sort と空でないかを求め直す。空集合の `choose` は `--checker all` で `error`、`witness` で `error`、`dead-code`・`coverage` で `evaluation_error` の診断になり、`explain` と `pbt-cases` は中断を報告する。再現モデルで参照評価器と explicit が同じ要素を選び、ガードで空でない集合では4つの検査器が一致する（#320）。[回帰試験](tests/choose.rs)
 - [x] 評価エラーの `error` には `evaluation_error` の診断を付け、完全な探索の確定した判定と並んだら不一致とする。`checker-verify` は評価できない反例や lasso を拒み、`observation-pair` は `error` を返す（#320）。[回帰試験](tests/choose.rs)
 - [x] 行の置き換え `r[k] = e` を含むモデルで、4つの検査器が書き下した `withoutKeys(r, k) + k -> e` と同じ判定を返し、右辺の条件は `coverage` と `branches` に更新の分岐として出る（IR と分岐マップからも同じ）。`e` が空でありうる `r ++ k -> e` は読み込みの型エラーで終了コード2（#318）。[回帰試験](tests/row_assignment.rs)
-- [x] 1手の別々の場所に書いた行をまとめたモデル（#416）で、4つの検査器が、1つの更新に並べて書いたモデルと同じ判定と深さを返す。キーが重なり値が違う手は `Declarations` の違反になる。ブロックの条件は `coverage` と `branches` に1つずつ出て、分岐マップ v5 が式の中の位置を保存する（v1〜v4 も読み込める）。rprob は、行を2つ以上変えた関係の1行を値として読む式（`last = to.(count')`、手書きの `to.(withoutKeys(count, a + b) + a -> … + b -> …)` も同じ）を `a value expression is outside the finite atom fragment` で対応外とする。[回帰試験](tests/combined_rows.rs)
+- [x] 1手の別々の場所に書いた行をまとめたモデル（#416）で、4つの検査器が、1つの更新に並べて書いたモデルと同じ判定と深さを返す。キーが重なり値が違う手は `Declarations` の違反になる。ブロックの条件は `coverage` と `branches` に1つずつ出て、分岐マップ v5 が式の中の位置を保存する（v1〜v4 も読み込める）。行を2つ以上変えた関係の1行を値として読む式（`last = to.(count')`、手書きの `to.(withoutKeys(count, a + b) + a -> … + b -> …)` も同じ）にも、4つが同じ答えを返す（#421）。[回帰試験](tests/combined_rows.rs) · [書き下したモデルとの比較](tests/what_if.rs)
 - [x] `select` の変数・型・述語を IR に運び、参照検査器と明示検査器の到達判定を照合する。ralloy の集合内包は対応外として報告する。[回帰試験](tests/ir.rs)
 - [x] `without_keys` を IR に運び、キーが値を共有する場合と削除対象が存在しない場合を参照・明示・SAT の各検査器で照合する。[回帰試験](tests/ir.rs)
 - [x] `closure` を IR の式のタグとして往復し、二項関係として型検査する。[IR の往復テスト](tests/ir.rs)

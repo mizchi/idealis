@@ -367,6 +367,7 @@ impl Integers {
             .then(|| 1 << (self.first + offset as u32))
     }
 
+    /// The integer of a bit, and one past the scope for no bit.
     fn decode(self, bit: u64) -> i64 {
         self.low + i64::from(bit.trailing_zeros() - self.first)
     }
@@ -383,6 +384,10 @@ pub(crate) enum Number {
     CountIndexed(Box<indexed_sets::Expression>),
     SequenceLength(sequences::Encoding, Box<sequences::Expression>),
     Stored(Box<Term>, Integers),
+    /// The least of the integers that rows with one key hold (#421). They
+    /// are more than one only in a step that breaks a declaration, which
+    /// the reference evaluator computes on with the least.
+    Least(Box<IntegerOperand>, Integers),
     Arithmetic(Arith, Box<Number>, Box<Number>),
     If(Box<Predicate>, Box<Number>, Box<Number>),
 }
@@ -392,7 +397,7 @@ impl Number {
         match self {
             Self::Literal(_) => false,
             Self::Count(term) => term.reads_state(),
-            Self::CountIntegers(operand, _) => operand.reads_state(),
+            Self::CountIntegers(operand, _) | Self::Least(operand, _) => operand.reads_state(),
             Self::CountIndexed(set) => set.reads_state(),
             Self::Stored(term, _) => term.reads_state(),
             Self::SequenceLength(_, seq) => seq.reads_state(),
@@ -410,6 +415,15 @@ impl Number {
             Self::CountIntegers(operand, integers) => operand.evaluate(env, *integers).len() as i64,
             Self::CountIndexed(set) => set.evaluate(env).len() as i64,
             Self::Stored(term, integers) => integers.decode(term.evaluate(env)),
+            Self::Least(operand, integers) => {
+                let value = operand.evaluate(env, *integers);
+                let stored = integers.decode(value.bits);
+                match value.outside.first() {
+                    Some(&outside) if value.bits == 0 => outside,
+                    Some(&outside) => outside.min(stored),
+                    None => stored,
+                }
+            }
             Self::SequenceLength(layout, seq) => seq.evaluate(env, layout).len() as i64,
             Self::Arithmetic(op, left, right) => {
                 let (left, right) = (left.evaluate(env), right.evaluate(env));
@@ -2516,6 +2530,18 @@ impl<'m> Compiler<'m> {
                 Box::new(self.value_write(yes, integer, bound)?),
                 Box::new(self.value_write(no, integer, bound)?),
             )),
+            // One integer is stored, though rows that meet hold several.
+            Expr::Binary(SetOp::Union | SetOp::SetUnion, ..)
+                if integer
+                    && self.computed_integers(expr)
+                    && let Some(integers) = self.integers =>
+            {
+                let least = self.scalar(expr, bound, false)?;
+                Ok(Term::EncodeInteger(
+                    Box::new(IntegerOperand::Scalar(least)),
+                    integers,
+                ))
+            }
             // Every value of a union is stored, so a computed payload that
             // leaves the scope exits it (issue #243). A difference or an
             // intersection keeps the read path: its operands are not stored.
@@ -2765,6 +2791,15 @@ impl<'m> Compiler<'m> {
                 if let Some(integers) = self.integers =>
             {
                 Number::Stored(Box::new(self.term(expr, bound, after)?.1), integers)
+            }
+            Expr::Binary(SetOp::Union | SetOp::SetUnion, ..)
+                if let Some(integers) = self.integers =>
+            {
+                Number::Least(self.integer_operand(expr, bound, after)?, integers)
+            }
+            // The row of a key without one, as an empty stored row is read.
+            Expr::None if let Some(integers) = self.integers => {
+                Number::Stored(Box::new(Term::Const(0)), integers)
             }
             _ => return Err(Unsupported::new("expected a scalar integer expression")),
         })

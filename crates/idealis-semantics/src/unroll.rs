@@ -163,6 +163,57 @@ fn size(expression: &Expr) -> usize {
     }
 }
 
+/// The rows of `r + a -> x + b -> y`, and `r`: `None` where the first row
+/// is the start of the union.
+fn added(relation: &Expr) -> (Option<&Expr>, Vec<(&Expr, &Expr)>) {
+    let (mut rows, mut rest) = (Vec::new(), Some(relation));
+    while let Some(relation) = rest {
+        let (left, row) = match relation {
+            Expr::Binary(SetOp::Union | SetOp::SetUnion, left, row) => (Some(&**left), &**row),
+            row => (None, row),
+        };
+        let Expr::Binary(SetOp::Product, keys, value) = row else {
+            break;
+        };
+        rows.push((&**keys, &**value));
+        rest = left;
+    }
+    rows.reverse();
+    (rest, rows)
+}
+
+fn union(parts: impl IntoIterator<Item = Expr>) -> Option<Expr> {
+    (parts.into_iter())
+        .reduce(|left, right| Expr::Binary(SetOp::Union, Box::new(left), Box::new(right)))
+}
+
+/// A relation, and the rows that replace its rows of their keys: those of
+/// `withoutKeys(r, a + b) + a -> x + b -> y` and `r ++ (a -> x + b -> y)`.
+fn replaced(relation: &Expr) -> Option<(&Expr, Vec<(&Expr, &Expr)>)> {
+    if let Expr::Binary(SetOp::Override, base, rows) = relation {
+        // The checker showed the value of each added row nonempty.
+        let (None, rows) = added(rows) else {
+            return None;
+        };
+        return Some((base, rows));
+    }
+    let (Some(Expr::Binary(SetOp::WithoutKeys, base, removed)), rows) = added(relation) else {
+        return None;
+    };
+    // The keys are joined in the order of the rows, the last one outermost.
+    let mut keys = &**removed;
+    for (key, _) in rows.iter().skip(1).rev() {
+        let Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) = keys else {
+            return None;
+        };
+        if right.as_ref() != *key {
+            return None;
+        }
+        keys = left;
+    }
+    (keys == rows.first()?.0).then_some((base, rows))
+}
+
 fn at_least(value: &Expr, limit: i64) -> Formula {
     Formula::Ints(
         IntCompare::GreaterEqual,
@@ -352,12 +403,7 @@ impl Unroller<'_> {
         fn overrides_twice(value: &Expr) -> bool {
             match value {
                 Expr::If(_, yes, no) => overrides_twice(yes) || overrides_twice(no),
-                Expr::Binary(SetOp::Override, base, _) => !matches!(base.as_ref(), Expr::Name(_)),
-                Expr::Binary(SetOp::Union | SetOp::SetUnion, base, _) => matches!(
-                    base.as_ref(),
-                    Expr::Binary(SetOp::WithoutKeys, base, _) if !matches!(base.as_ref(), Expr::Name(_))
-                ),
-                _ => false,
+                _ => replaced(value).is_some_and(|(base, _)| !matches!(base, Expr::Name(_))),
             }
         }
         let Some(Shape::Binary { from, to, .. }) =
@@ -463,23 +509,32 @@ impl Unroller<'_> {
                 self.spend(size(keys))?;
                 chosen(self, keys, value, Expr::None)
             }
-            // The checker showed the value of each added row nonempty.
-            Expr::Binary(SetOp::Override, base, added)
-                if let Expr::Binary(SetOp::Product, keys, value) = added.as_ref() =>
-            {
+            relation if let Some((base, rows)) = replaced(relation) => {
                 let other = read(self, base)?;
-                self.spend(size(keys) + size(value))?;
-                chosen(self, keys, value.as_ref().clone(), other)
+                for (keys, value) in &rows {
+                    self.spend(2 * size(keys) + size(value))?;
+                }
+                if let [(keys, value)] = rows[..] {
+                    return Ok(Some(chosen(self, keys, value.clone(), other)));
+                }
+                // Keys that meet hold the values of all their rows, so none
+                // of the rows stands for the others (#421).
+                let values = union(
+                    (rows.iter())
+                        .map(|(keys, value)| chosen(self, keys, (*value).clone(), Expr::None)),
+                );
+                let keys = union(rows.iter().map(|(keys, _)| (*keys).clone()));
+                let (values, keys) = values.zip(keys).expect("a relation with a row");
+                chosen(self, &keys, values, other)
             }
-            // `withoutKeys(r, a) + a -> e` replaces the rows of `a`.
-            Expr::Binary(SetOp::Union | SetOp::SetUnion, base, added)
-                if let Expr::Binary(SetOp::WithoutKeys, base, removed) = base.as_ref()
-                    && let Expr::Binary(SetOp::Product, keys, value) = added.as_ref()
-                    && removed == keys =>
-            {
+            Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) => {
+                let (left, right) = (read(self, left)?, read(self, right)?);
+                Expr::Binary(SetOp::Union, Box::new(left), Box::new(right))
+            }
+            Expr::Binary(SetOp::WithoutKeys, base, removed) => {
                 let other = read(self, base)?;
-                self.spend(size(keys) + size(value))?;
-                chosen(self, keys, value.as_ref().clone(), other)
+                self.spend(size(removed))?;
+                chosen(self, removed, Expr::None, other)
             }
             Expr::If(condition, yes, no) => {
                 let (yes, no) = (read(self, yes)?, read(self, no)?);
