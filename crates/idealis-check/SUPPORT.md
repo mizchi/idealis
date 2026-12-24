@@ -90,6 +90,7 @@
 - [x] 評価エラーの `error` には `evaluation_error` の診断を付け、完全な探索の確定した判定と並んだら不一致とする。`checker-verify` は評価できない反例や lasso を拒み、`observation-pair` は `error` を返す（#320）。[回帰試験](tests/choose.rs)
 - [x] 行の置き換え `r[k] = e` を含むモデルで、4つの検査器が書き下した `withoutKeys(r, k) + k -> e` と同じ判定を返し、右辺の条件は `coverage` と `branches` に更新の分岐として出る（IR と分岐マップからも同じ）。`e` が空でありうる `r ++ k -> e` は読み込みの型エラーで終了コード2（#318）。[回帰試験](tests/row_assignment.rs)
 - [x] 1手の別々の場所に書いた行をまとめたモデル（#416）で、4つの検査器が、1つの更新に並べて書いたモデルと同じ判定と深さを返す。キーが重なり値が違う手は `Declarations` の違反になる。ブロックの条件は `coverage` と `branches` に1つずつ出て、分岐マップ v5 が式の中の位置を保存する（v1〜v4 も読み込める）。行を2つ以上変えた関係の1行を値として読む式（`last = to.(count')`、手書きの `to.(withoutKeys(count, a + b) + a -> … + b -> …)` も同じ）にも、4つが同じ答えを返す（#421）。変えた後の関係から行を除いて保存する式（`spare = withoutKeys(count', k)`）も同じ（#425）。[回帰試験](tests/combined_rows.rs) · [書き下したモデルとの比較](tests/what_if.rs)
+- [x] 計算した整数を入れた列（`log = append(log, to.count + 1)`）を保存し、同じ手や性質の中で読むモデルに、参照評価器・明示検査器・rprob が同じ判定と深さを返す（#426）。SAT は列を扱わない。[回帰試験](tests/computed_elements.rs)
 - [x] `select` の変数・型・述語を IR に運び、参照検査器と明示検査器の到達判定を照合する。ralloy の集合内包は対応外として報告する。[回帰試験](tests/ir.rs)
 - [x] `without_keys` を IR に運び、キーが値を共有する場合と削除対象が存在しない場合を参照・明示・SAT の各検査器で照合する。[回帰試験](tests/ir.rs)
 - [x] `closure` を IR の式のタグとして往復し、二項関係として型検査する。[IR の往復テスト](tests/ir.rs)

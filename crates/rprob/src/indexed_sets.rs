@@ -50,7 +50,8 @@ impl Expression {
                 (code != 0).then_some(code).into_iter().collect()
             }
             Self::Elements(layout, seq) => {
-                let mut values = seq.evaluate(env, layout);
+                let items = seq.evaluate(env, layout);
+                let mut values: Vec<_> = items.into_iter().filter_map(|item| item.code()).collect();
                 values.sort_unstable();
                 values.dedup();
                 values

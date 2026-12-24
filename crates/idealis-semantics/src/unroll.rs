@@ -517,9 +517,16 @@ impl Unroller<'_> {
             Expr::Map(_, _, _, value) | Expr::Binary(SetOp::Product | SetOp::Join, _, value) => {
                 self.computes_values(value)
             }
-            Expr::If(_, left, right) | Expr::Binary(_, left, right) => {
+            Expr::If(_, left, right) | Expr::Binary(_, left, right) | Expr::Append(left, right) => {
                 self.computes_values(left) || self.computes_values(right)
             }
+            Expr::Sequence(_, items) => items.iter().any(|item| self.computes_values(item)),
+            Expr::Elements(seq)
+            | Expr::Index(seq, _)
+            | Expr::Tail(seq)
+            | Expr::Take(seq, _)
+            | Expr::RemoveAt(seq, _)
+            | Expr::RemoveAll(seq, _) => self.computes_values(seq),
             _ => false,
         }
     }
