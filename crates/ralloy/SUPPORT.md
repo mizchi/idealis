@@ -30,7 +30,7 @@
 
 ## Alloyとの差分テスト
 
-- [x] 公式Alloy 6.2.0の答えをroracleの`CheckReport`として保存し、`cargo test`で再生する。5 group・38モデル・178 commandすべてで一致する（0078〜0086）。時相の5モデル・25 commandも一致する（0090）。導出するscopeの`scopes` groupの6モデル・19 commandも一致する（#211）。enumの順序の`enums` groupの6モデル・27 commandも一致する（#208）。順次とstepsの範囲の`sequence` groupの3モデル・33 commandも一致する（#204）。var sigの階層・field・scopeの`varsigs` groupの10モデル・54 commandも一致する（#207）。
+- [x] 公式Alloy 6.2.0の答えをroracleの`CheckReport`として保存し、`cargo test`で再生する。5 group・38モデル・178 commandすべてで一致する（0078〜0086）。時相の5モデル・25 commandも一致する（0090）。varを含むモデルのsignature factを各状態で確かめる1モデル・3 commandを足し、6モデル・28 commandが一致する（#414のreview）。導出するscopeの`scopes` groupの6モデル・19 commandも一致する（#211）。exactな子が親のscopeを上げる5モデル・14 commandを足し、11モデル・33 commandが一致する（#414のreview）。enumの順序の`enums` groupの6モデル・27 commandも一致する（#208）。順次とstepsの範囲の`sequence` groupの3モデル・33 commandも一致する（#204）。var sigの階層・field・scopeの`varsigs` groupの14モデル・73 commandも一致する（#207）。
 
 - [x] Alloy 6.2.0に同梱された83モデル（`tests/alloy/upstream`）を番号ごとに再生し、ralloyが答えるモデルはすべて一致する。一致するモデルの一覧を`upstream.ratchet.json`で固定する。Alloyと食い違うモデルは0件。ralloyが答えないモデル（未対応の構文、宣言数の上限、予算切れ）の理由ごとの件数はテストの出力にある。
 

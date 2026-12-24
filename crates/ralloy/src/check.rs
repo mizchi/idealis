@@ -264,7 +264,6 @@ pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
                         .is_some_and(|(_, exact)| *exact),
                 ),
             };
-            let maximum = parent.map_or(maximum, |bound| maximum.min(bound));
             // `util/ordering` makes its signature exact.
             if signature.var && module.exact_signatures.contains(&signature.name) {
                 return Err(Error::new(
@@ -273,11 +272,20 @@ pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
                 ));
             }
             let exact = exact || module.exact_signatures.contains(&signature.name);
+            // An exact count of an extends child is kept and raises its
+            // parent below; a subset signature's count is a constraint
+            // inside its parent's atoms.
+            let maximum = match parent {
+                Some(bound) if !exact || subset(signature) => maximum.min(bound),
+                _ => maximum,
+            };
             bounds.insert(&signature.name, (maximum, exact));
         }
-        // Children with exact counts (one sigs, `exactly N`) grow their
-        // parent to fit them, as Alloy's ScopeComputer does; other explicit
-        // child scopes stay capped by the parent.
+        // Each signature needs the atoms of its exact children and what its
+        // other children need, and its scope grows to hold them, as
+        // ScopeComputer.computeLowerBound does; other explicit child scopes
+        // stay capped by the parent.
+        let mut needed: BTreeMap<&str, usize> = BTreeMap::new();
         for &index in order.iter().rev() {
             let name = module.signatures[index].name.as_str();
             let required: usize = module
@@ -289,12 +297,14 @@ pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
                         .as_ref()
                         .is_some_and(|(kind, parent)| *kind == Parent::Extends && parent == name)
                 })
-                .map(|child| bounds[child.name.as_str()])
-                .filter(|(_, exact)| *exact)
-                .map(|(maximum, _)| maximum)
+                .map(|child| match bounds[child.name.as_str()] {
+                    (maximum, true) => maximum,
+                    (_, false) => needed[child.name.as_str()],
+                })
                 .sum();
             let bound = bounds.get_mut(name).expect("bounded signature");
             bound.0 = bound.0.max(required);
+            needed.insert(name, required);
         }
         let signatures: Vec<_> = module
             .signatures

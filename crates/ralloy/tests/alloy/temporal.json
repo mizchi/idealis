@@ -143,6 +143,36 @@
     },
     {
       "case": {
+        "id": "signature-facts",
+        "input": {
+          "source": "-- In a temporal model a signature fact holds in every state, and a fact\n-- only in the first (TranslateAlloyToKodkod).\nsig S { var g: set S } { some g }\nsig R { var k: set R }\nfact { all r: R | some r.k }\nSignatureFactLater: run { some S and after no g } for 2 but 2 steps\nSignatureFactKept: check { always (all s: S | some s.g) } for 2 but 3 steps\nFactOnlyFirst: run { some R and after no k } for 2 but 2 steps\n"
+        }
+      },
+      "reference": {
+        "kind": "value",
+        "value": {
+          "FactOnlyFirst": true,
+          "SignatureFactKept": false,
+          "SignatureFactLater": false
+        }
+      },
+      "comparisons": [
+        {
+          "id": "ralloy",
+          "status": "matched",
+          "actual": {
+            "kind": "value",
+            "value": {
+              "FactOnlyFirst": true,
+              "SignatureFactKept": false,
+              "SignatureFactLater": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": {
         "id": "token",
         "input": {
           "source": "sig Node { edges: set Node }\none sig Token { var at: one Node }\nfact { always { Token.at' in Token.at.edges } }\nCycle: run { some n: Node | always { eventually { Token.at = n } } } for 3 but 4 steps\nVisitAll: run { #Node = 3 and (all n: Node | eventually { Token.at = n }) } for 3 but 3 steps\nVisitAllShort: run { #Node = 3 and (all n: Node | eventually { Token.at = n }) } for 3 but 2 steps\nStuck: run { no edges } for 3 but 4 steps\nReachable: check { all n: Node | Token.at = n implies always { Token.at in n.*edges } } for 3 but 4 steps\nUnreachable: check { all n: Node | Token.at = n implies always { Token.at in n.^edges } } for 3 but 4 steps\n"

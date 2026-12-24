@@ -133,13 +133,12 @@ fn evaluate(
         if signature.var
             || module.signatures.iter().any(|child| {
                 child.var
-                    && child
-                        .parent
-                        .as_ref()
-                        .is_some_and(|(_, parent)| *parent == signature.name)
+                    && child.parent.as_ref().is_some_and(|(kind, parent)| {
+                        *kind == Parent::Extends && *parent == signature.name
+                    })
             })
         {
-            // Checked state by state.
+            // Checked state by state, by `var_hierarchy`.
             continue;
         }
         let children: Vec<u64> = module

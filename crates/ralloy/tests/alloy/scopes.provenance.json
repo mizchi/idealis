@@ -25,6 +25,26 @@
       "sha256": "d63c23e770ca76a550c5f57b96a85318f065ddad73b2f6d23d0277d3d85248d3"
     },
     {
+      "id": "raised-by-one",
+      "sha256": "5f89ad5ba5a73e1d2991057e824acc292c970718cae610f374c79873053eb85e"
+    },
+    {
+      "id": "raised-by-order",
+      "sha256": "504eb5d709bd93f3a323b81c49346c33079a951d89a22a7f542bb08874c157b5"
+    },
+    {
+      "id": "raised-nested",
+      "sha256": "0bc4ecacf8e4bdf8fa9a4f25728fde17edbce51116ba1c4253190794ad85cf99"
+    },
+    {
+      "id": "raised-parent",
+      "sha256": "4057956b143e36706726603f3d12bdf21973666600f6599043755e4136dd9959"
+    },
+    {
+      "id": "raised-siblings",
+      "sha256": "77161d8bdc50f3da5f7181703800d3ed6df009772103aabbbecddd2a1c1ea412"
+    },
+    {
       "id": "remainder",
       "sha256": "3b8bbbc2d4a901fe33245e1874353e663e6bb4cab287aeb8aed90cb0357f3236"
     }

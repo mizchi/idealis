@@ -277,6 +277,15 @@ run {} for 3 but 2 C, 3 steps";
         let states: Vec<State> = trace.iter().map(|state| &state[..]).collect();
         assert_eq!(status(scoped, &traced(atoms, &[], &states)), expected);
     }
+    // A var subset signature leaves a static parent to the static checks:
+    // its extends children still cover it (CodeRabbit on #414).
+    let subset = "abstract sig A {} sig B extends A {} var sig V in A {}
+run {} for 1 but 1 steps";
+    for (b, expected) in [(&["a"][..], valid), (&[][..], declaration)] {
+        let atoms: &[(&str, &[&str])] = &[("A", &["a"]), ("B", b), ("V", &[])];
+        let states: &[State] = &[&[("V", &[])]];
+        assert_eq!(status(subset, &traced(atoms, &[], states)), expected);
+    }
     // A static field of a var signature keeps its owner in every state.
     let field = "sig T {} var sig V { f: lone T } run {} for 2 but 3 steps";
     let atoms: &[(&str, &[&str])] = &[("T", &["t"]), ("V", &["v"])];
