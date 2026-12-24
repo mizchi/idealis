@@ -1,0 +1,208 @@
+/// The splitting search over difference logic, in the exact order of the Rust version: the first
+/// alternative of a disjunction first, the others kept as copies of the state. Work, branches and
+/// relaxations are counted at the same points, so a budget runs out at the same step.
+namespace smt
+
+/// The counters of one solve and the work it may spend.
+@derive(Copy, Eq, Show)
+pub struct Stats {
+    limit: u32
+    work: u32 = 0
+    branches: u64 = 0
+    relaxations: u32 = 0
+}
+
+/// The work budget ran out.
+@derive(Copy)
+pub struct OutOfWork {}
+
+@inline
+pub fn Stats.tick(mut s: Stats) fails { OutOfWork } {
+    if s.work == s.limit { fail OutOfWork {} }
+    s.work += 1
+}
+
+@derive(Copy, Eq, Show)
+pub enum Status { Sat, Unsat, Unknown }
+
+/// An answer with its model. `reason` says why the status is unknown.
+@derive(Eq)
+pub struct Solution {
+    status: Status
+    reason: str = ""
+    /// Integer symbols by declaration index, in name order.
+    values: Vec<(u64, smt.num.Num)> = []
+    booleans: Vec<(u64, bool)> = []
+    stats: Stats
+}
+
+/// A formula that must hold (`positive`) or fail.
+@derive(Copy)
+pub struct Goal {
+    formula: smt.formula.Ref
+    positive: bool
+}
+
+namespace smt.search
+
+@derive(Copy, Eq)
+priv enum Truth { Open, True, False }
+
+priv struct State {
+    todo: Vec<smt.Goal>
+    /// Indices into the edge table.
+    edges: Vec<u64>
+    booleans: Vec<Truth>
+}
+
+/// The anchors, then each edge or complement the search has met.
+priv struct Table {
+    edges: Vec<smt.formula.Edge>
+    /// Per formula and polarity, one more than the index of its edge, or 0.
+    slots: Vec<u64>
+}
+
+priv fn edge_index(mut table: Table, goal: smt.Goal, edge: smt.formula.Edge) -> u64 {
+    let slot = goal.formula.at * 2 + (if goal.positive { 1u64 } else { 0u64 })
+    if table.slots[slot] == 0 {
+        table.edges.push(if goal.positive { edge.clone() } else { edge.complement() })
+        table.slots[slot] = table.edges.len()
+    }
+    table.slots[slot] - 1
+}
+
+/// Shortest distances by Bellman-Ford over every edge in every pass, or `.None` when the edges
+/// have a negative cycle.
+priv fn distances(
+    nodes: u64,
+    table: Vec<smt.formula.Edge>,
+    edges: Vec<u64>,
+    mut stats: smt.Stats,
+) -> Option<Vec<smt.num.Num>> fails { smt.OutOfWork } {
+    let values: Vec<smt.num.Num> = Vec.filled(nodes, smt.num.Num.Small(0))
+    for _ in 0..nodes {
+        let changed = false
+        for index in edges {
+            stats.tick()?
+            stats.relaxations += 1
+            let candidate = values[table[index].from].add(table[index].bound)
+            let to = table[index].to
+            if candidate < values[to] {
+                values[to] = candidate
+                changed = true
+            }
+        }
+        if !changed { return .Some(values) }
+    }
+    .None
+}
+
+priv fn push_all(mut todo: Vec<smt.Goal>, children: Vec<smt.formula.Ref>, from: u64, positive: bool) {
+    let i = children.len()
+    while i > from {
+        i -= 1
+        todo.push(smt.Goal { formula: children[i], positive })
+    }
+}
+
+/// A constraint outside difference logic, which this search does not decide.
+@derive(Copy)
+priv struct Linear {}
+
+/// Decides every goal of `state`, leaving the other alternatives on `stack`; false when the
+/// goals contradict one another before the integers are looked at.
+priv fn expand(
+    arena: smt.formula.Arena,
+    mut state: State,
+    mut stack: Vec<State>,
+    mut table: Table,
+    mut stats: smt.Stats,
+) -> bool fails { smt.OutOfWork, Linear } {
+    while (try state.todo.pop()).ok() is .Some(goal) {
+        stats.tick()?
+        match arena.at(goal.formula) {
+            .Constant(value) => if value != goal.positive { return false },
+            .Boolean(slot) => {
+                let wanted: Truth = if goal.positive { .True } else { .False }
+                if state.booleans[slot] != Truth.Open && state.booleans[slot] != wanted { return false }
+                state.booleans[slot] = wanted
+            },
+            .Edge(edge) => state.edges.push(edge_index(mut table, goal, edge)),
+            .Linear(_) => fail Linear {},
+            .Not(inner) => state.todo.push(smt.Goal { formula: inner, positive: !goal.positive }),
+            .And(children) | .Or(children) => {
+                if (arena.at(goal.formula) is .And(_)) == goal.positive {
+                    push_all(mut state.todo, children, 0, goal.positive)
+                    continue
+                }
+                if children.len() == 0 { return false }
+                let i = children.len()
+                while i > 1 {
+                    i -= 1
+                    let other = state.clone()
+                    other.todo.push(smt.Goal { formula: children[i], positive: goal.positive })
+                    stack.push(other)
+                    stats.branches += 1
+                }
+                state.todo.push(smt.Goal { formula: children[0], positive: goal.positive })
+            },
+            .Iff(left, right) => {
+                let other = state.clone()
+                other.todo.push(smt.Goal { formula: right, positive: !goal.positive })
+                other.todo.push(smt.Goal { formula: left, positive: false })
+                stack.push(other)
+                stats.branches += 1
+                state.todo.push(smt.Goal { formula: right, positive: goal.positive })
+                state.todo.push(smt.Goal { formula: left, positive: true })
+            },
+        }
+    }
+    true
+}
+
+priv fn search(
+    arena: smt.formula.Arena,
+    declarations: smt.compile.Declarations,
+    anchors: Vec<smt.formula.Edge>,
+    goals: Vec<smt.Goal>,
+    mut stats: smt.Stats,
+) -> Option<smt.Solution> fails { smt.OutOfWork, Linear } {
+    let table = Table { edges: anchors.clone(), slots: Vec.filled(arena.len() * 2, 0u64) }
+    let stack: Vec<State> = [State {
+        todo: goals.clone(),
+        edges: Vec.from_fn(anchors.len()) { i => i },
+        booleans: Vec.filled(declarations.booleans, Truth.Open),
+    }]
+    while (try stack.pop()).ok() is .Some(state) {
+        if !expand(arena, mut state, mut stack, mut table, mut stats)? { continue }
+        let .Some(found) = distances(declarations.integers + 1, table.edges, state.edges, mut stats)?
+        else { continue }
+        let answer = smt.Solution { status: .Sat, stats }
+        for at in declarations.sorted {
+            match declarations.variables[at] {
+                .Int(slot) => answer.values.push((at, found[slot].sub(found[0]))),
+                .Bool(slot) => answer.booleans.push((at, state.booleans[slot] == Truth.True)),
+            }
+        }
+        return .Some(answer)
+    }
+    .None
+}
+
+/// Whether every goal can hold together with the anchors, within the work of `max_work`.
+pub fn solve(
+    arena: smt.formula.Arena,
+    declarations: smt.compile.Declarations,
+    anchors: Vec<smt.formula.Edge>,
+    goals: Vec<smt.Goal>,
+    max_work: u32,
+) -> smt.Solution {
+    let stats = smt.Stats { limit: max_work }
+    let found = try {
+        search(arena, declarations, anchors, goals, mut stats)?
+    } catch {
+        smt.OutOfWork {} => return smt.Solution { status: .Unknown, reason: "work", stats },
+        Linear {} => return smt.Solution { status: .Unknown, reason: "linear", stats },
+    }
+    found ?? smt.Solution { status: .Unsat, stats }
+}

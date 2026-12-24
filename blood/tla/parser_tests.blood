@@ -1,0 +1,99 @@
+namespace tla
+
+/// The operators of an expression with every application in parentheses.
+priv fn put(mut out: str, a: Arena, e: Ref) {
+    match a.node(e) {
+        .Number(n) => out.push("$n"),
+        .Identifier(name) => out.push(name),
+        .Prime(inner) => {
+            put(mut out, a, inner)
+            out.push("'")
+        },
+        .Apply { operator, args } => {
+            out.push("($operator")
+            for x in args {
+                out.push(" ")
+                put(mut out, a, x)
+            }
+            out.push(")")
+        },
+        .And { operands, .. } => put_all(mut out, a, "and", operands),
+        .Or { operands, .. } => put_all(mut out, a, "or", operands),
+        .Tuple(items) => put_all(mut out, a, "tuple", items),
+        _ => out.push("?"),
+    }
+}
+
+priv fn put_all(mut out: str, a: Arena, name: str, items: Vec<Ref>) {
+    out.push("($name")
+    for x in items {
+        out.push(" ")
+        put(mut out, a, x)
+    }
+    out.push(")")
+}
+
+priv fn shape(source: str) -> str fails { Error } {
+    let parsed = parse_expression(source, false)?
+    let out = ""
+    put(mut out, parsed.arena, parsed.root)
+    out
+}
+
+/// The kind and the place of the error in `source`, or `none`.
+priv fn refusal(source: str) -> str {
+    try {
+        let _ = parse_expression(source, false)?
+        "none"
+    } catch {
+        Error { kind, location, .. } => "$kind ${location.line}:${location.column}",
+    }
+}
+
+test "operators bind by their precedence" {
+    let cases: Vec<(str, str)> = [
+        ("a + b * c", "(+ a (* b c))"),
+        ("a - b - c", "(- (- a b) c)"),
+        ("x' = y + 1", "(= x' (+ y 1))"),
+        ("p => q \\/ r", "(=> p (or q r))"),
+        ("a .. b + 1", "(.. a (+ b 1))"),
+    ]
+    for (source, expected) in cases { assert shape(source)? == expected }
+}
+
+test "a bulleted list ends where a line starts left of its bullets or at them" {
+    let nested = "/\\ a\n/\\ \\/ b\n   \\/ c\n/\\ d"
+    assert shape(nested)? == "(and a (or b c) d)"
+    let inner = "\\/ /\\ a\n   /\\ b\n\\/ c"
+    assert shape(inner)? == "(or (and a b) c)"
+    let same = "/\\ /\\ a\n   /\\ b\n/\\ c"
+    assert shape(same)? == "(and (and a b) c)"
+    // The operator on the second line is right of the bullets, so it goes on with the operand.
+    assert shape("/\\ a\n   + b\n/\\ c")? == "(and (+ a b) c)"
+}
+
+test "operators without an order between them need parentheses" {
+    assert refusal("a = b = c") != "none"
+    assert refusal("p => q => r") != "none"
+    assert refusal("a /\\ b \\/ c") != "none"
+    assert refusal("a /\\ (b \\/ c)") == "none"
+}
+
+test "an error tells its place" {
+    assert refusal("a +") == "syntax 1:4"
+    assert refusal("a\n  )") == "syntax 2:3"
+}
+
+test "nesting is bounded" {
+    let deep = ""
+    for _ in 0..100 { deep.push("(") }
+    deep.push("a")
+    for _ in 0..100 { deep.push(")") }
+    assert refusal(deep).starts_with("unsupported ")
+}
+
+test "a configuration" {
+    let c = parse_config("\\* comment\nCONSTANTS N = 3\n  Nat <- Small\nINIT Init\nNEXT Next\nINVARIANTS A B\nCHECK_DEADLOCK FALSE\n")?
+    assert c.invariants == ["A", "B"]
+    assert !c.check_deadlock
+}

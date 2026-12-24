@@ -1,0 +1,7 @@
+/// Reads JSONL requests from stdin and writes one reply per line.
+namespace smt
+
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    let engine = protocol.Engine.new()
+    jsonl.serve { out, line => engine.dispatch(mut out, line) }
+}

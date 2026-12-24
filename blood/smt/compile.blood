@@ -1,0 +1,718 @@
+/// Commands and terms: from s-expressions to declarations and formulas.
+///
+/// Integer constants that an assertion fixes are substituted before the terms are read, so a
+/// product with one of them stays linear. Integer `ite` becomes guarded alternatives.
+namespace smt.compile
+
+@derive(Copy)
+pub enum Variable {
+    Int(u64)
+    Bool(u64)
+}
+
+/// The declared symbols, in declaration order.
+pub struct Declarations {
+    names: Vec<str>
+    variables: Vec<Variable>
+    /// Declaration indices in the order of their names.
+    sorted: Vec<u64>
+    integers: u64
+    booleans: u64
+    priv index: Map<str, u64>
+}
+
+pub fn Declarations.find(d: Declarations, name: str) -> Option<u64> { d.index.lookup_str(name) }
+
+/// A parsed assertion with the number of declarations before it.
+pub struct Asserted {
+    node: smt.syntax.Node
+    visible: u64
+}
+
+/// The integer constant each declaration is fixed to. `order` lists the fixed ones as they were
+/// found, so that a scope can undo the later ones.
+pub struct Constants {
+    values: Vec<Option<smt.num.Num>>
+    order: Vec<u64>
+}
+
+pub fn Constants.new(declarations: Declarations) -> Constants {
+    Constants { values: Vec.filled(declarations.names.len(), Option<smt.num.Num>.None), order: [] }
+}
+
+pub fn Constants.truncate(mut c: Constants, len: u64) {
+    for i in len..c.order.len() { c.values[c.order[i]] = .None }
+    c.order.truncate(len)
+}
+
+pub struct Context {
+    declarations: Declarations
+    assertions: Vec<Asserted>
+}
+
+priv fn refuse(code: str, message: str) -> smt.Error {
+    smt.Error { code: code.clone(), message: message.clone() }
+}
+
+const RESERVED: [str; 18] = [
+    "true", "false", "let", "and", "or", "not", "xor", "ite", "=>", "=", "distinct", "+", "-", "*",
+    "<", ">", "<=", ">=",
+]
+
+/// A name that a declaration or a `let` may bind.
+priv fn binding_name(node: smt.syntax.Node) -> view str fails { smt.Error } {
+    let value: view str = node.symbol()?
+    let reserved = value.len() == 0
+        || (node is .Atom(_, quoted) && !quoted && smt.syntax.is_digit(value.byte(0)))
+    for word in RESERVED { reserved = reserved || value == word }
+    if reserved { fail refuse("unsupported", "reserved declaration/binding name") }
+    value
+}
+
+priv struct Reader {
+    names: Vec<str>
+    variables: Vec<Variable>
+    index: Map<str, u64>
+    integers: u64
+    booleans: u64
+    logic: bool
+    checked: bool
+}
+
+priv fn read_logic(mut r: Reader, command: Vec<smt.syntax.Node>, asserted: bool) fails { smt.Error } {
+    if r.logic || r.names.len() > 0 || asserted || command.len() != 2 {
+        fail refuse("syntax", "set-logic position/arity")
+    }
+    let logic: view str = command[1].symbol()?
+    if logic != "QF_IDL" && logic != "QF_LIA" { fail refuse("unsupported", "logic") }
+    r.logic = true
+}
+
+priv fn read_declaration(
+    mut r: Reader,
+    command: Vec<smt.syntax.Node>,
+    constant: bool,
+    limits: smt.Limits,
+) fails { smt.Error } {
+    if constant {
+        if command.len() != 3 { fail refuse("syntax", "declaration arity") }
+    } else if command.len() != 4 || command[2].list()?.len() > 0 {
+        fail refuse("unsupported", "only zero-argument functions")
+    }
+    let name: view str = binding_name(command[1])?
+    let sort: view str = command[command.len() - 1].symbol()?
+    let variable: Variable = if sort == "Int" {
+        r.integers += 1
+        Variable.Int(r.integers)
+    } else if sort == "Bool" {
+        r.booleans += 1
+        Variable.Bool(r.booleans - 1)
+    } else {
+        fail refuse("unsupported", "sort")
+    }
+    if r.index.contains_str(name) { fail refuse("type", "duplicate declaration") }
+    r.index.insert(name.to_owned(), r.names.len())
+    r.names.push(name.to_owned())
+    r.variables.push(variable)
+    if r.names.len() > limits.declarations {
+        fail refuse("resource", "more than ${limits.declarations} declarations")
+    }
+}
+
+/// Reads the commands of one check: declarations, assertions and an optional final `check-sat`.
+pub fn commands(move nodes: Vec<smt.syntax.Node>, limits: smt.Limits) -> Context fails { smt.Error } {
+    let r = Reader {
+        names: [], variables: [], index: Map.new(), integers: 0, booleans: 0, logic: false, checked: false,
+    }
+    let assertions: Vec<Asserted> = []
+    for node in move nodes {
+        if r.checked { fail refuse("unsupported", "commands after check-sat") }
+        let command = node.list()?
+        let operator: view str = smt.syntax.head(command, "expected command")?
+        if operator == "set-logic" {
+            read_logic(mut r, command, assertions.len() > 0)?
+        } else if operator == "set-option" {
+            if command.len() != 3
+                || command[1].symbol()? != ":produce-models"
+                || !command[2].is_word("true")
+            {
+                fail refuse("unsupported", "option")
+            }
+        } else if operator == "declare-const" || operator == "declare-fun" {
+            read_declaration(mut r, command, operator == "declare-const", limits)?
+        } else if operator == "assert" {
+            if command.len() != 2 { fail refuse("syntax", "assert arity") }
+            assertions.push(Asserted { node: command[1].clone(), visible: r.names.len() })
+        } else if operator == "check-sat" {
+            if command.len() != 1 { fail refuse("syntax", "check-sat arity") }
+            r.checked = true
+        } else {
+            fail refuse("unsupported", "command $operator")
+        }
+    }
+    let Reader { names, variables, index, integers, booleans, .. } = move r
+    let sorted: Vec<u64> = Vec.from_fn(names.len()) { i => i }
+    sorted.sort_by { a, b => names[a].cmp(names[b]) }
+    Context {
+        declarations: Declarations { names, variables, sorted, integers, booleans, index },
+        assertions,
+    }
+}
+
+/// The value of a numeral, or of `+`, `-` and `*` over numerals.
+priv fn constant(node: smt.syntax.Node) -> Option<smt.num.Num> {
+    match node {
+        .Atom(value, quoted) => {
+            if quoted || value.len() == 0 { return .None }
+            for i in 0..value.len() {
+                if !smt.syntax.is_digit(value.byte(i)) { return .None }
+            }
+            if value.len() > 1 && value.byte(0) == '0' { return .None }
+            (try smt.num.Num.parse(value)).ok()
+        },
+        .List(parts) => {
+            if parts.len() < 2 { return .None }
+            let .Atom(operator, quoted) = parts[0] else { return .None }
+            if quoted { return .None }
+            if operator != "+" && operator != "-" && operator != "*" { return .None }
+            let result = constant(parts[1])?
+            if operator == "-" && parts.len() == 2 { return .Some(result.neg()) }
+            if operator != "-" && parts.len() < 3 { return .None }
+            for i in 2..parts.len() {
+                let value = constant(parts[i])?
+                result = if operator == "*" {
+                    result.mul(value)
+                } else if operator == "+" {
+                    result.add(value)
+                } else {
+                    result.sub(value)
+                }
+            }
+            .Some(result)
+        },
+    }
+}
+
+/// Fixes the integer symbols that `node` equates with a constant unconditionally and that nothing
+/// fixed before: the first assertion wins.
+priv fn collect(
+    node: smt.syntax.Node,
+    declarations: Declarations,
+    visible: u64,
+    mut constants: Constants,
+) {
+    let .List(parts) = node else { return }
+    if parts.len() == 0 { return }
+    if parts[0].is_word("and") {
+        for i in 1..parts.len() { collect(parts[i], declarations, visible, mut constants) }
+    }
+    if parts.len() != 3 || !parts[0].is_word("=") { return }
+    for side in 1u64..3 {
+        if parts[side] is .Atom(name, _) && declarations.find(name) is .Some(at)
+            && declarations.variables[at] is .Int(_) && at < visible && constants.values[at] is .None
+        {
+            if constant(parts[3 - side]) is .Some(value) {
+                constants.values[at] = .Some(value)
+                constants.order.push(at)
+            }
+        }
+    }
+}
+
+pub fn bind_constants(assertion: Asserted, declarations: Declarations, mut constants: Constants) {
+    collect(assertion.node, declarations, assertion.visible, mut constants)
+}
+
+/// Whether an atom of `node` names a symbol fixed after the first `known` constants.
+pub fn mentions(
+    node: smt.syntax.Node,
+    declarations: Declarations,
+    constants: Constants,
+    known: u64,
+) -> bool {
+    match node {
+        .Atom(value, _) => {
+            let .Some(at) = declarations.find(value) else { return false }
+            for i in known..constants.order.len() {
+                if constants.order[i] == at { return true }
+            }
+            false
+        },
+        .List(parts) => {
+            for part in parts {
+                if mentions(part, declarations, constants, known) { return true }
+            }
+            false
+        },
+    }
+}
+
+/// The edges that hold each fixed symbol at its value, in the order of the names.
+pub fn anchors(declarations: Declarations, constants: Constants) -> Vec<smt.formula.Edge> {
+    let edges: Vec<smt.formula.Edge> = []
+    for at in declarations.sorted {
+        if constants.values[at] is .Some(value) && declarations.variables[at] is .Int(slot) {
+            edges.push(smt.formula.Edge { from: 0, to: slot, bound: value.clone() })
+            edges.push(smt.formula.Edge { from: slot, to: 0, bound: value.neg() })
+        }
+    }
+    edges
+}
+
+/// `constant + sum of products`, the products by slot and none of them zero.
+priv struct Linear {
+    constant: smt.num.Num
+    products: Vec<smt.formula.Product>
+}
+
+priv fn literal(move value: smt.num.Num) -> Linear { Linear { constant: value, products: [] } }
+
+priv fn scaled(l: Linear, by: smt.num.Num) -> Linear {
+    let products: Vec<smt.formula.Product> = []
+    for p in l.products {
+        let factor = p.factor.mul(by)
+        if !factor.is_zero() { products.push(smt.formula.Product { slot: p.slot, factor }) }
+    }
+    Linear { constant: l.constant.mul(by), products }
+}
+
+/// `a + sign * b`.
+priv fn combined(a: Linear, b: Linear, sign: smt.num.Num) -> Linear {
+    let products: Vec<smt.formula.Product> = []
+    let i: u64 = 0
+    let j: u64 = 0
+    while i < a.products.len() || j < b.products.len() {
+        let left = i < a.products.len()
+            && (j == b.products.len() || a.products[i].slot <= b.products[j].slot)
+        let right = j < b.products.len()
+            && (i == a.products.len() || b.products[j].slot <= a.products[i].slot)
+        let slot = if left { a.products[i].slot } else { b.products[j].slot }
+        let factor = if left { a.products[i].factor.clone() } else { smt.num.Num.Small(0) }
+        if right { factor = factor.add(b.products[j].factor.mul(sign)) }
+        if left { i += 1 }
+        if right { j += 1 }
+        if !factor.is_zero() { products.push(smt.formula.Product { slot, factor }) }
+    }
+    Linear { constant: a.constant.add(b.constant.mul(sign)), products }
+}
+
+/// An integer term: under each guard, a value. Exactly one guard holds.
+priv struct Case {
+    guard: smt.formula.Ref
+    value: Linear
+}
+
+priv enum Term {
+    Int(Vec<Case>)
+    Bool(smt.formula.Ref)
+}
+
+priv fn boolean(t: Term) -> smt.formula.Ref fails { smt.Error } {
+    match t {
+        .Bool(r) => r,
+        .Int(_) => fail refuse("type", "expected Bool"),
+    }
+}
+
+priv fn integer(t: Term) -> view Vec<Case> fails { smt.Error } {
+    match t {
+        .Int(cases) => cases,
+        .Bool(_) => fail refuse("type", "expected Int"),
+    }
+}
+
+priv struct Local {
+    name: str
+    term: Term
+}
+
+/// What stays the same while one assertion is compiled.
+@derive(Copy)
+priv struct Env {
+    declarations: view Declarations
+    constants: view Constants
+    visible: u64
+    linear: bool
+}
+
+@derive(Copy)
+priv enum Arithmetic { Add, Sub, Mul }
+
+priv fn arithmetic(op: Arithmetic, a: Linear, b: Linear) -> Linear fails { smt.Error } {
+    match op {
+        .Add => combined(a, b, .Small(1)),
+        .Sub => combined(a, b, .Small(-1)),
+        .Mul => if a.products.len() == 0 {
+            scaled(b, a.constant)
+        } else if b.products.len() == 0 {
+            scaled(a, b.constant)
+        } else {
+            fail refuse("unsupported", "nonlinear multiplication")
+        },
+    }
+}
+
+priv fn guard_alternatives(count: u64) fails { smt.Error } {
+    if count > 256 { fail refuse("resource", "integer alternatives exceed 256") }
+}
+
+priv fn combine(
+    mut arena: smt.formula.Arena,
+    op: Arithmetic,
+    a: Vec<Case>,
+    b: Vec<Case>,
+) -> Vec<Case> fails { smt.Error } {
+    guard_alternatives(a.len() * b.len())?
+    let cases: Vec<Case> = []
+    for left in a {
+        for right in b {
+            let guard = arena.all([left.guard, right.guard])
+            cases.push(Case { guard, value: arithmetic(op, left.value, right.value)? })
+        }
+    }
+    cases
+}
+
+/// Whether the products are `c * to - c * from`, or one of the two.
+priv fn is_difference(products: Vec<smt.formula.Product>) -> bool {
+    products.len() < 2 || (products.len() == 2 && products[0].factor == products[1].factor.neg())
+}
+
+/// `left <= right`, or `left < right` when `strict`.
+priv fn inequality(
+    env: Env,
+    mut arena: smt.formula.Arena,
+    left: Linear,
+    right: Linear,
+    strict: bool,
+) -> smt.formula.Ref fails { smt.Error } {
+    let sum = combined(left, right, .Small(-1))
+    let raw = if strict { sum.constant.complement() } else { sum.constant.neg() }
+    if env.linear && !is_difference(sum.products) {
+        // Divided by the gcd of the factors, the bound rounds down: `2x - 2y <= 1` is
+        // `x - y <= 0` over the integers.
+        let divisor = smt.num.Num.Small(0)
+        for p in sum.products { divisor = divisor.gcd(p.factor) }
+        let terms: Vec<smt.formula.Product> = []
+        for p in sum.products {
+            terms.push(smt.formula.Product { slot: p.slot, factor: p.factor.quot(divisor) })
+        }
+        return arena.add(.Linear(smt.formula.Inequality { terms, bound: raw.div_floor(divisor) }))
+    }
+    let scale = if sum.products.len() > 0 { sum.products[0].factor.abs() } else { smt.num.Num.Small(1) }
+    let bound = raw.div_floor(scale)
+    let from: u64 = 0
+    let to: u64 = 0
+    for p in sum.products {
+        if to == 0 && p.factor == scale {
+            to = p.slot
+        } else if from == 0 && p.factor == scale.neg() {
+            from = p.slot
+        } else {
+            fail refuse(
+                "unsupported",
+                "constraint is not integer difference logic after constant substitution",
+            )
+        }
+    }
+    if from == 0 && to == 0 { return arena.add(.Constant(!bound.is_neg())) }
+    arena.add(.Edge(smt.formula.Edge { from, to, bound }))
+}
+
+@derive(Copy)
+priv enum Relation { Equal, AtMost, Below }
+
+priv fn relate(
+    env: Env,
+    mut arena: smt.formula.Arena,
+    relation: Relation,
+    a: Linear,
+    b: Linear,
+) -> smt.formula.Ref fails { smt.Error } {
+    match relation {
+        .AtMost => inequality(env, mut arena, a, b, false)?,
+        .Below => inequality(env, mut arena, a, b, true)?,
+        .Equal => {
+            let up = inequality(env, mut arena, a, b, false)?
+            let down = inequality(env, mut arena, b, a, false)?
+            arena.add(.And([up, down]))
+        },
+    }
+}
+
+/// The relation between two guarded integers: some pair of alternatives whose guards and values
+/// all hold.
+priv fn compare(
+    env: Env,
+    mut arena: smt.formula.Arena,
+    relation: Relation,
+    a: Vec<Case>,
+    b: Vec<Case>,
+) -> smt.formula.Ref fails { smt.Error } {
+    guard_alternatives(a.len() * b.len())?
+    let choices: Vec<smt.formula.Ref> = []
+    for left in a {
+        for right in b {
+            let holds = relate(env, mut arena, relation, left.value, right.value)?
+            choices.push(arena.all([left.guard, right.guard, holds]))
+        }
+    }
+    if choices.len() == 1 { choices[0] } else { arena.add(.Or(choices)) }
+}
+
+priv fn equality(
+    env: Env,
+    mut arena: smt.formula.Arena,
+    a: Term,
+    b: Term,
+) -> smt.formula.Ref fails { smt.Error } {
+    if a is .Bool(x) && b is .Bool(y) { return arena.add(.Iff(x, y)) }
+    if a is .Int(x) && b is .Int(y) { return compare(env, mut arena, .Equal, x, y)? }
+    fail refuse("type", "equality operands have different sorts")
+}
+
+priv fn atom(
+    env: Env,
+    mut arena: smt.formula.Arena,
+    locals: Vec<Local>,
+    node: smt.syntax.Node,
+    name: str,
+    quoted: bool,
+) -> Term fails { smt.Error } {
+    if !quoted {
+        if name == "true" || name == "false" { return .Bool(arena.add(.Constant(name == "true"))) }
+        let digits = true
+        for i in 0..name.len() { digits = digits && smt.syntax.is_digit(name.byte(i)) }
+        if digits {
+            let .Some(value) = constant(node) else { fail refuse("syntax", "invalid numeral") }
+            return .Int([Case { guard: arena.add(.Constant(true)), value: literal(move value) }])
+        }
+    }
+    let i = locals.len()
+    while i > 0 {
+        i -= 1
+        if locals[i].name == name { return locals[i].term.clone() }
+    }
+    let .Some(at) = env.declarations.find(name) else {
+        fail refuse("type", "undeclared symbol $name")
+    }
+    if at >= env.visible { fail refuse("type", "symbol $name declared after assertion") }
+    match env.declarations.variables[at] {
+        .Bool(slot) => .Bool(arena.add(.Boolean(slot))),
+        .Int(slot) => {
+            let value = match env.constants.values[at] {
+                .Some(fixed) => literal(fixed.clone()),
+                .None => Linear {
+                    constant: .Small(0),
+                    products: [smt.formula.Product { slot, factor: .Small(1) }],
+                },
+            }
+            .Int([Case { guard: arena.add(.Constant(true)), value }])
+        },
+    }
+}
+
+priv fn let_term(
+    env: Env,
+    mut arena: smt.formula.Arena,
+    mut locals: Vec<Local>,
+    parts: Vec<smt.syntax.Node>,
+    depth: u64,
+) -> Term fails { smt.Error } {
+    if parts.len() != 3 { fail refuse("syntax", "let arity") }
+    let fresh: Vec<Local> = []
+    let bindings = parts[1].list()?
+    for i in 0..bindings.len() {
+        let pair = bindings[i].list()?
+        if pair.len() != 2 { fail refuse("syntax", "let binding arity") }
+        let name: view str = binding_name(pair[0])?
+        for other in fresh {
+            if other.name == name { fail refuse("syntax", "duplicate let binding") }
+        }
+        let value = term(env, mut arena, mut locals, pair[1], depth + 1)?
+        fresh.push(Local { name: name.to_owned(), term: value })
+    }
+    let outer = locals.len()
+    locals.append_move(move fresh)
+    let body = term(env, mut arena, mut locals, parts[2], depth + 1)?
+    locals.truncate(outer)
+    body
+}
+
+priv fn implication(mut arena: smt.formula.Arena, values: Vec<smt.formula.Ref>) -> smt.formula.Ref {
+    let i = values.len() - 1
+    let result = values[i]
+    while i > 0 {
+        i -= 1
+        let without = arena.add(.Not(values[i]))
+        result = arena.add(.Or([without, result]))
+    }
+    result
+}
+
+priv fn exclusive(mut arena: smt.formula.Arena, values: Vec<smt.formula.Ref>) -> smt.formula.Ref {
+    let result = values[0]
+    for i in 1..values.len() {
+        let same = arena.add(.Iff(result, values[i]))
+        result = arena.add(.Not(same))
+    }
+    result
+}
+
+priv fn choice(mut arena: smt.formula.Arena, terms: Vec<Term>) -> Term fails { smt.Error } {
+    if terms.len() != 3 { fail refuse("type", "ite arity") }
+    let condition = boolean(terms[0])?
+    if terms[1] is .Bool(yes) && terms[2] is .Bool(no) {
+        let first = arena.add(.And([condition, yes]))
+        let without = arena.add(.Not(condition))
+        let second = arena.add(.And([without, no]))
+        return .Bool(arena.add(.Or([first, second])))
+    }
+    if terms[1] is .Int(yes) && terms[2] is .Int(no) {
+        guard_alternatives(yes.len() + no.len())?
+        let cases: Vec<Case> = []
+        for c in yes {
+            cases.push(Case { guard: arena.all([condition, c.guard]), value: c.value.clone() })
+        }
+        for c in no {
+            let without = arena.add(.Not(condition))
+            cases.push(Case { guard: arena.all([without, c.guard]), value: c.value.clone() })
+        }
+        return .Int(cases)
+    }
+    fail refuse("type", "ite branches have different sorts")
+}
+
+priv fn booleans(terms: Vec<Term>) -> Vec<smt.formula.Ref> fails { smt.Error } {
+    let values: Vec<smt.formula.Ref> = []
+    for t in terms { values.push(boolean(t)?) }
+    values
+}
+
+priv fn arithmetic_term(
+    mut arena: smt.formula.Arena,
+    operator: str,
+    terms: Vec<Term>,
+) -> Term fails { smt.Error } {
+    if terms.len() == 0 || (operator != "-" && terms.len() < 2) {
+        fail refuse("type", "arithmetic arity")
+    }
+    let result = integer(terms[0])?.to_owned()
+    if operator == "-" && terms.len() == 1 {
+        for c in mut result { c.value = scaled(c.value, .Small(-1)) }
+        return .Int(result)
+    }
+    let op: Arithmetic = if operator == "+" { .Add } else if operator == "-" { .Sub } else { .Mul }
+    for i in 1..terms.len() { result = combine(mut arena, op, result, integer(terms[i])?)? }
+    .Int(result)
+}
+
+priv fn equalities(
+    env: Env,
+    mut arena: smt.formula.Arena,
+    distinct: bool,
+    terms: Vec<Term>,
+) -> Term fails { smt.Error } {
+    if terms.len() < 2 { fail refuse("type", "equality arity") }
+    let parts: Vec<smt.formula.Ref> = []
+    for i in 0..terms.len() - 1 {
+        let end = if distinct { terms.len() } else { i + 2 }
+        for j in i + 1..end {
+            let equal = equality(env, mut arena, terms[i], terms[j])?
+            parts.push(if distinct { arena.add(.Not(equal)) } else { equal })
+        }
+    }
+    .Bool(arena.add(.And(parts)))
+}
+
+priv fn comparisons(
+    env: Env,
+    mut arena: smt.formula.Arena,
+    operator: str,
+    terms: Vec<Term>,
+) -> Term fails { smt.Error } {
+    if terms.len() < 2 { fail refuse("type", "comparison arity") }
+    for t in terms { let _ = integer(t)? }
+    let relation: Relation = if operator.len() == 1 { .Below } else { .AtMost }
+    let flipped = operator.byte(0) == '>'
+    let parts: Vec<smt.formula.Ref> = []
+    for i in 1..terms.len() {
+        let a = integer(terms[if flipped { i } else { i - 1 }])?
+        let b = integer(terms[if flipped { i - 1 } else { i }])?
+        parts.push(compare(env, mut arena, relation, a, b)?)
+    }
+    .Bool(arena.add(.And(parts)))
+}
+
+priv fn application(
+    env: Env,
+    mut arena: smt.formula.Arena,
+    mut locals: Vec<Local>,
+    parts: Vec<smt.syntax.Node>,
+    depth: u64,
+) -> Term fails { smt.Error } {
+    let operator: view str = smt.syntax.head(parts, "expected built-in operator")?
+    if parts.len() > 65 { fail refuse("resource", "operator arity exceeds 64") }
+    if operator == "let" { return let_term(env, mut arena, mut locals, parts, depth)? }
+    let terms: Vec<Term> = []
+    for i in 1..parts.len() { terms.push(term(env, mut arena, mut locals, parts[i], depth + 1)?) }
+    if operator == "+" || operator == "-" || operator == "*" {
+        return arithmetic_term(mut arena, operator, terms)?
+    }
+    if operator == "and" || operator == "or" {
+        if terms.len() == 0 { fail refuse("type", "Boolean application needs arguments") }
+        let values = booleans(terms)?
+        return .Bool(arena.add(if operator == "and" { .And(values) } else { .Or(values) }))
+    }
+    if operator == "not" {
+        if terms.len() != 1 { fail refuse("type", "not arity") }
+        let inner = boolean(terms[0])?
+        return .Bool(arena.add(.Not(inner)))
+    }
+    if operator == "=>" || operator == "xor" {
+        if terms.len() < 2 || terms.len() > 16 {
+            fail refuse("unsupported", "implication/xor arity requires 2..16")
+        }
+        let values = booleans(terms)?
+        return .Bool(if operator == "=>" {
+            implication(mut arena, values)
+        } else {
+            exclusive(mut arena, values)
+        })
+    }
+    if operator == "ite" { return choice(mut arena, terms)? }
+    if operator == "=" || operator == "distinct" {
+        return equalities(env, mut arena, operator == "distinct", terms)?
+    }
+    if operator == "<" || operator == "<=" || operator == ">" || operator == ">=" {
+        return comparisons(env, mut arena, operator, terms)?
+    }
+    fail refuse("unsupported", "operator $operator")
+}
+
+priv fn term(
+    env: Env,
+    mut arena: smt.formula.Arena,
+    mut locals: Vec<Local>,
+    node: smt.syntax.Node,
+    depth: u64,
+) -> Term fails { smt.Error } {
+    if depth > 32 { fail refuse("resource", "term nesting exceeds 32") }
+    match node {
+        .Atom(name, quoted) => atom(env, mut arena, locals, node, name, quoted)?,
+        .List(parts) => application(env, mut arena, mut locals, parts, depth)?,
+    }
+}
+
+/// Compiles an assertion under the constants fixed so far.
+pub fn formula(
+    mut arena: smt.formula.Arena,
+    declarations: Declarations,
+    constants: Constants,
+    assertion: Asserted,
+    linear: bool,
+) -> smt.formula.Ref fails { smt.Error } {
+    let env = Env { declarations, constants, visible: assertion.visible, linear }
+    let locals: Vec<Local> = []
+    boolean(term(env, mut arena, mut locals, assertion.node, 0)?)?
+}

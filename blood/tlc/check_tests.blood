@@ -1,0 +1,121 @@
+namespace tlc
+
+/// The outcome of checking a module: its verdict, states, depth, and the length of the trace.
+priv fn outcome(module: str, config: str) -> str {
+    try {
+        let sources: Vec<tla.Parsed<tla.Module>> = [tla.parse_module(module, false)?]
+        let m = build(sources, tla.parse_config(config)?)?
+        let limits = Limits { work: 10_000_000 }
+        let w = Machine.new(m.program, m.heap.clone(), limits.work, depth_for_stack(8_388_608))
+        let r = explore(m, mut w, limits)?
+        let verdict = match r.verdict {
+            .Complete => "complete",
+            .Assumption(n) => "assumption $n",
+            .Invariant(name) => "invariant $name",
+            .Property(name) => "property $name",
+            .Deadlock => "deadlock",
+        }
+        "$verdict, ${r.states} states, depth ${r.depth}, trace ${r.trace.len()}"
+    } catch {
+        Fault { kind, message } => "$kind: $message",
+        tla.Error { kind, message, .. } => "$kind: $message",
+    }
+}
+
+const PLAIN: str = "INIT Init\nNEXT Next\nINVARIANT Safe\n"
+
+/// A module with the variables `x` and `y`.
+priv fn module(init: str, next: str, safe: str) -> str {
+    "---- MODULE M ----\nEXTENDS Integers, Sequences, FiniteSets\nVARIABLES x, y\nInit == $init\nNext == $next\nSafe == $safe\n====\n"
+}
+
+test "verdicts" {
+    let start = "x = 0 /\\ y = 0"
+    let step = "x' = (x + 1) % 4 /\\ y' = y"
+    assert outcome(module(start, step, "x < 4"), PLAIN) == "complete, 4 states, depth 3, trace 0"
+    assert outcome(module(start, step, "x < 2"), PLAIN) == "invariant Safe, 3 states, depth 2, trace 3"
+    assert outcome(module(start, "x < 2 /\\ $step", "TRUE \\/ x = 0"), PLAIN) == "deadlock, 3 states, depth 2, trace 3"
+}
+
+test "no initial state and evaluation errors are not successes" {
+    assert outcome(module("x = 0 /\\ y \\in {}", "UNCHANGED <<x, y>>", "x = 0"), PLAIN).starts_with("input: ")
+    assert outcome(module("x = 0", "UNCHANGED <<x, y>>", "x = 0"), PLAIN).starts_with("evaluation: ")
+    assert outcome(module("x = 0 /\\ y = 0", "x' = x", "x = 0"), PLAIN).starts_with("evaluation: ")
+    assert outcome(module("x = 0 /\\ y = 0", "UNCHANGED <<x, y>>", "x = \"a\""), PLAIN).starts_with("evaluation: ")
+    assert outcome(module("x = 2147483647 /\\ y = 0", "x' = x + 1 /\\ y' = y", "x > 0"), PLAIN) == "evaluation: Integer overflow"
+}
+
+test "limits are not successes" {
+    let start = "x = 0 /\\ y = 0"
+    assert outcome(module(start, "x' = x + 1 /\\ y' = y", "x >= 0"), PLAIN).starts_with("budget: ")
+    let wide = "x' \\in 1 .. 200001 /\\ y' = y"
+    assert outcome(module(start, wide, "x >= 0"), PLAIN).starts_with("budget: ")
+    // Each step wraps the value once more.
+    assert outcome(module(start, "x' = <<x>> /\\ y' = y", "y = 0"), PLAIN).starts_with("budget: ")
+}
+
+test "recursion ends in a refusal, not in the native stack" {
+    let source = "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nRECURSIVE F(_), G(_)\nF(n) == 1 + F(n + 1)\nG(n) == {y \\in G(n + 1) : TRUE}\nInit == x = 0\nNext == x' = F(0)\nSafe == x \\in G(0)\n====\n"
+    assert outcome(source, PLAIN).starts_with("budget: Evaluation nests")
+    assert outcome(source, "INIT Init\nNEXT Next\n").starts_with("budget: Evaluation nests")
+}
+
+test "what is not supported is refused" {
+    let plain = module("x = 0 /\\ y = 0", "UNCHANGED <<x, y>>", "x = 0")
+    assert outcome(plain, "INIT Init\nNEXT Next\nSYMMETRY Safe\n") == "unsupported: SYMMETRY"
+    assert outcome(plain, "INIT Init\nNEXT Next\nVIEW Safe\n") == "unsupported: VIEW"
+    let temporal = plain.replace("Safe == x = 0", "Safe == []<>(x = 0)")
+    assert outcome(temporal, "INIT Init\nNEXT Next\nPROPERTY Safe\n").starts_with("unsupported: ")
+}
+
+test "random graphs against a search over a matrix" (seed: u64) {
+    let state = seed * 104_729 + 3
+    for _ in 0..30 {
+        let edges: Vec<Vec<u64>> = []
+        let table = ""
+        let nodes: u64 = 6
+        for from in 0..nodes {
+            let row: Vec<u64> = []
+            let members = ""
+            for to in 0..nodes {
+                state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407)
+                if (state >> 33) % 4 == 0 {
+                    members.push(if row.len() > 0 { ", $to" } else { "$to" })
+                    row.push(to)
+                }
+            }
+            table.push("${if from > 0 { ", " } else { "" }}{$members}")
+            edges.push(row)
+        }
+        // Distances by relaxing every edge as often as there are nodes.
+        let far: u64 = 99
+        let distance: Vec<u64> = Vec.filled(nodes, far)
+        distance[0] = 0
+        for _ in 0..nodes {
+            for from in 0..nodes {
+                for to in edges[from] {
+                    if distance[from] + 1 < distance[to] { distance[to] = distance[from] + 1 }
+                }
+            }
+        }
+        let reached: u64 = 0
+        let deepest: u64 = 0
+        for d in distance {
+            if d != far {
+                reached += 1
+                deepest = std.num.max(deepest, d)
+            }
+        }
+        let source = module("x = 0 /\\ y = 0", "y' \\in <<$table>>[y + 1] /\\ UNCHANGED x", "y # 5")
+        let all = outcome(source, "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n")
+        assert all == "complete, $reached states, depth $deepest, trace 0"
+        let safe = outcome(source, "${PLAIN}CHECK_DEADLOCK FALSE\n")
+        if distance[5] == far {
+            assert safe == all
+        } else {
+            // The shortest way there is found.
+            assert safe.starts_with("invariant Safe, ")
+            assert safe.ends_with(", depth ${distance[5]}, trace ${distance[5] + 1}")
+        }
+    }
+}

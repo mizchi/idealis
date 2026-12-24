@@ -1,0 +1,86 @@
+namespace smt
+
+/// Solves `source` by the splitting search and by clause learning, and expects them to agree.
+priv fn status_of(source: str) -> Status fails { Error } {
+    let session = Session.from_nodes(syntax.parse(source, Limits {})?, Limits {})?
+    let query = session.query([])?
+    let split = session.solve(query, 1_000_000).status
+    let learnt = session.learn(query, 1_000_000).status
+    if split != learnt { fail Error { code: "test", message: "the searches disagree" } }
+    split
+}
+
+test "difference constraints meet or form a negative cycle" {
+    let declared = "(declare-const x Int)(declare-const y Int)(declare-const z Int)"
+    assert status_of("$declared(assert (< x y z))(assert (<= z (+ x 2)))")? == Status.Sat
+    assert status_of("$declared(assert (< x y z))(assert (<= z (+ x 1)))")? == Status.Unsat
+}
+
+test "every Boolean operator" {
+    let declared = "(declare-const a Bool)(declare-const b Bool)(declare-const c Bool)"
+    assert status_of("$declared(assert (xor a b c))(assert (=> a b c))(assert (not c))")? == Status.Sat
+    assert status_of("$declared(assert (= a b))(assert (distinct a b))")? == Status.Unsat
+    assert status_of("$declared(assert (distinct a b c))")? == Status.Unsat
+    assert status_of("$declared(assert (ite a b c))(assert (not b))(assert (and a c))")? == Status.Unsat
+}
+
+test "an integer choice takes the value of its branch" {
+    let declared = "(declare-const x Int)(declare-const b Bool)"
+    assert status_of("$declared(assert (= x (ite b 3 5)))(assert (> x 4))(assert b)")? == Status.Unsat
+    assert status_of("$declared(assert (= x (ite b 3 5)))(assert (> x 4))")? == Status.Sat
+}
+
+test "a constant makes its product linear" {
+    let declared = "(declare-const x Int)(declare-const y Int)"
+    assert status_of("$declared(assert (= y (- 2)))(assert (< (* x y) (- 7)))(assert (< x 4))")? == Status.Unsat
+    assert (try status_of("$declared(assert (< (* x y) 7))"))
+        == Result<Status, Error>.Err(Error { code: "unsupported", message: "nonlinear multiplication" })
+}
+
+test "the budget runs out as unknown" {
+    let source = "(declare-const x Int)(assert (< x 3))"
+    let session = Session.from_nodes(syntax.parse(source, Limits {})?, Limits {})?
+    let query = session.query([])?
+    let answer = session.solve(query, 1)
+    assert answer.status == Status.Unknown
+    assert answer.reason == "work"
+    assert answer.stats.work == 1
+}
+
+test "scopes restore formulas compiled again for a constant" {
+    let session = Session.open(syntax.parse("(declare-const x Int)(declare-const y Int)", Limits {})?)?
+    session.assert_text("(< (+ x y) 5)") ?? ()
+    session.assert_text("(< x y)")?
+    session.push(1)?
+    // Binding y rewrites `x < y`.
+    session.assert_text("(= y 3)")?
+    session.assert_text("(= x 3)")?
+    assert session.check([], 1000)?.status == Status.Unsat
+    session.pop(1, false)?
+    session.assert_text("(= y 4)")?
+    session.assert_text("(= x 3)")?
+    assert session.check([], 1000)?.status == Status.Sat
+}
+
+test "a refused assertion leaves the context as it was" {
+    let session = Session.open(syntax.parse("(declare-const x Int)", Limits {})?)?
+    assert (try session.assert_text("(and (= x 3) (< x missing))")) is .Err(_)
+    session.assert_text("(= x 4)")?
+    assert session.check([], 1000)?.status == Status.Sat
+}
+
+test "assumptions hold for one check" {
+    let session = Session.open(syntax.parse("(declare-const b Bool)", Limits {})?)?
+    session.assert_text("b")?
+    let denied = Assumption { symbol: "b", positive: false }
+    assert session.check([denied], 1000)?.status == Status.Unsat
+    assert session.check([], 1000)?.status == Status.Sat
+}
+
+test "a script shares its budget" {
+    let script = Script.parse("(declare-const b Bool)(assert b)(check-sat)(check-sat)")?
+    let answers = script.solve(3)
+    assert answers.len() == 2
+    assert answers[0].status == Status.Sat
+    assert answers[1].status == Status.Unknown
+}

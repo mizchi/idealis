@@ -1,0 +1,223 @@
+/// The states that satisfy an initial predicate, or that a step can lead to.
+///
+/// A predicate is satisfied by taking it apart from left to right. The first equation or
+/// membership for a variable without a value assigns it, and what comes later is checked with that
+/// value. The conjuncts still to come are a list, so that each choice is followed to its end
+/// before the next one is made.
+namespace tlc
+
+/// Satisfies the conjuncts from `rest` on. Whether the search is over.
+priv fn Machine.proceed(mut m: Machine, p: Program, rest: u64) -> bool fails { Fault } {
+    if rest == 0 { return m.arrive(p)? }
+    let next = m.pending[rest]
+    m.satisfy(p, next.term, next.env, next.next)?
+}
+
+/// Keeps the state that has been put together.
+priv fn Machine.arrive(mut m: Machine, p: Program) -> bool fails { Fault } {
+    if m.probing { return true }
+    let target = if m.initial { m.state.view_of() } else { m.next.view_of() }
+    for i in 0..target.len() {
+        if target[i].is_none() { fail wrong("Variable ${p.variables[i]} is not assigned in a state") }
+    }
+    for v in target { m.found.push(v) }
+    m.count += 1
+    false
+}
+
+priv fn Machine.assigned(m: Machine, i: u64) -> Value { if m.initial { m.state[i] } else { m.next[i] } }
+
+priv fn Machine.put(mut m: Machine, i: u64, v: Value) {
+    if m.initial { m.state[i] = v } else { m.next[i] = v }
+}
+
+/// The variable that `term` could assign: `x` in an initial predicate, `x'` in an action.
+priv fn Machine.assignable(m: Machine, p: Program, term: Ref, env: u64) -> Option<u64> {
+    let at = m.follow(p, term, env)
+    if !m.initial {
+        let .Prime(inner) = p.term(at.term) else { return .None }
+        at = m.follow(p, inner, at.env)
+    }
+    let .Variable(i) = p.term(at.term) else { return .None }
+    if m.assigned(i).is_none() { .Some(i) } else { .None }
+}
+
+priv fn Machine.with(mut m: Machine, p: Program, i: u64, v: Value, rest: u64) -> bool fails { Fault } {
+    m.put(i, v)
+    let over = m.proceed(p, rest)?
+    m.put(i, NONE)
+    over
+}
+
+/// The variables of a subscript or an `UNCHANGED`, when it is made of nothing else.
+priv fn Machine.frame(m: Machine, p: Program, term: Ref, env: u64, mut found: Vec<u64>) -> bool {
+    let at = m.follow(p, term, env)
+    match p.term(at.term) {
+        .Variable(i) => {
+            found.push(i)
+            true
+        },
+        .Tuple(items) => {
+            for t in items {
+                if !m.frame(p, t, at.env, mut found) { return false }
+            }
+            true
+        },
+        _ => false,
+    }
+}
+
+priv fn Machine.unchanged(mut m: Machine, p: Program, term: Ref, env: u64, rest: u64) -> bool
+    fails { Fault }
+{
+    let variables: Vec<u64> = []
+    if m.initial || !m.frame(p, term, env, mut variables) {
+        let before = m.eval(p, term, env)?
+        let after = m.eval_primed(p, term, env)?
+        return if m.heap.equal(after, before)? { m.proceed(p, rest)? } else { false }
+    }
+    let set: Vec<u64> = []
+    let same = for i in variables {
+        let new = m.next[i]
+        if new.is_none() {
+            m.next[i] = m.state[i]
+            set.push(i)
+        } else if !m.heap.equal(new, m.state[i])? {
+            break false
+        }
+    } else {
+        true
+    }
+    let over = same && m.proceed(p, rest)?
+    for i in set { m.next[i] = NONE }
+    over
+}
+
+/// Satisfies `term` and then the conjuncts from `rest` on, in every way there is.
+pub fn Machine.satisfy(mut m: Machine, p: Program, term: Ref, env: u64, rest: u64) -> bool fails { Fault } {
+    m.begin(term)?
+    let mark = m.mark()
+    let waiting = m.pending.len()
+    let over = m.choices(p, term, env, rest)?
+    m.release(mark)
+    m.pending.truncate(waiting)
+    m.depth -= 1
+    over
+}
+
+priv fn Machine.choices(mut m: Machine, p: Program, term: Ref, env: u64, rest: u64) -> bool fails { Fault } {
+    let at = m.follow(p, term, env)
+    match p.term(at.term) {
+        .And(operands) => {
+            let next = rest
+            let i = operands.len()
+            while i > 0 {
+                i -= 1
+                m.pending.push(Pending { term: operands[i], env: at.env, next })
+                next = m.pending.len() - 1
+            }
+            m.proceed(p, next)?
+        },
+        .Or(operands) => {
+            for o in operands {
+                if m.satisfy(p, o, at.env, rest)? { return true }
+            }
+            false
+        },
+        .Quantifier { forall, bounds, body } => {
+            let c = m.cursor(p, bounds, at.env)?
+            if forall {
+                // One conjunct for each choice of the names, which stay bound together.
+                let steps: Vec<u64> = []
+                while m.advance(mut c, bounds, at.env)? is .Some(inside) {
+                    c.mark = m.mark()
+                    steps.push(inside)
+                }
+                let next = rest
+                while steps.try_pop() is .Some(inside) {
+                    m.pending.push(Pending { term: body, env: inside, next })
+                    next = m.pending.len() - 1
+                }
+                return m.proceed(p, next)?
+            }
+            while m.advance(mut c, bounds, at.env)? is .Some(inside) {
+                if m.satisfy(p, body, inside, rest)? { return true }
+            }
+            false
+        },
+        .If { condition, consequent, alternative } => {
+            let branch = if m.holds(p, condition, at.env)? { consequent } else { alternative }
+            m.satisfy(p, branch, at.env, rest)?
+        },
+        .Case { arms, other } => {
+            for arm in arms {
+                if m.holds(p, arm.condition, at.env)? { return m.satisfy(p, arm.body, at.env, rest)? }
+            }
+            let last = other ?? fail wrong("No condition of a CASE is true")
+            m.satisfy(p, last, at.env, rest)?
+        },
+        .Call { .. } | .CallLocal { .. } | .Let { .. } => {
+            let body = m.open(p, at.term, at.env)? ?? fail wrong("Expected a call")
+            m.satisfy(p, body.term, body.env, rest)?
+        },
+        .Unchanged(inner) => m.unchanged(p, inner, at.env, rest)?,
+        .Box { action, subscript } => {
+            if m.satisfy(p, action, at.env, rest)? { return true }
+            m.unchanged(p, subscript, at.env, rest)?
+        },
+        .Binary { op, left, right } if op == .Equal => {
+            if m.assignable(p, left, at.env) is .Some(i) {
+                let v = m.eval(p, right, at.env)?
+                return m.with(p, i, v, rest)?
+            }
+            if m.holds(p, at.term, at.env)? { m.proceed(p, rest)? } else { false }
+        },
+        .Binary { op, left, right } if op == .Member => {
+            if m.assignable(p, left, at.env) is .Some(i) {
+                let set = m.eval_set(p, right, at.env)?
+                for j in 0..m.heap.size(set) {
+                    if m.with(p, i, m.heap.item(set, j), rest)? { return true }
+                }
+                return false
+            }
+            if m.holds(p, at.term, at.env)? { m.proceed(p, rest)? } else { false }
+        },
+        // Evaluated under its name, a value is kept.
+        _ => if m.holds(p, term, env)? { m.proceed(p, rest)? } else { false },
+    }
+}
+
+/// Satisfies all of `terms`.
+pub fn Machine.satisfy_all(mut m: Machine, p: Program, terms: Vec<Ref>) -> bool fails { Fault } {
+    let next: u64 = 0
+    let waiting = m.pending.len()
+    let i = terms.len()
+    while i > 0 {
+        i -= 1
+        m.pending.push(Pending { term: terms[i], env: TOP_LEVEL, next })
+        next = m.pending.len() - 1
+    }
+    let over = m.proceed(p, next)?
+    m.pending.truncate(waiting)
+    over
+}
+
+/// Whether the action can be taken in the current state.
+pub fn Machine.enabled(mut m: Machine, p: Program, action: Ref, env: u64) -> bool fails { Fault } {
+    if m.primed { fail unsupported("ENABLED of the next state") }
+    let next: Vec<Value> = Vec.filled(m.next.len(), NONE)
+    std.mem.swap(mut m.next, mut next)
+    let probing = m.probing
+    let initial = m.initial
+    m.probing = true
+    m.initial = false
+    let outside = m.depends
+    let found = m.satisfy(p, action, env, 0)?
+    m.next = next
+    m.probing = probing
+    m.initial = initial
+    // The next states were tried here, and do not matter to anyone else.
+    m.depends = outside
+    m.depend(if initial { ON_NEXT } else { ON_STATE })
+    found
+}

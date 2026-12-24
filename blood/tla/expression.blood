@@ -1,0 +1,617 @@
+/// Expressions: operators by precedence, bulleted lists by column, and the bracketed forms.
+namespace tla.parser
+
+priv const EXACT: u64 = 9_007_199_254_740_991
+
+priv fn Parser.location(p: Parser, token: u64) -> tla.Location { p.tokens[token].location }
+
+/// An expression whose operators bind at least as tightly as `minimum`.
+pub fn Parser.expression(mut p: Parser, minimum: u64) -> tla.Ref fails { tla.Error } {
+    if p.depth >= tla.MAX_NESTING { fail p.unsupported("Expression nesting exceeds 64") }
+    let start = p.cursor
+    p.depth += 1
+    let e = p.operators(minimum)?
+    p.depth -= 1
+    if p.label_changes_precedence(e, minimum, start) {
+        fail p.error_at(start, "Label changes operator precedence. Add parentheses")
+    }
+    e
+}
+
+/// The lowest precedence of the operator that `e` applies without parentheses of its own.
+priv fn Parser.outer_precedence(p: Parser, e: tla.Ref) -> Option<u64> {
+    match p.arena.node(e) {
+        .Apply { operator, args } => {
+            if args.len() == 2 && infix(operator) is .Some(found) { return .Some(found.low) }
+            if args.len() == 1 && is_postfix(operator) { .Some(15) } else { .None }
+        },
+        .And { bulleted, .. } | .Or { bulleted, .. } => if bulleted { .None } else { .Some(3) },
+        .Prime(_) => .Some(15),
+        _ => .None,
+    }
+}
+
+/// Whether the label at `start` takes in an operator that would bind less tightly than the one
+/// before the label.
+priv fn Parser.label_changes_precedence(p: Parser, e: tla.Ref, minimum: u64, start: u64) -> bool {
+    if minimum == 0 || p.tokens[start].kind != .Name { return false }
+    let .Label { body, .. } = p.arena.node(e) else { return false }
+    let .Some(precedence) = p.outer_precedence(body) else { return false }
+    if precedence >= minimum { return false }
+    let from = start
+    while p.tokens[from].kind != .Symbol || p.tokens[from].text != "::" { from += 1 }
+    from += 1
+    if p.text(from) != "(" { return true }
+    // Parentheses around the whole body keep its precedence.
+    let nesting: u64 = 0
+    for i in from..p.cursor {
+        if p.tokens[i].kind == .Symbol {
+            if p.text(i) == "(" { nesting += 1 }
+            if p.text(i) == ")" { nesting -= 1 }
+        }
+        if nesting == 0 { return i + 1 != p.cursor }
+    }
+    true
+}
+
+priv fn Parser.operators(mut p: Parser, minimum: u64) -> tla.Ref fails { tla.Error } {
+    let left = p.prefix()?
+    // The operator that made `left` in this loop.
+    let previous: Option<(u64, Precedence)> = .None
+    loop {
+        if p.arena.height(left) > tla.MAX_NESTING { fail p.unsupported("AST nesting exceeds 64") }
+        if p.blocked() || p.raw().kind != .Symbol { return left }
+        let token = p.cursor
+        let location = p.location(token)
+        if p.accept("!") {
+            left = p.selection(left)?
+            continue
+        }
+        if minimum <= 15 && is_postfix(p.text(token)) {
+            p.cursor += 1
+            let operator = p.text(token).to_owned()
+            left = p.arena.add(location, if operator == "'" { .Prime(left) } else { .Apply { operator, args: [left] } })
+            continue
+        }
+        if p.accept("[") {
+            let args = p.expression_list("]")?
+            left = p.arena.add(location, .Index { function: left, args })
+            continue
+        }
+        if p.accept(".") {
+            let field = p.field_name("Expected record field")?
+            left = p.arena.add(location, .FieldAccess { record: left, field })
+            continue
+        }
+        let .Some(operator) = infix(p.text(token)) else { return left }
+        if operator.low < minimum { return left }
+        let chain = false
+        if previous is .Some(last) {
+            chain = p.text(last.0) == p.text(token)
+            let overlap = last.1.low <= operator.high && last.1.high >= operator.low
+            if overlap && !(chain && (operator.associative || p.text(token) == "\\X")) {
+                fail p.error("Precedence conflict. Add parentheses")
+            }
+        }
+        p.cursor += 1
+        if operator.low > 12 && p.at("-") { fail p.error("Precedence conflict before unary minus") }
+        let right = p.expression(operator.high + 1)?
+        let text = p.text(token).to_owned()
+        let listed = text == "/\\" || text == "\\/" || text == "\\X"
+        if listed && chain {
+            p.arena.extend(left, location, right)
+        } else {
+            left = p.arena.add(location, if text == "/\\" {
+                .And { operands: [left, right], bulleted: false }
+            } else if text == "\\/" {
+                .Or { operands: [left, right], bulleted: false }
+            } else if text == "\\X" {
+                .Product([left, right])
+            } else {
+                .Apply { operator: text, args: [left, right] }
+            })
+        }
+        previous = .Some((token, operator))
+    }
+}
+
+/// The name behind a dot; keywords and `_` are allowed there.
+priv fn Parser.field_name(mut p: Parser, message: str) -> str fails { tla.Error } {
+    let field = p.advance()?
+    let kind = p.tokens[field].kind
+    if kind != .Name && kind != .Keyword && p.text(field) != "_" { fail p.error(message) }
+    p.text(field).to_owned()
+}
+
+/// The precedences of the operator before its operand.
+priv fn prefix_precedence(operator: str, later: bool) -> Option<(u64, u64)> {
+    match operator {
+        "~" => .Some((4, 4)),
+        "-" => .Some((12, 12)),
+        "[]" | "<>" | "ENABLED" | "UNCHANGED" => .Some((4, 15)),
+        "SUBSET" | "UNION" => .Some(if later { (8, 8) } else { (10, 13) }),
+        "DOMAIN" => .Some(if later { (9, 9) } else { (10, 13) }),
+        _ => .None,
+    }
+}
+
+priv fn Parser.prefix(mut p: Parser) -> tla.Ref fails { tla.Error } {
+    let token = p.cursor
+    let kind = p.raw().kind
+    if kind != .Symbol && kind != .Keyword { return p.primary()? }
+    let text = p.text(token).to_owned()
+    if text == "/\\" || text == "\\/" {
+        // `\land` and `\lor` do not start a bulleted list.
+        let spelling = p.spelling(token)
+        if spelling == "\\land" || spelling == "\\lor" { return p.primary()? }
+        return p.junction()?
+    }
+    let .Some((low, high)) = prefix_precedence(text, p.later) else { return p.primary()? }
+    let _ = p.advance()?
+    let operand = p.expression(high + 1)?
+    let next = if p.at("'") {
+        15
+    } else if infix(p.raw().text) is .Some(operator) {
+        operator.high
+    } else {
+        0
+    }
+    if !p.blocked() && p.raw().kind == .Symbol && next >= low {
+        fail p.error("Precedence conflict after prefix operator")
+    }
+    p.arena.add(p.location(token), if text == "[]" {
+        .Always(operand)
+    } else if text == "<>" {
+        .Eventually(operand)
+    } else if text == "ENABLED" {
+        .Enabled(operand)
+    } else if text == "UNCHANGED" {
+        .Unchanged(operand)
+    } else {
+        .Apply { operator: if text == "-" { "-." } else { text }, args: [operand] }
+    })
+}
+
+/// A list whose bullets stand in one column.
+priv fn Parser.junction(mut p: Parser) -> tla.Ref fails { tla.Error } {
+    let bullet = p.advance()?
+    let location = p.location(bullet)
+    p.offside.push(location.column)
+    let operands: Vec<tla.Ref> = [p.expression(0)?]
+    while p.raw().kind == .Symbol
+        && p.raw().text == p.text(bullet)
+        && p.raw().location.column == location.column {
+        p.cursor += 1
+        operands.push(p.expression(0)?)
+    }
+    p.offside.truncate(p.offside.len() - 1)
+    let conjunction = p.text(bullet) == "/\\"
+    p.arena.add(location, if conjunction {
+        .And { operands, bulleted: true }
+    } else {
+        .Or { operands, bulleted: true }
+    })
+}
+
+priv fn Parser.primary(mut p: Parser) -> tla.Ref fails { tla.Error } {
+    if p.accept("(") {
+        let e = p.expression(0)?
+        let _ = p.expect(")")?
+        return e
+    }
+    let named = p.raw().kind == .Name
+        || p.raw().kind == .Step
+        || (is_symbolic(p.raw()) && (!is_prefix(p.raw().text) || p.raw().text == "-."))
+    let bracketed = p.at_any(["<<", "{", "["])
+    let token = p.advance()?
+    if named { return p.named(token)? }
+    if bracketed {
+        return match p.text(token) {
+            "<<" => p.tuple(token)?,
+            "{" => p.brace(token)?,
+            _ => p.bracket(token)?,
+        }
+    }
+    let kind = p.tokens[token].kind
+    let text = p.text(token).to_owned()
+    let node = if kind == .Number {
+        number(text)
+    } else if kind == .Decimal {
+        tla.Node.Decimal(text)
+    } else if kind == .Text {
+        tla.Node.Text(text)
+    } else {
+        p.keyword(token)?
+    }
+    p.arena.add(p.location(token), node)
+}
+
+priv fn number(text: str) -> tla.Node {
+    let b: [u8] = text
+    let based = b[0] == '\\'
+    let radix: u64 = 10
+    if based { radix = if b[1] is 'b' | 'B' { 2 } else if b[1] is 'o' | 'O' { 8 } else { 16 } }
+    let value: u64 = 0
+    let from: u64 = if based { 2 } else { 0 }
+    for i in from..b.len() {
+        let c = b[i]
+        let digit = if c >= 'a' { c - 'a' + 10 } else if c >= 'A' { c - 'A' + 10 } else { c - '0' }
+        value = value * radix + digit.to_u64()
+        if value > EXACT { return .Integer(text.clone()) }
+    }
+    .Number(value)
+}
+
+/// The expression that a keyword or a symbol without operands of its own starts.
+priv fn Parser.keyword(mut p: Parser, token: u64) -> tla.Node fails { tla.Error } {
+    let text = p.text(token).to_owned()
+    match text {
+        "@" => .ExceptAt,
+        "\\A" | "\\E" | "\\AA" | "\\EE" => p.quantifier(text)?,
+        "IF" => {
+            let condition = p.expression(0)?
+            let _ = p.expect("THEN")?
+            let consequent = p.expression(0)?
+            let _ = p.expect("ELSE")?
+            .If { condition, consequent, alternative: p.expression(0)? }
+        },
+        "CASE" => p.cases()?,
+        "LET" => p.let_scope()?,
+        "CHOOSE" => {
+            let pattern = p.pattern()?
+            let set: Option<tla.Ref> = if p.accept("\\in") { .Some(p.expression(0)?) } else { .None }
+            let _ = p.expect(":")?
+            .Choose { pattern, set, body: p.expression(0)? }
+        },
+        "WF_" | "SF_" => p.fairness(text == "SF_")?,
+        "LAMBDA" => fail p.error_at(token, "LAMBDA is allowed only as an operator argument or WITH replacement"),
+        "INSTANCE" | "PROOF" | "ASSUME" => fail p.error_at(token, "$text is not an expression"),
+        _ => fail p.error_at(token, "Unexpected token ${quoted(p.spelling(token))}"),
+    }
+}
+
+priv fn Parser.quantifier(mut p: Parser, symbol: str) -> tla.Node fails { tla.Error } {
+    let forall = symbol == "\\A" || symbol == "\\AA"
+    let temporal = symbol.len() == 3
+    if !temporal && p.bound_ahead() {
+        let bounds = p.bounds()?
+        let _ = p.expect(":")?
+        let body = p.expression(0)?
+        return if forall { .Forall { bounds, body } } else { .Exists { bounds, body } }
+    }
+    let names: Vec<str> = [p.name()?]
+    while p.accept(",") { names.push(p.name()?) }
+    let _ = p.expect(":")?
+    .Unbounded { forall, names, temporal, body: p.expression(0)? }
+}
+
+priv fn Parser.cases(mut p: Parser) -> tla.Node fails { tla.Error } {
+    let arms: Vec<tla.Arm> = []
+    loop {
+        if p.accept("OTHER") {
+            let _ = p.expect("->")?
+            return .Case { arms, other: .Some(p.expression(0)?) }
+        }
+        let condition = p.expression(0)?
+        let _ = p.expect("->")?
+        arms.push(tla.Arm { condition, body: p.expression(0)? })
+        if !p.accept("[]") { return .Case { arms, other: .None } }
+    }
+}
+
+priv fn Parser.tuple(mut p: Parser, token: u64) -> tla.Ref fails { tla.Error } {
+    let elements: Vec<tla.Ref> = []
+    if !p.at(">>") && !p.at(">>_") {
+        elements.push(p.expression(0)?)
+        while p.accept(",") { elements.push(p.expression(0)?) }
+    }
+    if p.accept(">>_") {
+        if elements.len() != 1 { fail p.error("Angle action needs one expression") }
+        let subscript = p.subscript()?
+        return p.arena.add(p.location(token), .AngleAction { action: elements[0], subscript })
+    }
+    let _ = p.expect(">>")?
+    p.arena.add(p.location(token), .Tuple(elements))
+}
+
+/// The expression behind `]_`, `>>_`, `WF_` or `SF_`.
+priv fn Parser.subscript(mut p: Parser) -> tla.Ref fails { tla.Error } {
+    if p.raw().kind != .Name && p.raw().kind != .Step && !p.at_any(["<<", "(", "{", "["]) {
+        fail p.error("Expected action subscript")
+    }
+    p.expression(16)?
+}
+
+/// `WF_vars(A)` reads as the application of `vars` to the action, which is taken apart here.
+priv fn Parser.fairness(mut p: Parser, strong: bool) -> tla.Node fails { tla.Error } {
+    let subscript = p.subscript()?
+    if p.accept("(") {
+        let action = p.expression(0)?
+        let _ = p.expect(")")?
+        return .Fairness { strong, subscript, action }
+    }
+    let location = p.arena.location(subscript)
+    match p.arena.node(subscript).to_owned() {
+        .Apply { operator, args } if args.len() == 1 => {
+            p.arena.replace(subscript, location, .Identifier(operator))
+            .Fairness { strong, subscript, action: args[0] }
+        },
+        .Selection { expression, selectors } => {
+            let last = selectors.pop() ?? fail p.error("Expected fairness action")
+            let .Name { name, args } = last else { fail p.error("Expected fairness action") }
+            if args.len() != 1 { fail p.error("Fairness requires one action argument") }
+            selectors.push(.Name { name, args: [] })
+            p.arena.replace(subscript, location, .Selection { expression, selectors })
+            .Fairness { strong, subscript, action: args[0] }
+        },
+        _ => fail p.error("Expected fairness action"),
+    }
+}
+
+priv fn Parser.expression_list(mut p: Parser, closing: str) -> Vec<tla.Ref> fails { tla.Error } {
+    let found: Vec<tla.Ref> = [p.expression(0)?]
+    while p.accept(",") { found.push(p.expression(0)?) }
+    let _ = p.expect(closing)?
+    found
+}
+
+/// An operator that stands for itself, as in `Fold(+, 0, s)`.
+pub fn Parser.operator_value(mut p: Parser) -> tla.Ref fails { tla.Error } {
+    let token = p.advance()?
+    if p.spelling(token) == "\\X" || p.spelling(token) == "\\times" {
+        fail p.error("Cartesian product cannot be an operator argument")
+    }
+    p.arena.add(p.location(token), .Identifier(p.text(token).to_owned()))
+}
+
+pub fn Parser.lambda(mut p: Parser) -> tla.Ref fails { tla.Error } {
+    let token = p.expect("LAMBDA")?
+    let params: Vec<tla.Declaration> = [p.parameter()?]
+    while p.accept(",") { params.push(p.parameter()?) }
+    let _ = p.expect(":")?
+    let body = p.expression(0)?
+    p.arena.add(p.location(token), .Lambda { params, body })
+}
+
+/// A name declared without arguments.
+pub fn Parser.parameter(mut p: Parser) -> tla.Declaration fails { tla.Error } {
+    let token = p.name_token()?
+    p.declared(token, 0)
+}
+
+pub fn Parser.declared(p: Parser, token: u64, arity: u64) -> tla.Declaration {
+    tla.Declaration { name: p.text(token).to_owned(), arity, location: p.tokens[token].location }
+}
+
+priv fn Parser.operator_argument(mut p: Parser) -> tla.Ref fails { tla.Error } {
+    if p.at("LAMBDA") { return p.lambda()? }
+    let next = p.peek(1).text
+    if is_symbolic(p.raw()) && (next == "," || next == ")") { return p.operator_value()? }
+    p.expression(0)?
+}
+
+/// The arguments up to and with the closing parenthesis.
+priv fn Parser.operator_arguments(mut p: Parser) -> Vec<tla.Ref> fails { tla.Error } {
+    let found: Vec<tla.Ref> = [p.operator_argument()?]
+    while p.accept(",") { found.push(p.operator_argument()?) }
+    let _ = p.expect(")")?
+    found
+}
+
+/// Whether names and `\in` follow, rather than an expression.
+priv fn Parser.bound_ahead(p: Parser) -> bool {
+    let offset: u64 = 0
+    if p.peek(0).text == "<<" {
+        offset = 1
+        while p.peek(offset).kind == .Name || p.peek(offset).text == "," { offset += 1 }
+        return p.peek(offset).text == ">>" && p.peek(offset + 1).text == "\\in"
+    }
+    while p.peek(offset).kind == .Name {
+        if p.peek(offset + 1).text == "\\in" { return true }
+        if p.peek(offset + 1).text != "," { return false }
+        offset += 2
+    }
+    false
+}
+
+priv fn Parser.pattern(mut p: Parser) -> tla.Pattern fails { tla.Error } {
+    if !p.accept("<<") { return .Name(p.name()?) }
+    let names: Vec<str> = []
+    if !p.at(">>") {
+        names.push(p.name()?)
+        while p.accept(",") { names.push(p.name()?) }
+    }
+    let _ = p.expect(">>")?
+    .Tuple(names)
+}
+
+pub fn Parser.bounds(mut p: Parser) -> Vec<tla.Bound> fails { tla.Error } {
+    let found: Vec<tla.Bound> = []
+    loop {
+        let patterns: Vec<tla.Pattern> = [p.pattern()?]
+        while p.accept(",") { patterns.push(p.pattern()?) }
+        let _ = p.expect("\\in")?
+        let set = p.expression(0)?
+        for pattern in move patterns { found.push(tla.Bound { pattern, set }) }
+        if !p.accept(",") { return found }
+    }
+}
+
+priv fn Parser.record_fields(mut p: Parser, separator: str) -> Vec<tla.Field> fails { tla.Error } {
+    let fields: Vec<tla.Field> = []
+    loop {
+        let name = p.advance()?
+        if p.tokens[name].kind != .Name && p.tokens[name].kind != .Keyword {
+            fail p.error("Expected field name")
+        }
+        let _ = p.expect(separator)?
+        let value = p.expression(0)?
+        fields.push(tla.Field { name: p.text(name).to_owned(), value, location: p.location(name) })
+        if !p.accept(",") {
+            let _ = p.expect("]")?
+            return fields
+        }
+    }
+}
+
+priv fn Parser.updates(mut p: Parser) -> Vec<tla.Update> fails { tla.Error } {
+    let updates: Vec<tla.Update> = []
+    loop {
+        let _ = p.expect("!")?
+        let path: Vec<tla.Step> = []
+        loop {
+            if p.accept(".") {
+                path.push(.Field(p.field_name("Expected EXCEPT field")?))
+            } else if p.accept("[") {
+                path.push(.Index(p.expression_list("]")?))
+            } else {
+                break
+            }
+        }
+        if path.len() == 0 { fail p.error("EXCEPT needs an index or field path") }
+        let _ = p.expect("=")?
+        updates.push(tla.Update { path, value: p.expression(0)? })
+        if !p.accept(",") {
+            let _ = p.expect("]")?
+            return updates
+        }
+    }
+}
+
+priv fn Parser.bracket(mut p: Parser, token: u64) -> tla.Ref fails { tla.Error } {
+    let node = p.bracketed()?
+    p.arena.add(p.location(token), node)
+}
+
+priv fn Parser.bracketed(mut p: Parser) -> tla.Node fails { tla.Error } {
+    let next = p.peek(1).text.clone()
+    if (p.raw().kind == .Name || p.raw().kind == .Keyword) && (next == "|->" || next == ":") {
+        let fields = p.record_fields(next)?
+        return if next == ":" { .RecordSet(fields) } else { .Record(fields) }
+    }
+    if p.bound_ahead() {
+        let bounds = p.bounds()?
+        let _ = p.expect("|->")?
+        let body = p.expression(0)?
+        let _ = p.expect("]")?
+        return .Function { bounds, body }
+    }
+    let first = p.expression(0)?
+    if p.accept("->") {
+        let range = p.expression(0)?
+        let _ = p.expect("]")?
+        return .FunctionSet { domain: first, range }
+    }
+    if p.accept("EXCEPT") { return .Except { function: first, updates: p.updates()? } }
+    if p.accept("]_") { return .BoxAction { action: first, subscript: p.subscript()? } }
+    let args: Vec<tla.Ref> = [first]
+    while p.accept(",") { args.push(p.expression(0)?) }
+    let _ = p.expect("]")?
+    .Bracket(args)
+}
+
+/// A name, `A!B!C`, an application or a label.
+priv fn Parser.named(mut p: Parser, token: u64) -> tla.Ref fails { tla.Error } {
+    let name = p.text(token).to_owned()
+    while p.at("!") && (p.peek(1).kind == .Name || is_symbolic(p.peek(1))) {
+        let _ = p.advance()?
+        let part = p.advance()?
+        name.push("!")
+        name.push(p.text(part))
+    }
+    let location = p.location(token)
+    if p.accept("::") {
+        let body = p.expression(0)?
+        return p.arena.add(location, .Label { name, params: [], body })
+    }
+    if !p.accept("(") { return p.arena.add(location, .Identifier(name)) }
+    let start = p.cursor
+    let args = p.operator_arguments()?
+    if !p.accept("::") { return p.arena.add(location, .Apply { operator: name, args }) }
+    // `name(x, y) ::` read its parameters as arguments.
+    let end = p.cursor - 2
+    let params: Vec<str> = []
+    let plain = end - start == args.len() * 2 - 1
+    for i in start..end {
+        if (i - start) % 2 == 1 {
+            plain = plain && p.text(i) == ","
+        } else {
+            plain = plain && p.tokens[i].kind == .Name
+            params.push(p.text(i).to_owned())
+        }
+    }
+    if !plain { fail p.error("Label parameters must be identifiers") }
+    let body = p.expression(0)?
+    p.arena.add(location, .Label { name, params, body })
+}
+
+/// `left` with the selector behind the `!` just read.
+priv fn Parser.selection(mut p: Parser, left: tla.Ref) -> tla.Ref fails { tla.Error } {
+    let location = p.arena.location(left)
+    match p.arena.node(left).to_owned() {
+        .Selection { expression, selectors } => {
+            selectors.push(p.selector()?)
+            p.arena.replace(left, location, .Selection { expression, selectors })
+            left
+        },
+        .Identifier(_) | .Apply { .. } => {
+            let selectors: Vec<tla.Selector> = [p.selector()?]
+            p.arena.add(location, .Selection { expression: left, selectors })
+        },
+        _ => fail p.error("Expected operator or subexpression name before !"),
+    }
+}
+
+priv fn Parser.selector(mut p: Parser) -> tla.Selector fails { tla.Error } {
+    let token = p.advance()?
+    let text = p.text(token).to_owned()
+    match text {
+        "<<" => return .Left,
+        ">>" => return .Right,
+        ":" => return .Body,
+        "@" => return .Bound,
+        "(" => return .Arguments(p.operator_arguments()?),
+        _ => {},
+    }
+    if p.tokens[token].kind == .Number {
+        let index = std.text.parse_u64(text) ?? fail p.error("Expected decimal selector index")
+        return .Index(index)
+    }
+    if p.tokens[token].kind != .Name && !is_symbolic(p.tokens[token]) {
+        fail p.error("Expected subexpression selector")
+    }
+    let args: Vec<tla.Ref> = if p.accept("(") { p.operator_arguments()? } else { [] }
+    .Name { name: text, args }
+}
+
+priv fn Parser.brace(mut p: Parser, token: u64) -> tla.Ref fails { tla.Error } {
+    let node = p.braced()?
+    p.arena.add(p.location(token), node)
+}
+
+priv fn Parser.braced(mut p: Parser) -> tla.Node fails { tla.Error } {
+    if p.accept("}") { return .Enumeration([]) }
+    if p.bound_ahead() && (p.peek(1).text == "\\in" || p.at("<<")) {
+        // `{x \in S : ..}` filters; `{x \in S, ..}` has a Boolean element.
+        let start = p.cursor
+        let pattern = p.pattern()?
+        let _ = p.expect("\\in")?
+        let set = p.expression(0)?
+        if p.accept(":") {
+            let predicate = p.expression(0)?
+            let _ = p.expect("}")?
+            return .Filter { bound: tla.Bound { pattern, set }, predicate }
+        }
+        p.cursor = start
+    }
+    let first = p.expression(0)?
+    if p.accept(":") {
+        let bounds = p.bounds()?
+        let _ = p.expect("}")?
+        return .Map { expression: first, bounds }
+    }
+    let elements: Vec<tla.Ref> = [first]
+    while p.accept(",") { elements.push(p.expression(0)?) }
+    let _ = p.expect("}")?
+    .Enumeration(elements)
+}

@@ -1,0 +1,193 @@
+/// The form that expressions are evaluated in: names are resolved, and terms live in an arena.
+///
+/// A bound name is the number of bindings to step over, counted from the innermost one. Operators
+/// are not expanded. An argument stays a term with the bindings of its caller, and is evaluated
+/// where it is used, so that it can hold a primed variable or an action.
+namespace tlc
+
+@derive(Copy, Eq)
+pub struct Ref { at: u64 }
+
+@derive(Copy, Eq)
+pub enum Unary {
+    Not
+    Negate
+    Powerset
+    BigUnion
+    Domain
+    Cardinality
+    Len
+    Head
+    Tail
+    /// `PrintT` and the like: the value of the argument is not looked at.
+    Ignore
+    IsFiniteSet
+}
+
+@derive(Copy, Eq)
+pub enum Binary {
+    Equal
+    Unequal
+    Less
+    LessEqual
+    Greater
+    GreaterEqual
+    Add
+    Subtract
+    Multiply
+    Divide
+    Modulo
+    Power
+    Range
+    Implies
+    Iff
+    Member
+    NotMember
+    Subset
+    Cup
+    Cap
+    Minus
+    Append
+    Concatenate
+    Pair
+    Merge
+}
+
+@derive(Copy, Eq)
+pub enum Infinite {
+    Naturals
+    Integers
+    Strings
+}
+
+/// The members of `set`, each bound to one name, or taken apart into `names` names.
+@derive(Copy)
+pub struct Bound {
+    names: u64
+    set: Ref
+}
+
+@derive(Copy)
+pub struct Arm {
+    condition: Ref
+    body: Ref
+}
+
+pub struct Change {
+    path: Vec<Ref>
+    value: Ref
+}
+
+pub enum Term {
+    Constant(Value)
+    Variable(u64)
+    Local(u64)
+    /// A definition of the module without parameters.
+    Global(u64)
+    /// `skip` bindings lie between the call and the place of the definition; `TOP` leaves them all.
+    Call { definition: u64, skip: u64, args: Vec<Ref> }
+    /// The result of a function that is being defined, for one argument.
+    Recur { definition: u64, skip: u64, args: Vec<Ref> }
+    /// The application of a parameter that is an operator.
+    CallLocal { local: u64, args: Vec<Ref> }
+    // Operators as arguments.
+    Lambda { arity: u64, body: Ref }
+    Operator { definition: u64, skip: u64 }
+    And(Vec<Ref>)
+    Or(Vec<Ref>)
+    If { condition: Ref, consequent: Ref, alternative: Ref }
+    Case { arms: Vec<Arm>, other: Option<Ref> }
+    /// Each value is bound where the ones before it are visible.
+    Let { values: Vec<Ref>, body: Ref }
+    Quantifier { forall: bool, bounds: Vec<Bound>, body: Ref }
+    Choose { bound: Bound, body: Ref }
+    Enumeration(Vec<Ref>)
+    Filter { bound: Bound, predicate: Ref }
+    Map { bounds: Vec<Bound>, body: Ref }
+    Tuple(Vec<Ref>)
+    Function { bounds: Vec<Bound>, body: Ref }
+    /// The names are a set value, and the fields are in its order.
+    Record { names: Value, fields: Vec<Ref> }
+    FunctionSet { domain: Ref, range: Ref }
+    RecordSet { names: Value, fields: Vec<Ref> }
+    Product(Vec<Ref>)
+    Sequences(Ref)
+    Infinite(Infinite)
+    Apply { function: Ref, argument: Ref }
+    /// The value before each change is bound for `@`.
+    Except { function: Ref, changes: Vec<Change> }
+    Unary { op: Unary, operand: Ref }
+    Binary { op: Binary, left: Ref, right: Ref }
+    SubSeq { sequence: Ref, from: Ref, to: Ref }
+    SelectSeq { sequence: Ref, keep: Ref }
+    Assert { condition: Ref, message: Ref }
+    Prime(Ref)
+    Unchanged(Ref)
+    Enabled(Ref)
+    /// `[A]_v`
+    Box { action: Ref, subscript: Ref }
+    Always(Ref)
+    Fairness
+    /// An operator of temporal logic that is not checked, by its name.
+    Temporal(str)
+}
+
+pub const TOP: u64 = 0xFFFF_FFFF
+
+pub struct Definition {
+    name: str
+    arity: u64
+    body: Ref
+    /// The sets of the arguments when the definition is that of a recursive function.
+    domains: Vec<Bound>
+    ready: bool
+}
+
+pub struct Named {
+    name: str
+    term: Ref
+}
+
+/// Where a term is in its source.
+@derive(Copy)
+pub struct Origin {
+    module: u64 = 0
+    line: u64 = 0
+    column: u64 = 0
+}
+
+pub struct Program {
+    terms: Vec<Term>
+    /// For each term.
+    origins: Vec<Origin>
+    /// Where the terms that are added next come from.
+    origin: Origin
+    modules: Vec<str>
+    definitions: Vec<Definition>
+    variables: Vec<str>
+}
+
+pub fn Program.new() -> Program { 
+    Program {
+        terms: [],
+        origins: [],
+        origin: Origin {},
+        modules: [],
+        definitions: [],
+        variables: [],
+    }
+}
+
+pub fn Program.term(p: Program, r: Ref) -> view Term { p.terms[r.at] }
+
+pub fn Program.add(mut p: Program, move t: Term) -> Ref {
+    p.terms.push(t)
+    p.origins.push(p.origin)
+    Ref { at: p.terms.len() - 1 }
+}
+
+/// The place of a term, for a message.
+pub fn Program.place(p: Program, r: Ref) -> str {
+    let o = p.origins[r.at]
+    "${p.modules[o.module]}:${o.line}:${o.column}"
+}

@@ -1,0 +1,353 @@
+/// Clause learning over the Boolean structure, with the integer constraints decided on the side:
+/// difference constraints by shortest paths at every propagation, linear ones by `smt.lia` at
+/// every full assignment. A set of constraints that cannot hold together becomes a clause.
+///
+/// The splitting search copies its state at every disjunction and never learns. It is kept as
+/// `smt.search` because saved runs replay its exact work and models.
+namespace smt.lazy
+
+priv const NONE: u64 = 18_446_744_073_709_551_615
+
+/// The literal of an anchor, which no decision can take back.
+priv const FIXED: u32 = 4_294_967_295
+
+/// The edges of the anchors and of the assigned atoms, with the distances that satisfied the last
+/// consistent set of them.
+priv struct Differences {
+    nodes: u64
+    anchors: u64
+    /// The anchors, then for each atom the edge that holds when it is true and the one that holds
+    /// when it is false.
+    table: Vec<smt.formula.Edge>
+    /// The index of a variable's first edge in `table`, or `NONE`.
+    first: Vec<u64>
+    occurs: Vec<smt.clauses.Polarity>
+    /// The edges of the trail so far with the literal of each, and how many there were before
+    /// each trail position.
+    edges: Vec<u64>
+    sources: Vec<u32>
+    marks: Vec<u64>
+    potential: Vec<smt.num.Num>
+}
+
+priv fn new_differences(
+    nodes: u64,
+    anchors: Vec<smt.formula.Edge>,
+    c: smt.clauses.Clauses,
+) -> Differences {
+    let table = anchors.clone()
+    let first: Vec<u64> = Vec.filled(c.variables, NONE)
+    for atom in c.edges {
+        first[atom.variable] = table.len()
+        table.push(atom.edge.clone())
+        table.push(atom.edge.complement())
+    }
+    Differences {
+        nodes,
+        anchors: anchors.len(),
+        table,
+        first,
+        occurs: c.occurs.clone(),
+        edges: [],
+        sources: [],
+        marks: [],
+        potential: Vec.filled(nodes, smt.num.Num.Small(0)),
+    }
+}
+
+/// Forgets the trail, keeping the distances.
+priv fn reset(mut d: Differences) {
+    d.edges.clear()
+    d.sources.clear()
+    d.marks.clear()
+    for i in 0..d.anchors {
+        d.edges.push(i)
+        d.sources.push(FIXED)
+    }
+}
+
+/// Adds the edge that `lit` makes hold. An atom whose assigned polarity the formula lacks is left
+/// out: the formula is monotone in it, so its value cannot make the formula false.
+priv fn take(mut d: Differences, lit: u32) {
+    let v = (lit >> 1).to_u64()
+    if v >= d.first.len() || d.first[v] == NONE { return }
+    let holds = lit & 1 == 0
+    if !(if holds { d.occurs[v].positive } else { d.occurs[v].negative }) { return }
+    d.edges.push(d.first[v] + (if holds { 0u64 } else { 1u64 }))
+    d.sources.push(lit)
+}
+
+/// The clause that rules out the edges at `positions` together.
+priv fn blocking(d: Differences, positions: Vec<u64>) -> Vec<u32> {
+    let clause: Vec<u32> = []
+    for i in positions {
+        if d.sources[i] != FIXED { clause.push(smt.cdcl.negate(d.sources[i])) }
+    }
+    clause
+}
+
+/// A cycle of the edges that last lowered each node, reached by walking back from `node`; every
+/// such cycle is negative.
+priv fn cycle_through(d: Differences, node: u64, through: Vec<u64>) -> Option<Vec<u64>> {
+    let visited: Vec<bool> = Vec.filled(d.nodes, false)
+    let at = node
+    while !visited[at] {
+        visited[at] = true
+        if through[at] == NONE { return .None }
+        at = d.table[d.edges[through[at]]].from
+    }
+    let start = at
+    let cycle: Vec<u64> = []
+    loop {
+        if through[at] == NONE { return .None }
+        cycle.push(through[at])
+        at = d.table[d.edges[through[at]]].from
+        if at == start { return .Some(cycle) }
+    }
+}
+
+/// The positions in `edges` of the edges out of each node: those of `n` are
+/// `list[start[n]..start[n + 1]]`, in ascending order.
+priv struct Outgoing {
+    start: Vec<u64>
+    list: Vec<u64>
+}
+
+priv fn outgoing(d: Differences) -> Outgoing {
+    let start: Vec<u64> = Vec.filled(d.nodes + 1, 0u64)
+    for index in d.edges { start[d.table[index].from + 1] += 1 }
+    for n in 0..d.nodes { start[n + 1] += start[n] }
+    let next = start.clone()
+    let list: Vec<u64> = Vec.filled(d.edges.len(), 0u64)
+    for i in 0..d.edges.len() {
+        let from = d.table[d.edges[i]].from
+        list[next[from]] = i
+        next[from] += 1
+    }
+    Outgoing { start, list }
+}
+
+/// Shortest paths from a virtual source, relaxing only the edges out of nodes whose distance
+/// changed: `.None` when the edges are consistent, with the distances in `potential`, else the
+/// positions of the edges of one negative cycle.
+///
+/// The distances of the last consistent set satisfy every subset of it, so only the edges they
+/// break are relaxed first: a check after one more assignment touches the nodes that assignment
+/// moves, not every node.
+priv fn relax(mut d: Differences, mut stats: smt.Stats) -> Option<Vec<u64>> fails { smt.OutOfWork } {
+    let out = outgoing(d)
+    let values = d.potential.clone()
+    let through: Vec<u64> = Vec.filled(d.nodes, NONE)
+    // Edges on the path that last lowered each node.
+    let length: Vec<u64> = Vec.filled(d.nodes, 0u64)
+    let queued: Vec<bool> = Vec.filled(d.nodes, false)
+    let queue: std.VecDeque<u64> = std.VecDeque.new()
+    for index in d.edges {
+        let from = d.table[index].from
+        if !queued[from] && values[from].add(d.table[index].bound) < values[d.table[index].to] {
+            queued[from] = true
+            queue.push_back(from)
+        }
+    }
+    while queue.pop_front() is .Some(node) {
+        queued[node] = false
+        for i in out.start[node]..out.start[node + 1] {
+            stats.tick()?
+            stats.relaxations += 1
+            let position = out.list[i]
+            let edge = d.table[d.edges[position]]
+            let to = edge.to
+            let candidate = values[node].add(edge.bound)
+            if candidate >= values[to] { continue }
+            values[to] = candidate
+            through[to] = position
+            length[to] = length[node] + 1
+            if length[to] >= d.nodes {
+                if cycle_through(d, to, through) is .Some(cycle) { return .Some(cycle) }
+            }
+            if !queued[to] {
+                queued[to] = true
+                queue.push_back(to)
+            }
+        }
+    }
+    d.potential = values
+    .None
+}
+
+impl smt.cdcl.Theory for Differences {
+    fn check(
+        mut t: Self,
+        trail: Vec<u32>,
+        kept: u64,
+        mut stats: smt.Stats,
+    ) -> Option<Vec<u32>> fails { smt.OutOfWork } {
+        if kept < t.marks.len() {
+            let mark = t.marks[kept]
+            t.edges.truncate(mark)
+            t.sources.truncate(mark)
+            t.marks.truncate(kept)
+        }
+        for i in t.marks.len()..trail.len() {
+            t.marks.push(t.edges.len())
+            take(mut t, trail[i])
+        }
+        let .Some(cycle) = relax(mut t, mut stats)? else { return .None }
+        .Some(blocking(t, cycle))
+    }
+}
+
+priv fn find(mut parent: Vec<u64>, node: u64) -> u64 {
+    let at = node
+    while parent[at] != at {
+        parent[at] = parent[parent[at]]
+        at = parent[at]
+    }
+    at
+}
+
+/// Slot 0 is the constant zero and joins nothing.
+priv fn join(mut parent: Vec<u64>, a: u64, b: u64) {
+    if a == 0 || b == 0 { return }
+    let x = find(mut parent, a)
+    let y = find(mut parent, b)
+    parent[x] = y
+}
+
+/// The model of the linear constraints: a value per slot of theirs, or the clause of a conflict.
+priv enum Rows {
+    Values(Vec<(u64, smt.num.Num)>)
+    Blocked(Vec<u32>)
+}
+
+/// Decides the full assignment's linear constraints, with the difference constraints that share a
+/// variable with them. The others have no variable in common, so their shortest paths stand.
+priv fn linear(
+    c: smt.clauses.Clauses,
+    d: Differences,
+    model: Vec<bool>,
+    mut stats: smt.Stats,
+) -> Rows fails { smt.OutOfWork } {
+    let rows: Vec<smt.formula.Inequality> = []
+    let origins: Vec<u32> = []
+    for atom in c.rows {
+        let assigned = model[atom.variable]
+        let occurs = c.occurs[atom.variable]
+        if !(if assigned { occurs.positive } else { occurs.negative }) { continue }
+        rows.push(if assigned { atom.row.clone() } else { atom.row.complement() })
+        origins.push(atom.variable.to_u32() * 2 + (if assigned { 0u32 } else { 1u32 }))
+    }
+    if rows.len() == 0 { return .Values([]) }
+    let parent: Vec<u64> = Vec.from_fn(d.nodes) { i => i }
+    for row in rows {
+        for i in 1..row.terms.len() { join(mut parent, row.terms[i - 1].slot, row.terms[i].slot) }
+    }
+    for index in d.edges { join(mut parent, d.table[index].from, d.table[index].to) }
+    let linked: Vec<bool> = Vec.filled(d.nodes, false)
+    for row in rows {
+        for t in row.terms {
+            if t.slot != 0 { linked[find(mut parent, t.slot)] = true }
+        }
+    }
+    for i in 0..d.edges.len() {
+        let edge = d.table[d.edges[i]]
+        let touches = (edge.from != 0 && linked[find(mut parent, edge.from)])
+            || (edge.to != 0 && linked[find(mut parent, edge.to)])
+        if !touches { continue }
+        rows.push(smt.formula.Inequality {
+            terms: [
+                smt.formula.Product { slot: edge.to, factor: .Small(1) },
+                smt.formula.Product { slot: edge.from, factor: .Small(-1) },
+            ],
+            bound: edge.bound.clone(),
+        })
+        origins.push(d.sources[i])
+    }
+    match smt.lia.solve(rows, mut stats)? {
+        .Sat(values) => .Values(values.clone()),
+        .Conflict(indices) => {
+            let clause: Vec<u32> = []
+            for i in indices {
+                if origins[i] != FIXED { clause.push(smt.cdcl.negate(origins[i])) }
+            }
+            .Blocked(clause)
+        },
+    }
+}
+
+/// A satisfying assignment with the value of every integer slot.
+priv struct Model {
+    booleans: Vec<bool>
+    integers: Vec<smt.num.Num>
+}
+
+priv fn learn(
+    arena: smt.formula.Arena,
+    declarations: smt.compile.Declarations,
+    anchors: Vec<smt.formula.Edge>,
+    goals: Vec<smt.Goal>,
+    mut stats: smt.Stats,
+) -> Option<Model> fails { smt.OutOfWork } {
+    let c = smt.clauses.Clauses.new(declarations.booleans, arena.len())
+    for g in goals {
+        let lit = c.encode(arena, g.formula, smt.clauses.Polarity.of(g.positive))
+        c.clauses.push([if g.positive { lit } else { smt.cdcl.negate(lit) }])
+    }
+    let solver = smt.cdcl.Solver.new(c.variables)
+    for clause in c.clauses { solver.add(clause) }
+    let d = new_differences(declarations.integers + 1, anchors, c)
+    loop {
+        reset(mut d)
+        let .Some(model) = solver.solve(mut d, mut stats)? else { return .None }
+        stats.branches += 1
+        // The full assignment again, its edges now in the order of the atoms.
+        reset(mut d)
+        for atom in c.edges {
+            take(mut d, atom.variable.to_u32() * 2 + (if model[atom.variable] { 0u32 } else { 1u32 }))
+        }
+        if relax(mut d, mut stats)? is .Some(cycle) {
+            let clause = blocking(d, cycle)
+            if clause.len() == 0 { return .None }
+            solver.add(clause)
+            continue
+        }
+        match linear(c, d, model, mut stats)? {
+            .Blocked(clause) => {
+                if clause.len() == 0 { return .None }
+                solver.add(clause)
+            },
+            .Values(values) => {
+                let integers: Vec<smt.num.Num> = []
+                for value in d.potential { integers.push(value.sub(d.potential[0])) }
+                for (slot, value) in values { integers[slot] = value.clone() }
+                return .Some(Model { booleans: model, integers })
+            },
+        }
+    }
+}
+
+/// Answers like `smt.search.solve`, by clause learning; the work counted and the model found can
+/// differ. Decides linear constraints outside difference logic too.
+pub fn solve(
+    arena: smt.formula.Arena,
+    declarations: smt.compile.Declarations,
+    anchors: Vec<smt.formula.Edge>,
+    goals: Vec<smt.Goal>,
+    max_work: u32,
+) -> smt.Solution {
+    let stats = smt.Stats { limit: max_work }
+    let found = try {
+        learn(arena, declarations, anchors, goals, mut stats)?
+    } catch {
+        smt.OutOfWork {} => return smt.Solution { status: .Unknown, reason: "work", stats },
+    }
+    let .Some(model) = found else { return smt.Solution { status: .Unsat, stats } }
+    let answer = smt.Solution { status: .Sat, stats }
+    for at in declarations.sorted {
+        match declarations.variables[at] {
+            .Int(slot) => answer.values.push((at, model.integers[slot].clone())),
+            .Bool(slot) => answer.booleans.push((at, model.booleans[slot])),
+        }
+    }
+    answer
+}

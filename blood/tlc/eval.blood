@@ -1,0 +1,1078 @@
+/// The value of a term in a state, or in a step from a state to the next.
+namespace tlc
+
+/// A bound name: a value, or a term to evaluate with the bindings `env` when it is first used.
+/// `next` is the binding outside it.
+@derive(Copy)
+priv struct Binding {
+    next: u64
+    value: Value
+    /// Whether the value is the same in every state.
+    constant: bool
+    /// Whether `term` holds what is bound; otherwise it is only `value`.
+    delayed: bool
+    term: Ref
+    env: u64
+}
+
+/// The bindings outside every name.
+pub const TOP_LEVEL: u64 = 0
+
+/// What the value computed last depends on.
+const ON_NOTHING: u64 = 0
+const ON_STATE: u64 = 1
+/// The next state, or an initial state that is still being put together.
+const ON_NEXT: u64 = 2
+
+/// The native stack that one level of evaluation may take, over twice the most that was measured.
+priv const LEVEL_BYTES: u64 = 8192
+/// The stack kept for everything else, comparing values of the greatest height included.
+priv const RESERVED_BYTES: u64 = 2_097_152
+
+/// How deep evaluation may nest on a native stack of `bytes`.
+pub fn depth_for_stack(bytes: u64) -> u64 { bytes.saturating_sub(RESERVED_BYTES) / LEVEL_BYTES }
+
+pub struct Machine {
+    heap: Heap
+    state: Vec<Value>
+    next: Vec<Value>
+    /// Whether variables are read from `next`.
+    primed: bool
+    /// Whether `state` is an initial state that is still being put together.
+    initial: bool
+    priv depends: u64
+    priv bindings: Vec<Binding>
+    /// The values of the definitions that depend on no state.
+    priv globals: Vec<Value>
+    /// Which definitions of functions have been evaluated whole, or could not be.
+    priv tried: Vec<bool>
+    priv depth: u64
+    priv max_depth: u64
+    /// The term whose evaluation began last: where a failure is, or close to it.
+    current: Ref
+    /// Terms evaluated so far, and how many may be.
+    work: u64
+    max_work: u64
+    /// Operands still to be satisfied, for `actions.blood`.
+    pending: Vec<Pending>
+    /// The states found, one after another, and how many.
+    found: Vec<Value>
+    count: u64
+    /// Whether to stop at the first state, for `ENABLED`.
+    probing: bool
+}
+
+/// A conjunct that comes after the current one; `next` is the one after it.
+@derive(Copy)
+pub struct Pending {
+    term: Ref
+    env: u64
+    next: u64
+}
+
+pub fn Machine.new(p: Program, move heap: Heap, max_work: u64, max_depth: u64) -> Machine {
+    let nowhere = Ref { at: 0 }
+    Machine {
+        heap,
+        state: Vec.filled(p.variables.len(), NONE),
+        next: Vec.filled(p.variables.len(), NONE),
+        primed: false,
+        initial: false,
+        depends: ON_NOTHING,
+        bindings: [Binding { next: 0, value: NONE, constant: true, delayed: false, term: nowhere, env: 0 }],
+        globals: Vec.filled(p.definitions.len(), NONE),
+        tried: Vec.filled(p.definitions.len(), false),
+        depth: 0,
+        max_depth,
+        current: nowhere,
+        work: 0,
+        max_work,
+        pending: [Pending { term: nowhere, env: 0, next: 0 }],
+        found: [],
+        count: 0,
+        probing: false,
+    }
+}
+
+/// Drops what an evaluation that failed has left behind.
+pub fn Machine.recover(mut m: Machine) {
+    m.bindings.truncate(1)
+    m.pending.truncate(1)
+    m.depth = 0
+    m.primed = false
+    m.probing = false
+}
+
+pub fn Machine.depend(mut m: Machine, on: u64) { m.depends = std.num.max(m.depends, on) }
+
+/// Binds a value; its name stands for it in every state.
+pub fn Machine.bind(mut m: Machine, env: u64, value: Value) -> u64 {
+    let nowhere = Ref { at: 0 }
+    m.bindings.push(Binding { next: env, value, constant: true, delayed: false, term: nowhere, env: 0 })
+    m.bindings.len() - 1
+}
+
+/// Binds `term` with its bindings `from`, to be evaluated when it is used.
+pub fn Machine.delay(mut m: Machine, env: u64, term: Ref, from: u64) -> u64 {
+    m.bindings.push(Binding { next: env, value: NONE, constant: false, delayed: true, term, env: from })
+    m.bindings.len() - 1
+}
+
+pub fn Machine.outer(m: Machine, env: u64, skip: u64) -> u64 {
+    if skip == TOP { return TOP_LEVEL }
+    let at = env
+    for _ in 0..skip { at = m.bindings[at].next }
+    at
+}
+
+pub fn Machine.mark(m: Machine) -> u64 { m.bindings.len() }
+
+pub fn Machine.release(mut m: Machine, mark: u64) { m.bindings.truncate(mark) }
+
+/// A term that may have to be looked up: where names lead, and the bindings there.
+@derive(Copy)
+pub struct Place {
+    term: Ref
+    env: u64
+}
+
+/// The term that `term` stands for when it is a name, or itself. A name bound to a value only
+/// stands for itself.
+pub fn Machine.follow(m: Machine, p: Program, term: Ref, env: u64) -> Place {
+    let at = Place { term, env }
+    loop {
+        match p.term(at.term) {
+            .Local(i) => {
+                let b = m.bindings[m.outer(at.env, i)]
+                if !b.delayed { return at }
+                at = Place { term: b.term, env: b.env }
+            },
+            .Global(d) => at = Place { term: p.definitions[d].body, env: TOP_LEVEL },
+            _ => return at,
+        }
+    }
+}
+
+priv fn Machine.read(mut m: Machine, p: Program, i: u64) -> Value fails { Fault } {
+    let v = if m.primed { m.next[i] } else { m.state[i] }
+    m.depend(if m.primed || m.initial { ON_NEXT } else { ON_STATE })
+    if v.is_none() {
+        fail wrong("Variable ${p.variables[i]} is read before it is assigned")
+    }
+    v
+}
+
+priv fn Machine.local(mut m: Machine, p: Program, env: u64, i: u64) -> Value fails { Fault } {
+    let at = m.outer(env, i)
+    let b = m.bindings[at]
+    if !b.value.is_none() && (b.constant || !m.primed) {
+        if !b.constant { m.depend(ON_STATE) }
+        return b.value
+    }
+    let outside = m.depends
+    m.depends = ON_NOTHING
+    let v = m.eval(p, b.term, b.env)?
+    if m.depends != ON_NEXT {
+        m.bindings[at].value = v
+        m.bindings[at].constant = m.depends == ON_NOTHING
+    }
+    m.depend(outside)
+    v
+}
+
+priv fn Machine.global(mut m: Machine, p: Program, d: u64) -> Value fails { Fault } {
+    let known = m.globals[d]
+    if !known.is_none() { return known }
+    if !p.definitions[d].ready { fail wrong("Operator ${p.definitions[d].name} is not defined") }
+    let outside = m.depends
+    m.depends = ON_NOTHING
+    let v = m.eval(p, p.definitions[d].body, TOP_LEVEL)?
+    if m.depends == ON_NOTHING { m.globals[d] = v }
+    m.depend(outside)
+    v
+}
+
+/// The body of an operator with its parameters bound, for a call with the bindings `env`; `inside`
+/// are the bindings where the operator is defined.
+priv fn Machine.enter(mut m: Machine, p: Program, definition: u64, inside: u64, args: Vec<Ref>, env: u64)
+    -> Place fails { Fault }
+{
+    if !p.definitions[definition].ready {
+        fail wrong("Operator ${p.definitions[definition].name} is not defined")
+    }
+    let at = inside
+    for a in args { at = m.delay(at, a, env) }
+    Place { term: p.definitions[definition].body, env: at }
+}
+
+/// What a term that only introduces names comes down to: the body of a call or of a `LET`, with
+/// the names bound. The caller releases the bindings.
+pub fn Machine.open(mut m: Machine, p: Program, term: Ref, env: u64) -> Option<Place> fails { Fault } {
+    match p.term(term) {
+        .Call { definition, skip, args } => {
+            let inside = m.outer(env, skip)
+            .Some(m.enter(p, definition, inside, args, env)?)
+        },
+        .CallLocal { local, args } => {
+            let b = m.bindings[m.outer(env, local)]
+            if !b.delayed { fail wrong("Expected an operator") }
+            let at = m.follow(p, b.term, b.env)
+            match p.term(at.term) {
+                .Operator { definition, skip } => {
+                    let inside = m.outer(at.env, skip)
+                    .Some(m.enter(p, definition, inside, args, env)?)
+                },
+                .Lambda { arity, body } => {
+                    if arity != args.len() { fail wrong("Wrong number of arguments for a LAMBDA") }
+                    let inside = at.env
+                    for a in args { inside = m.delay(inside, a, env) }
+                    .Some(Place { term: body, env: inside })
+                },
+                _ => fail wrong("Expected an operator"),
+            }
+        },
+        .Let { values, body } => {
+            let inside = env
+            for v in values { inside = m.delay(inside, v, inside) }
+            .Some(Place { term: body, env: inside })
+        },
+        _ => .None,
+    }
+}
+
+/// The values that several bounds take together. The first bound changes fastest, as in TLC.
+pub struct Cursor {
+    sets: Vec<Value>
+    at: Vec<u64>
+    mark: u64
+    ready: bool
+}
+
+pub fn Machine.cursor(mut m: Machine, p: Program, bounds: Vec<Bound>, env: u64) -> Cursor fails { Fault } {
+    let sets = Vec.with_capacity<Value>(bounds.len())
+    let ready = true
+    for i in 0..bounds.len() {
+        let set = if i > 0 && bounds[i].set == bounds[i - 1].set {
+            sets[i - 1]
+        } else {
+            m.eval_set(p, bounds[i].set, env)?
+        }
+        ready = ready && m.heap.size(set) > 0
+        sets.push(set)
+    }
+    Cursor { sets, at: Vec.filled(bounds.len(), 0), mark: m.mark(), ready }
+}
+
+/// Binds the names to the next values, in place of the ones before.
+pub fn Machine.advance(mut m: Machine, mut c: Cursor, bounds: Vec<Bound>, env: u64) -> Option<u64>
+    fails { Fault }
+{
+    m.release(c.mark)
+    if !c.ready { return .None }
+    let inside = env
+    for i in 0..bounds.len() {
+        let v = m.heap.item(c.sets[i], c.at[i])
+        inside = m.bind_pattern(inside, bounds[i].names, v)?
+    }
+    c.ready = false
+    for i in 0..bounds.len() {
+        c.at[i] += 1
+        if c.at[i] < m.heap.size(c.sets[i]) {
+            c.ready = true
+            break
+        }
+        c.at[i] = 0
+    }
+    .Some(inside)
+}
+
+/// Binds `v` to one name, or its parts to `names` names.
+priv fn Machine.bind_pattern(mut m: Machine, env: u64, names: u64, v: Value) -> u64 fails { Fault } {
+    if names == 0 { return m.bind(env, v) }
+    if !m.heap.is_sequence(v) || m.heap.size(v) != names {
+        fail wrong("Expected a tuple of $names components")
+    }
+    let inside = env
+    for i in 0..names { inside = m.bind(inside, m.heap.item(v, i)) }
+    inside
+}
+
+/// Begins the evaluation of a term, which `m.depth -= 1` ends.
+pub fn Machine.begin(mut m: Machine, term: Ref) fails { Fault } {
+    m.work += 1
+    if m.work > m.max_work { fail Fault { kind: "budget", message: "The limit on evaluated terms is reached" } }
+    m.depth += 1
+    if m.depth > m.max_depth {
+        fail Fault { kind: "budget", message: "Evaluation nests over ${m.max_depth} deep" }
+    }
+    if m.heap.is_too_high() { fail Fault { kind: "budget", message: "A value nests too deep" } }
+    m.current = term
+}
+
+pub fn Machine.eval(mut m: Machine, p: Program, term: Ref, env: u64) -> Value fails { Fault } {
+    m.begin(term)?
+    let v = m.value(p, term, env)?
+    m.depth -= 1
+    v
+}
+
+pub fn Machine.holds(mut m: Machine, p: Program, term: Ref, env: u64) -> bool fails { Fault } {
+    m.eval(p, term, env)?.as_bool()?
+}
+
+priv fn Machine.eval_int(mut m: Machine, p: Program, term: Ref, env: u64) -> i32 fails { Fault } {
+    m.eval(p, term, env)?.as_int()?
+}
+
+pub fn Machine.eval_set(mut m: Machine, p: Program, term: Ref, env: u64) -> Value fails { Fault } {
+    let v = m.eval(p, term, env)?
+    if !v.is_set() { fail wrong("Expected a set") }
+    v
+}
+
+priv fn Machine.eval_function(mut m: Machine, p: Program, term: Ref, env: u64) -> Value fails { Fault } {
+    let v = m.eval(p, term, env)?
+    if !v.is_function() { fail wrong("Expected a function") }
+    v
+}
+
+priv fn Machine.eval_sequence(mut m: Machine, p: Program, term: Ref, env: u64) -> Value fails { Fault } {
+    let v = m.eval(p, term, env)?
+    if v.is_text() { fail unsupported("Sequence operators on strings") }
+    if !m.heap.is_sequence(v) { fail wrong("Expected a sequence") }
+    v
+}
+
+priv fn Machine.list(mut m: Machine, p: Program, terms: Vec<Ref>, env: u64) -> Vec<Value> fails { Fault } {
+    let found = Vec.with_capacity<Value>(terms.len())
+    for t in terms { found.push(m.eval(p, t, env)?) }
+    found
+}
+
+priv fn Machine.value(mut m: Machine, p: Program, term: Ref, env: u64) -> Value fails { Fault } {
+    match p.term(term) {
+        .Constant(v) => v,
+        .Variable(i) => m.read(p, i)?,
+        .Local(i) => m.local(p, env, i)?,
+        .Global(d) => m.global(p, d)?,
+        .Binary { op, left, right } => m.binary(p, op, left, right, env)?,
+        .Unary { op, operand } => m.unary(p, op, operand, env)?,
+        .And(operands) => {
+            for o in operands {
+                if !m.holds(p, o, env)? { return FALSE }
+            }
+            TRUE
+        },
+        .Or(operands) => {
+            for o in operands {
+                if m.holds(p, o, env)? { return TRUE }
+            }
+            FALSE
+        },
+        .If { condition, consequent, alternative } => {
+            let branch = if m.holds(p, condition, env)? { consequent } else { alternative }
+            m.eval(p, branch, env)?
+        },
+        .Apply { function, argument } => m.apply(p, function, argument, env)?,
+        .Call { .. } | .CallLocal { .. } | .Let { .. } => {
+            let mark = m.mark()
+            let at = m.open(p, term, env)? ?? fail wrong("Expected a call")
+            let v = m.eval(p, at.term, at.env)?
+            m.release(mark)
+            v
+        },
+        .Quantifier { forall, bounds, body } => m.quantifier(p, forall, bounds, body, env)?,
+        .Tuple(items) => {
+            let values = m.list(p, items, env)?
+            m.heap.sequence(values)
+        },
+        .Enumeration(items) => {
+            let values = m.list(p, items, env)?
+            m.heap.set(values)?
+        },
+        .Record { names, fields } => {
+            let values = m.list(p, fields, env)?
+            m.heap.function(names, values)
+        },
+        .Except { function, changes } => {
+            let v = m.eval_function(p, function, env)?
+            for c in changes { v = m.change(p, v, c, 0, env)? }
+            v
+        },
+        .Function { bounds, body } => m.function(p, bounds, body, env)?,
+        .Filter { bound, predicate } => m.filter(p, bound, predicate, env)?,
+        .Map { bounds, body } => {
+            let found: Vec<Value> = []
+            let c = m.cursor(p, bounds, env)?
+            while m.advance(mut c, bounds, env)? is .Some(inside) { found.push(m.eval(p, body, inside)?) }
+            m.heap.set(found)?
+        },
+        .Choose { bound, body } => m.choose(p, bound, body, env)?,
+        .Case { arms, other } => {
+            for arm in arms {
+                if m.holds(p, arm.condition, env)? { return m.eval(p, arm.body, env)? }
+            }
+            let last = other ?? fail wrong("No condition of a CASE is true")
+            m.eval(p, last, env)?
+        },
+        .Recur { definition, skip, args } => m.recur(p, definition, m.outer(env, skip), args, env)?,
+        .FunctionSet { domain, range } => {
+            let keys = m.eval_set(p, domain, env)?
+            let results = m.eval_set(p, range, env)?
+            m.combine(keys, Vec.filled(m.heap.size(keys), results))?
+        },
+        .RecordSet { names, fields } => {
+            let sets: Vec<Value> = []
+            for f in fields { sets.push(m.eval_set(p, f, env)?) }
+            m.combine(names, sets)?
+        },
+        .Product(factors) => {
+            let sets: Vec<Value> = []
+            for f in factors { sets.push(m.eval_set(p, f, env)?) }
+            m.combine(NONE, sets)?
+        },
+        .Sequences(_) => fail wrong("Seq(S) is infinite and cannot be enumerated"),
+        .Infinite(kind) => fail wrong("${infinite_name(kind)} is infinite and cannot be enumerated"),
+        .SubSeq { sequence, from, to } => {
+            let s = m.eval_sequence(p, sequence, env)?
+            let low = m.eval_int(p, from, env)?
+            let high = m.eval_int(p, to, env)?
+            if low > high { return m.heap.sequence([]) }
+            if low < 1 || high.to_i64().to_u64() > m.heap.size(s) {
+                fail wrong("SubSeq bounds are outside the sequence")
+            }
+            let items: Vec<Value> = []
+            for i in low..high { items.push(m.heap.item(s, i.to_u64() - 1)) }
+            items.push(m.heap.item(s, high.to_u64() - 1))
+            m.heap.sequence(items)
+        },
+        .SelectSeq { sequence, keep } => m.select(p, sequence, keep, env)?,
+        .Assert { condition, message } => {
+            if !m.holds(p, condition, env)? {
+                let v = m.eval(p, message, env)?
+                fail wrong("Assert: ${if v.is_text() { m.heap.str_of(v).to_owned() } else { "" }}")
+            }
+            TRUE
+        },
+        .Prime(inner) => m.eval_primed(p, inner, env)?,
+        .Unchanged(inner) => {
+            let before = m.eval(p, inner, env)?
+            let after = m.eval_primed(p, inner, env)?
+            Value.boolean(m.heap.equal(after, before)?)
+        },
+        .Enabled(action) => Value.boolean(m.enabled(p, action, env)?),
+        .Box { action, subscript } => {
+            if m.holds(p, action, env)? { return TRUE }
+            let before = m.eval(p, subscript, env)?
+            let after = m.eval_primed(p, subscript, env)?
+            Value.boolean(m.heap.equal(after, before)?)
+        },
+        .Always(_) => fail unsupported("The temporal operator [] in this place"),
+        .Fairness => fail unsupported("Fairness in this place"),
+        .Temporal(name) => fail unsupported("The temporal operator $name"),
+        .Lambda { .. } | .Operator { .. } => fail wrong("An operator is used as a value"),
+    }
+}
+
+priv fn infinite_name(kind: Infinite) -> str {
+    match kind {
+        .Naturals => "Nat",
+        .Integers => "Int",
+        .Strings => "STRING",
+    }
+}
+
+pub fn Machine.eval_primed(mut m: Machine, p: Program, term: Ref, env: u64) -> Value fails { Fault } {
+    if m.primed { fail wrong("A primed expression is primed again") }
+    if m.initial { fail wrong("An initial state has no next state") }
+    m.primed = true
+    let v = m.eval(p, term, env)?
+    m.primed = false
+    v
+}
+
+priv fn overflow() -> Fault { wrong("Integer overflow") }
+
+priv fn Machine.unary(mut m: Machine, p: Program, op: Unary, operand: Ref, env: u64) -> Value
+    fails { Fault }
+{
+    match op {
+        .Not => Value.boolean(!m.holds(p, operand, env)?),
+        .Negate => {
+            let n = m.eval_int(p, operand, env)?
+            Value.integer(n.checked_neg() ?? fail overflow())
+        },
+        .Powerset => m.powerset(m.eval_set(p, operand, env)?)?,
+        .BigUnion => {
+            let sets = m.eval_set(p, operand, env)?
+            let found: Vec<Value> = []
+            for i in 0..m.heap.size(sets) {
+                let s = m.heap.item(sets, i)
+                if !s.is_set() { fail wrong("Expected a set") }
+                for v in m.heap.items(s) { found.push(v) }
+            }
+            m.heap.set(found)?
+        },
+        .Domain => {
+            let f = m.eval_function(p, operand, env)?
+            m.heap.domain(f)?
+        },
+        .Cardinality => {
+            let s = m.eval_set(p, operand, env)?
+            Value.integer(m.heap.size(s).to_i32())
+        },
+        .IsFiniteSet => {
+            let _ = m.eval_set(p, operand, env)?
+            TRUE
+        },
+        .Len => {
+            let s = m.eval_sequence(p, operand, env)?
+            Value.integer(m.heap.size(s).to_i32())
+        },
+        .Head => {
+            let s = m.eval_sequence(p, operand, env)?
+            if m.heap.size(s) == 0 { fail wrong("Head of an empty sequence") }
+            m.heap.item(s, 0)
+        },
+        .Tail => {
+            let s = m.eval_sequence(p, operand, env)?
+            if m.heap.size(s) == 0 { fail wrong("Tail of an empty sequence") }
+            let items = m.heap.list(s)
+            m.heap.sequence(items.view_of()[1..])
+        },
+        .Ignore => {
+            let _ = m.eval(p, operand, env)?
+            TRUE
+        },
+    }
+}
+
+priv fn Machine.binary(mut m: Machine, p: Program, op: Binary, left: Ref, right: Ref, env: u64) -> Value
+    fails { Fault }
+{
+    match op {
+        .Implies => {
+            if !m.holds(p, left, env)? { return TRUE }
+            return Value.boolean(m.holds(p, right, env)?)
+        },
+        .Iff => {
+            let x = m.holds(p, left, env)?
+            return Value.boolean(x == m.holds(p, right, env)?)
+        },
+        .Member | .NotMember => {
+            let v = m.eval(p, left, env)?
+            return Value.boolean(m.member(p, v, right, env)? == (op == .Member))
+        },
+        .Subset => {
+            let s = m.eval_set(p, left, env)?
+            for i in 0..m.heap.size(s) {
+                if !m.member(p, m.heap.item(s, i), right, env)? { return FALSE }
+            }
+            return TRUE
+        },
+        _ => {},
+    }
+    let a = m.eval(p, left, env)?
+    let b = m.eval(p, right, env)?
+    match op {
+        .Equal => Value.boolean(m.heap.equal(a, b)?),
+        .Unequal => Value.boolean(!m.heap.equal(a, b)?),
+        .Cup | .Cap | .Minus => m.combine_sets(op, a, b)?,
+        .Append | .Concatenate => {
+            if a.is_text() || (op == .Concatenate && b.is_text()) {
+                fail unsupported("Sequence operators on strings")
+            }
+            if !m.heap.is_sequence(a) { fail wrong("Expected a sequence") }
+            let items = m.heap.list(a)
+            if op == .Append {
+                items.push(b)
+            } else {
+                if !m.heap.is_sequence(b) { fail wrong("Expected a sequence") }
+                for v in m.heap.items(b) { items.push(v) }
+            }
+            m.heap.sequence(items)
+        },
+        .Pair => {
+            let keys = m.heap.set([a])?
+            m.heap.function(keys, [b])
+        },
+        .Merge => m.merge(a, b)?,
+        _ => arithmetic(op, a.as_int()?, b.as_int()?, mut m.heap)?,
+    }
+}
+
+priv fn arithmetic(op: Binary, x: i32, y: i32, mut h: Heap) -> Value fails { Fault } {
+    match op {
+        .Less => return Value.boolean(x < y),
+        .LessEqual => return Value.boolean(x <= y),
+        .Greater => return Value.boolean(x > y),
+        .GreaterEqual => return Value.boolean(x >= y),
+        .Range => return h.interval(x, y)?,
+        _ => {},
+    }
+    let a = x.to_i64()
+    let b = y.to_i64()
+    let n: i64 = match op {
+        .Add => a + b,
+        .Subtract => a - b,
+        .Multiply => a * b,
+        .Divide => {
+            if b == 0 { fail wrong("Division by zero") }
+            let q = a / b
+            if a % b != 0 && (a < 0) != (b < 0) { q - 1 } else { q }
+        },
+        .Modulo => {
+            if b <= 0 { fail wrong("The divisor of % must be positive") }
+            let r = a % b
+            if r < 0 { r + b } else { r }
+        },
+        .Power => power(a, b)?,
+        _ => fail wrong("Expected an arithmetic operator"),
+    }
+    if n < -2147483648 || n > 2147483647 { fail overflow() }
+    Value.integer(n.to_i32())
+}
+
+priv fn power(base: i64, exponent: i64) -> i64 fails { Fault } {
+    if exponent < 0 { fail wrong("The exponent of ^ must be a natural number") }
+    if base == 0 && exponent == 0 { fail wrong("0 ^ 0 is not defined") }
+    if base == 0 || base == 1 { return base }
+    if base == -1 { return if exponent % 2 == 0 { 1 } else { -1 } }
+    let n: i64 = 1
+    for _ in 0..exponent {
+        n *= base
+        if n < -2147483648 || n > 2147483647 { fail overflow() }
+    }
+    n
+}
+
+priv fn Machine.combine_sets(mut m: Machine, op: Binary, a: Value, b: Value) -> Value fails { Fault } {
+    if !a.is_set() || !b.is_set() { fail wrong("Expected a set") }
+    let found: Vec<Value> = []
+    if op == .Cup {
+        // A merge of two lists that are in order.
+        let i: u64 = 0
+        let j: u64 = 0
+        while i < m.heap.size(a) || j < m.heap.size(b) {
+            let order: Ordering = if i == m.heap.size(a) {
+                .Greater
+            } else if j == m.heap.size(b) {
+                .Less
+            } else {
+                m.heap.compare(m.heap.item(a, i), m.heap.item(b, j))
+            }
+            found.push(if order == .Greater { m.heap.item(b, j) } else { m.heap.item(a, i) })
+            if order != .Greater { i += 1 }
+            if order != .Less { j += 1 }
+        }
+    } else {
+        for i in 0..m.heap.size(a) {
+            let v = m.heap.item(a, i)
+            if m.heap.contains(b, v)? == (op == .Cap) { found.push(v) }
+        }
+    }
+    m.heap.set(found)?
+}
+
+/// `f @@ g`: the results of `f`, and those of `g` for its other arguments.
+priv fn Machine.merge(mut m: Machine, f: Value, g: Value) -> Value fails { Fault } {
+    if !f.is_function() || !g.is_function() { fail wrong("Expected a function") }
+    let left = m.heap.domain(f)?
+    let right = m.heap.domain(g)?
+    let keys = m.combine_sets(.Cup, left, right)?
+    let results: Vec<Value> = []
+    for key in m.heap.items(keys) {
+        if m.heap.find(f, key) is .Some(i) {
+            results.push(m.heap.item(f, i))
+        } else if m.heap.find(g, key) is .Some(i) {
+            results.push(m.heap.item(g, i))
+        }
+    }
+    m.heap.function(keys, results)
+}
+
+/// The most members of a set that is built, as in TLC.
+const MAX_MEMBERS: u64 = 1_000_000
+
+/// The subsets of `s`, by size and then in the order of their members.
+priv fn Machine.powerset(mut m: Machine, s: Value) -> Value fails { Fault } {
+    let items = m.heap.list(s)
+    let n = items.len()
+    if n > 19 { fail Fault { kind: "budget", message: "SUBSET of a set with $n members" } }
+    let found: Vec<Value> = []
+    for size in 0..n + 1 {
+        let picked: Vec<u64> = []
+        for i in 0..size { picked.push(i) }
+        loop {
+            let members = Vec.with_capacity<Value>(size)
+            for i in picked { members.push(items[i]) }
+            found.push(m.heap.set(members)?)
+            // The next choice of `size` places, in order.
+            let at = size
+            while at > 0 && picked[at - 1] == n - size + at - 1 { at -= 1 }
+            if at == 0 { break }
+            picked[at - 1] += 1
+            for i in at..size { picked[i] = picked[i - 1] + 1 }
+        }
+    }
+    m.heap.set(found)?
+}
+
+/// The functions on `keys`, or tuples when there is none, with a result from each of `sets`.
+priv fn Machine.combine(mut m: Machine, keys: Value, sets: Vec<Value>) -> Value fails { Fault } {
+    let count: u64 = 1
+    for s in sets {
+        count *= m.heap.size(s)
+        if count > MAX_MEMBERS {
+            fail Fault { kind: "budget", message: "A set of functions has over $MAX_MEMBERS members" }
+        }
+    }
+    let at: Vec<u64> = Vec.filled(sets.len(), 0)
+    let found = Vec.with_capacity<Value>(count)
+    for _ in 0..count {
+        let results = Vec.with_capacity<Value>(sets.len())
+        for i in 0..sets.len() { results.push(m.heap.item(sets[i], at[i])) }
+        found.push(if keys.is_none() { m.heap.sequence(results) } else { m.heap.function(keys, results) })
+        let i = sets.len()
+        while i > 0 {
+            i -= 1
+            at[i] += 1
+            if at[i] < m.heap.size(sets[i]) { break }
+            at[i] = 0
+        }
+    }
+    m.heap.set(found)?
+}
+
+priv fn Machine.quantifier(
+    mut m: Machine,
+    p: Program,
+    forall: bool,
+    bounds: Vec<Bound>,
+    body: Ref,
+    env: u64,
+) -> Value fails { Fault } {
+    let c = m.cursor(p, bounds, env)?
+    while m.advance(mut c, bounds, env)? is .Some(inside) {
+        if m.holds(p, body, inside)? != forall {
+            m.release(c.mark)
+            return Value.boolean(!forall)
+        }
+    }
+    Value.boolean(forall)
+}
+
+priv fn Machine.filter(mut m: Machine, p: Program, bound: Bound, predicate: Ref, env: u64) -> Value
+    fails { Fault }
+{
+    let set = m.eval_set(p, bound.set, env)?
+    let mark = m.mark()
+    let found: Vec<Value> = []
+    for i in 0..m.heap.size(set) {
+        let v = m.heap.item(set, i)
+        let inside = m.bind_pattern(env, bound.names, v)?
+        if m.holds(p, predicate, inside)? { found.push(v) }
+        m.release(mark)
+    }
+    m.heap.set(found)?
+}
+
+/// The first member that satisfies the body. The order of strings is not that of TLC, so when it
+/// would decide between several members the choice is refused.
+priv fn Machine.choose(mut m: Machine, p: Program, bound: Bound, body: Ref, env: u64) -> Value
+    fails { Fault }
+{
+    let set = m.eval_set(p, bound.set, env)?
+    let mark = m.mark()
+    let chosen = NONE
+    for i in 0..m.heap.size(set) {
+        let v = m.heap.item(set, i)
+        let inside = m.bind_pattern(env, bound.names, v)?
+        let good = m.holds(p, body, inside)?
+        m.release(mark)
+        if !good { continue }
+        if !chosen.is_none() { fail unsupported("CHOOSE between several strings or records") }
+        if !m.heap.has_text(v) { return v }
+        chosen = v
+    }
+    if chosen.is_none() { fail wrong("CHOOSE: no member satisfies the predicate") }
+    chosen
+}
+
+priv fn Machine.function(mut m: Machine, p: Program, bounds: Vec<Bound>, body: Ref, env: u64) -> Value
+    fails { Fault }
+{
+    if bounds.len() == 1 {
+        let set = m.eval_set(p, bounds[0].set, env)?
+        let mark = m.mark()
+        let results = Vec.with_capacity<Value>(m.heap.size(set))
+        for i in 0..m.heap.size(set) {
+            let inside = m.bind_pattern(env, bounds[0].names, m.heap.item(set, i))?
+            results.push(m.eval(p, body, inside)?)
+            m.release(mark)
+        }
+        return m.heap.function(set, results)
+    }
+    // The arguments are tuples: their set first, then a result for each member of it.
+    let c = m.cursor(p, bounds, env)?
+    let keys = m.combine(NONE, c.sets)?
+    let results = Vec.with_capacity<Value>(m.heap.size(keys))
+    for i in 0..m.heap.size(keys) {
+        let key = m.heap.item(keys, i)
+        let inside = env
+        for j in 0..bounds.len() { inside = m.bind_pattern(inside, bounds[j].names, m.heap.item(key, j))? }
+        results.push(m.eval(p, body, inside)?)
+        m.release(c.mark)
+    }
+    m.heap.function(keys, results)
+}
+
+priv fn outside() -> Fault { wrong("Function argument is outside its domain") }
+
+/// Evaluates a term, and puts everything back as it was when that fails.
+priv fn Machine.attempt(mut m: Machine, p: Program, term: Ref, env: u64) {
+    let state = m.state.clone()
+    let next = m.next.clone()
+    let mark = m.mark()
+    let waiting = m.pending.len()
+    let depth = m.depth
+    let depends = m.depends
+    let (primed, initial, probing): (bool, bool, bool) = (m.primed, m.initial, m.probing)
+    if (try m.eval(p, term, env)) is .Err(_) {
+        m.state = state
+        m.next = next
+        m.release(mark)
+        m.pending.truncate(waiting)
+        m.depth = depth
+        m.primed = primed
+        m.initial = initial
+        m.probing = probing
+    }
+    m.depends = depends
+}
+
+/// The bounds and the body of the function at `at` when only the result asked for should be
+/// evaluated. Like TLC, this finds results of a function that has others without a value; a
+/// constant function is evaluated whole once, if it can be.
+priv fn Machine.is_lazy(mut m: Machine, p: Program, function: Ref, env: u64) -> bool {
+    match p.term(function) {
+        .Global(d) => {
+            if !m.tried[d] && !m.primed && p.term(m.follow(p, function, env).term) is .Function { .. } {
+                m.tried[d] = true
+                m.attempt(p, function, env)
+            }
+            m.globals[d].is_none()
+        },
+        .Local(i) => m.bindings[m.outer(env, i)].value.is_none(),
+        _ => true,
+    }
+}
+
+priv fn Machine.apply(mut m: Machine, p: Program, function: Ref, argument: Ref, env: u64) -> Value
+    fails { Fault }
+{
+    let at = m.follow(p, function, env)
+    if p.term(at.term) is .Function { bounds, body } && m.is_lazy(p, function, env) {
+        let key = m.eval(p, argument, env)?
+        let several = bounds.len() > 1
+        if several && (!m.heap.is_sequence(key) || m.heap.size(key) != bounds.len()) { fail outside() }
+        let mark = m.mark()
+        let inside = at.env
+        for i in 0..bounds.len() {
+            let v = if several { m.heap.item(key, i) } else { key }
+            if !m.member(p, v, bounds[i].set, at.env)? { fail outside() }
+            inside = m.bind_pattern(inside, bounds[i].names, v)?
+        }
+        let v = m.eval(p, body, inside)?
+        m.release(mark)
+        return v
+    }
+    let f = m.eval(p, function, env)?
+    if !f.is_function() { fail wrong("Expected a function") }
+    let key = m.eval(p, argument, env)?
+    let i = m.heap.find(f, key) ?? fail outside()
+    m.heap.item(f, i)
+}
+
+/// A function within its own definition, applied to one argument for each bound.
+priv fn Machine.recur(
+    mut m: Machine,
+    p: Program,
+    definition: u64,
+    inside: u64,
+    args: Vec<Ref>,
+    env: u64,
+) -> Value fails { Fault } {
+    let mark = m.mark()
+    let at = inside
+    for i in 0..args.len() {
+        let v = m.eval(p, args[i], env)?
+        if !m.member(p, v, p.definitions[definition].domains[i].set, inside)? { fail outside() }
+        at = m.bind(at, v)
+    }
+    let v = m.eval(p, p.definitions[definition].body, at)?
+    m.release(mark)
+    v
+}
+
+/// `v` with the part at the path of `c`, from step `i` on, replaced. A path that leads nowhere
+/// changes nothing, and the new value is not looked at.
+priv fn Machine.change(mut m: Machine, p: Program, v: Value, c: Change, i: u64, env: u64) -> Value
+    fails { Fault }
+{
+    if !v.is_function() { fail wrong("Expected a function") }
+    let key = m.eval(p, c.path[i], env)?
+    let .Some(at) = m.heap.find(v, key) else { return v }
+    let old = m.heap.item(v, at)
+    let new = old
+    if i + 1 < c.path.len() {
+        new = m.change(p, old, c, i + 1, env)?
+    } else {
+        let mark = m.mark()
+        let inside = m.bind(env, old)
+        new = m.eval(p, c.value, inside)?
+        m.release(mark)
+    }
+    m.heap.updated(v, at, new)
+}
+
+priv fn Machine.select(mut m: Machine, p: Program, sequence: Ref, keep: Ref, env: u64) -> Value
+    fails { Fault }
+{
+    let s = m.eval_sequence(p, sequence, env)?
+    let at = m.follow(p, keep, env)
+    let mark = m.mark()
+    let found: Vec<Value> = []
+    for i in 0..m.heap.size(s) {
+        let v = m.heap.item(s, i)
+        let (body, outer): (Ref, u64) = match p.term(at.term) {
+            .Lambda { arity, body } if arity == 1 => (body, at.env),
+            .Operator { definition, skip } if p.definitions[definition].arity == 1 => {
+                (p.definitions[definition].body, m.outer(at.env, skip))
+            },
+            _ => fail wrong("SelectSeq needs an operator with one parameter"),
+        }
+        let inside = m.bind(outer, v)
+        if m.holds(p, body, inside)? { found.push(v) }
+        m.release(mark)
+    }
+    m.heap.sequence(found)
+}
+
+/// Whether `v` is in the set `term`, which is taken apart as far as it can be instead of being
+/// enumerated: it may be infinite.
+pub fn Machine.member(mut m: Machine, p: Program, v: Value, term: Ref, env: u64) -> bool fails { Fault } {
+    m.begin(term)?
+    let good = m.is_in(p, v, term, env)?
+    m.depth -= 1
+    good
+}
+
+priv fn Machine.is_in(mut m: Machine, p: Program, v: Value, term: Ref, env: u64) -> bool fails { Fault } {
+    let at = m.follow(p, term, env)
+    match p.term(at.term) {
+        .Infinite(kind) => {
+            if m.heap.is_plain_model(v)? { return false }
+            if kind == .Strings {
+                if !v.is_text() { fail wrong("Expected a string") }
+                return true
+            }
+            let n = v.as_int()?
+            kind == .Integers || n >= 0
+        },
+        .Binary { op, left, right } if op == .Range => {
+            let low = m.eval_int(p, left, at.env)?
+            let high = m.eval_int(p, right, at.env)?
+            if low > high || m.heap.is_plain_model(v)? { return false }
+            let n = v.as_int()?
+            low <= n && n <= high
+        },
+        .Binary { op, left, right } if op == .Cup => {
+            if m.member(p, v, left, at.env)? { return true }
+            m.member(p, v, right, at.env)?
+        },
+        .Binary { op, left, right } if op == .Cap || op == .Minus => {
+            if !m.member(p, v, left, at.env)? { return false }
+            m.member(p, v, right, at.env)? == (op == .Cap)
+        },
+        .Unary { op, operand } if op == .Powerset => {
+            if m.heap.is_plain_model(v)? { return false }
+            if !v.is_set() { fail wrong("Expected a set") }
+            for i in 0..m.heap.size(v) {
+                if !m.member(p, m.heap.item(v, i), operand, at.env)? { return false }
+            }
+            true
+        },
+        .FunctionSet { domain, range } => {
+            if m.heap.is_plain_model(v)? { return false }
+            if !v.is_function() { fail wrong("Expected a function") }
+            let keys = m.eval_set(p, domain, at.env)?
+            let own = m.heap.domain(v)?
+            if !m.heap.equal(own, keys)? { return false }
+            for i in 0..m.heap.size(v) {
+                if !m.member(p, m.heap.item(v, i), range, at.env)? { return false }
+            }
+            true
+        },
+        .RecordSet { names, fields } => {
+            if m.heap.is_plain_model(v)? { return false }
+            if !v.is_function() { fail wrong("Expected a record") }
+            if m.heap.size(v) != fields.len() { return false }
+            let own = m.heap.domain(v)?
+            if !m.heap.equal(own, names)? { return false }
+            for i in 0..fields.len() {
+                if !m.member(p, m.heap.item(v, i), fields[i], at.env)? { return false }
+            }
+            true
+        },
+        .Product(factors) => {
+            if m.heap.is_plain_model(v)? { return false }
+            if !v.is_function() { fail wrong("Expected a tuple") }
+            if !m.heap.is_sequence(v) || m.heap.size(v) != factors.len() { return false }
+            for i in 0..factors.len() {
+                if !m.member(p, m.heap.item(v, i), factors[i], at.env)? { return false }
+            }
+            true
+        },
+        .Sequences(set) => {
+            if m.heap.is_plain_model(v)? { return false }
+            if !v.is_function() { fail wrong("Expected a sequence") }
+            if !m.heap.is_sequence(v) { return false }
+            for i in 0..m.heap.size(v) {
+                if !m.member(p, m.heap.item(v, i), set, at.env)? { return false }
+            }
+            true
+        },
+        .Filter { bound, predicate } => {
+            if !m.member(p, v, bound.set, at.env)? { return false }
+            let mark = m.mark()
+            let inside = m.bind_pattern(at.env, bound.names, v)?
+            let good = m.holds(p, predicate, inside)?
+            m.release(mark)
+            good
+        },
+        .If { condition, consequent, alternative } => {
+            let branch = if m.holds(p, condition, at.env)? { consequent } else { alternative }
+            m.member(p, v, branch, at.env)?
+        },
+        .Case { arms, other } => {
+            for arm in arms {
+                if m.holds(p, arm.condition, at.env)? { return m.member(p, v, arm.body, at.env)? }
+            }
+            let last = other ?? fail wrong("No condition of a CASE is true")
+            m.member(p, v, last, at.env)?
+        },
+        .Call { .. } | .CallLocal { .. } | .Let { .. } => {
+            let mark = m.mark()
+            let body = m.open(p, at.term, at.env)? ?? fail wrong("Expected a call")
+            let good = m.member(p, v, body.term, body.env)?
+            m.release(mark)
+            good
+        },
+        _ => {
+            // Evaluated under its name, the value is kept.
+            let set = m.eval_set(p, term, env)?
+            m.heap.contains(set, v)?
+        },
+    }
+}

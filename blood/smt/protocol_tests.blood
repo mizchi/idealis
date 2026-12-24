@@ -1,0 +1,46 @@
+namespace smt.protocol
+
+priv fn replies(lines: Vec<str>) -> Vec<str> fails { std.Malformed } {
+    let engine = Engine.new()
+    let found: Vec<str> = []
+    for line in lines {
+        let out = std.bytes.Bytes.new()
+        engine.dispatch(mut out, line)
+        found.push(out.to_str()?)
+    }
+    found
+}
+
+test "one check with its model and counters" {
+    let found = replies([
+        r#"{"version":1,"request":{"kind":"solve","source":"(declare-const x Int)(declare-const b Bool)(assert (or b (= x 7)))(assert (not b))","maxWork":100}}"#,
+    ])?
+    assert found[0] == r#"{"kind":"solution","result":{"booleans":{"b":false},"stats":{"branches":1,"relaxations":4,"work":15},"status":"sat","values":{"x":"7"}}}"#
+}
+
+test "a context lives until its release" {
+    let found = replies([
+        r#"{"version":1,"request":{"kind":"prepare","source":"(declare-const b Bool)"}}"#,
+        r#"{"version":1,"request":{"kind":"assert","handle":1,"expression":"(not b)"}}"#,
+        r#"{"version":1,"request":{"kind":"release","handle":1}}"#,
+        r#"{"version":1,"request":{"kind":"check","handle":1,"maxWork":5}}"#,
+    ])?
+    assert found == [
+        r#"{"handle":1,"kind":"prepared"}"#,
+        r#"{"kind":"updated"}"#,
+        r#"{"kind":"released"}"#,
+        r#"{"code":"protocol","kind":"error","message":"unknown handle"}"#,
+    ]
+}
+
+test "requests out of shape are refused" {
+    let found = replies([
+        "nonsense",
+        r#"{"version":2,"request":{"kind":"release","handle":1}}"#,
+        r#"{"version":1,"request":{"kind":"release","handle":1,"count":1}}"#,
+        r#"{"version":1,"request":{"kind":"solve","source":""}}"#,
+        r#"{"version":1,"request":{"kind":"solve","source":"","maxWork":4294967296}}"#,
+        r#"{"version":1,"request":{"kind":"cache-open","buildDigest":"","maxEntries":1}}"#,
+    ])?
+    for reply in found { assert reply.starts_with(r#"{"code":"protocol","kind":"error""#) }
+}

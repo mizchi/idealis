@@ -1,0 +1,73 @@
+namespace smt.cdcl
+
+/// A theory without constraints.
+@derive(Copy)
+priv struct Free {}
+
+impl Theory for Free {
+    fn check(
+        mut t: Self,
+        trail: Vec<u32>,
+        kept: u64,
+        mut stats: smt.Stats,
+    ) -> Option<Vec<u32>> fails { smt.OutOfWork } {
+        .None
+    }
+}
+
+priv fn holds(clauses: Vec<Vec<u32>>, model: u64) -> bool {
+    for clause in clauses {
+        let satisfied = false
+        for lit in clause {
+            satisfied = satisfied || ((model >> (lit >> 1).to_u64()) & 1 == 1) != (lit & 1 == 1)
+        }
+        if !satisfied { return false }
+    }
+    true
+}
+
+/// The model as bits, or `.None` when there is none.
+priv fn solved(variables: u64, clauses: Vec<Vec<u32>>) -> Option<u64> fails { smt.OutOfWork } {
+    let solver = Solver.new(variables)
+    for clause in clauses { solver.add(clause) }
+    let stats = smt.Stats { limit: 1_000_000 }
+    let theory = Free {}
+    let .Some(model) = solver.solve(mut theory, mut stats)? else { return .None }
+    let bits: u64 = 0
+    for i in 0..model.len() {
+        if model[i] { bits |= 1u64 << i }
+    }
+    .Some(bits)
+}
+
+test "random clauses against every assignment" (seed: u64) {
+    let state = seed * 7919 + 1
+    for _ in 0..60 {
+        let clauses: Vec<Vec<u32>> = []
+        let count = 5 + state % 40
+        for _ in 0..count {
+            let clause: Vec<u32> = []
+            for _ in 0..3 {
+                state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407)
+                clause.push(((state >> 33) % 16).to_u32())
+            }
+            clauses.push(clause)
+        }
+        let some = false
+        for model in 0u64..256 { some = some || holds(clauses, model) }
+        match solved(8, clauses)? {
+            .Some(model) => { assert holds(clauses, model) },
+            .None => { assert !some },
+        }
+    }
+}
+
+test "contradicting units and tautologies" {
+    assert solved(1, [[0], [1]])? is .None
+    assert solved(2, [[0, 1], [2]])? is .Some(_)
+}
+
+test "the Luby sequence" {
+    let found: Vec<u64> = Vec.from_fn(15) { i => luby(i + 1) }
+    assert found == [1, 1, 2, 1, 1, 2, 4, 1, 1, 2, 1, 1, 2, 4, 8]
+}

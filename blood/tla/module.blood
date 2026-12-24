@@ -1,0 +1,316 @@
+/// Modules and the declarations and definitions in them.
+namespace tla.parser
+
+/// A declaration with its placeholders: `C`, `F(_, _)`, `_ + _`, `-. _`.
+priv fn Parser.declaration(mut p: Parser) -> tla.Declaration fails { tla.Error } {
+    if is_symbolic(p.raw()) && is_prefix(p.raw().text) {
+        let token = p.advance()?
+        let _ = p.expect("_")?
+        return p.declared(token, 1)
+    }
+    if p.accept("_") {
+        if !is_symbolic(p.raw()) { fail p.error("Expected infix or postfix operator") }
+        let token = p.advance()?
+        if is_postfix(p.text(token)) { return p.declared(token, 1) }
+        if infix(p.text(token)) is .None { fail p.error("Expected infix or postfix operator") }
+        let _ = p.expect("_")?
+        return p.declared(token, 2)
+    }
+    let token = p.name_token()?
+    let arity: u64 = 0
+    if p.accept("(") {
+        let _ = p.expect("_")?
+        arity = 1
+        while p.accept(",") {
+            let _ = p.expect("_")?
+            arity += 1
+        }
+        let _ = p.expect(")")?
+    }
+    p.declared(token, arity)
+}
+
+/// The parameters in parentheses, if they are there.
+priv fn Parser.parameters(mut p: Parser) -> Vec<tla.Declaration> fails { tla.Error } {
+    if !p.accept("(") { return [] }
+    let params: Vec<tla.Declaration> = [p.declaration()?]
+    while p.accept(",") { params.push(p.declaration()?) }
+    let _ = p.expect(")")?
+    params
+}
+
+priv fn Parser.definition(mut p: Parser) -> tla.Definition fails { tla.Error } {
+    let is_local = p.accept("LOCAL")
+    if p.at("INSTANCE") || p.at("RECURSIVE") {
+        fail p.unsupported("INSTANCE and RECURSIVE declarations are not supported")
+    }
+    let prefix = is_symbolic(p.raw()) && is_prefix(p.raw().text)
+    let name = if prefix { p.advance()? } else { p.name_token()? }
+    let head: tla.Head = if prefix {
+        .Operator([p.parameter()?])
+    } else if is_symbolic(p.raw()) && (is_postfix(p.raw().text) || infix(p.raw().text) is .Some(_)) {
+        let params: Vec<tla.Declaration> = [p.declared(name, 0)]
+        name = p.advance()?
+        if !is_postfix(p.text(name)) { params.push(p.parameter()?) }
+        .Operator(params)
+    } else if p.accept("[") {
+        let bounds = p.bounds()?
+        let _ = p.expect("]")?
+        .Function(bounds)
+    } else {
+        .Operator(p.parameters()?)
+    }
+    let _ = p.expect("==")?
+    let body = p.expression(0)?
+    tla.Definition {
+        name: p.text(name).to_owned(),
+        head,
+        body,
+        is_local,
+        is_recursive: false,
+        location: p.tokens[name].location,
+    }
+}
+
+/// Whether the tokens `offset` tokens on start a definition.
+priv fn Parser.definition_start(p: Parser, offset: u64) -> bool {
+    let start = p.cursor + offset
+    if start + 1 >= p.tokens.len() { return false }
+    let named = p.tokens[start].kind == .Name
+    if !named && !is_symbolic(p.tokens[start]) { return false }
+    let next = p.text(start + 1)
+    if next == "==" { return named }
+    let end = start + if named && infix(next) is .Some(_) { 3 } else { 2 }
+    if named && (next == "(" || next == "[") {
+        let depth: u64 = 0
+        for i in start + 1..p.tokens.len() {
+            let text = p.text(i)
+            if text == "(" || text == "[" { depth += 1 }
+            if text == ")" || text == "]" { depth -= 1 }
+            if depth == 0 {
+                end = i + 1
+                break
+            }
+        } else {
+            return false
+        }
+    }
+    end < p.tokens.len() && p.text(end) == "=="
+}
+
+/// Whether the operator at the cursor is the whole replacement in a `WITH`.
+priv fn Parser.is_bare_operator(p: Parser) -> bool {
+    if !is_symbolic(p.raw()) { return false }
+    match p.peek(1).text {
+        "," | "====" | "----" | "LOCAL" | "INSTANCE" | "THEOREM" | "LEMMA" | "COROLLARY"
+        | "PROPOSITION" | "ASSUME" | "ASSUMPTION" | "AXIOM" | "CONSTANT" | "CONSTANTS"
+        | "VARIABLE" | "VARIABLES" | "RECURSIVE" => true,
+        _ => p.definition_start(1),
+    }
+}
+
+priv fn Parser.substitutions(mut p: Parser) -> Vec<tla.Substitution> fails { tla.Error } {
+    let found: Vec<tla.Substitution> = []
+    if !p.accept("WITH") { return found }
+    loop {
+        let token = if is_symbolic(p.raw()) { p.advance()? } else { p.name_token()? }
+        let name = p.text(token).to_owned()
+        for s in found {
+            if s.name == name { fail p.error("Duplicate INSTANCE substitution") }
+        }
+        let _ = p.expect("<-")?
+        let expression = if p.at("LAMBDA") {
+            p.lambda()?
+        } else if p.is_bare_operator() {
+            p.operator_value()?
+        } else {
+            p.expression(0)?
+        }
+        found.push(tla.Substitution { name, expression })
+        if !p.accept(",") { return found }
+    }
+}
+
+priv fn Parser.instance(mut p: Parser) -> tla.Instance fails { tla.Error } {
+    let location = p.raw().location
+    let is_local = p.accept("LOCAL")
+    let name: Option<str> = .None
+    let params: Vec<tla.Declaration> = []
+    if !p.at("INSTANCE") {
+        name = .Some(p.name()?)
+        params = p.parameters()?
+        let _ = p.expect("==")?
+    }
+    let _ = p.expect("INSTANCE")?
+    let module = p.name()?
+    let substitutions = p.substitutions()?
+    tla.Instance { name, params, module, substitutions, is_local, location }
+}
+
+/// Whether `INSTANCE`, or `name(..) == INSTANCE`, follows.
+priv fn Parser.instance_ahead(p: Parser) -> bool {
+    let i = p.cursor + if p.at("LOCAL") { 1 } else { 0 }
+    if i >= p.tokens.len() { return false }
+    if p.text(i) == "INSTANCE" { return true }
+    if p.tokens[i].kind != .Name { return false }
+    i += 1
+    if p.text(i) == "(" {
+        let depth: u64 = 0
+        while i < p.tokens.len() {
+            if p.text(i) == "(" { depth += 1 }
+            if p.text(i) == ")" { depth -= 1 }
+            i += 1
+            if depth == 0 { break }
+        }
+    }
+    i + 1 < p.tokens.len() && p.text(i) == "==" && p.text(i + 1) == "INSTANCE"
+}
+
+priv fn Parser.recursive(mut p: Parser, mut into: Vec<tla.Declaration>) fails { tla.Error } {
+    let _ = p.expect("RECURSIVE")?
+    into.push(p.declaration()?)
+    while p.accept(",") { into.push(p.declaration()?) }
+}
+
+priv fn mark_recursive(mut definitions: Vec<tla.Definition>, recursive: Vec<tla.Declaration>) {
+    for d in mut definitions {
+        for declared in recursive {
+            if declared.name == d.name { d.is_recursive = true }
+        }
+    }
+}
+
+/// The definitions between `LET` and `IN`, and the expression behind.
+pub fn Parser.let_scope(mut p: Parser) -> tla.Node fails { tla.Error } {
+    let scope = tla.Scope {}
+    while !p.accept("IN") {
+        if p.at("RECURSIVE") {
+            p.recursive(mut scope.recursive)?
+        } else if p.instance_ahead() {
+            if p.at("INSTANCE") || p.at("LOCAL") {
+                fail p.error("LET requires a named module definition")
+            }
+            scope.instances.push(p.instance()?)
+        } else {
+            scope.definitions.push(p.definition()?)
+        }
+    }
+    if scope.definitions.len() + scope.instances.len() + scope.recursive.len() == 0 {
+        fail p.error("LET requires a definition")
+    }
+    mark_recursive(mut scope.definitions, scope.recursive)
+    .Let { scope, body: p.expression(0)? }
+}
+
+/// The name in front of `==`, if there is one, of an assumption or a theorem.
+priv fn Parser.title(mut p: Parser) -> Option<str> fails { tla.Error } {
+    if p.peek(1).text != "==" { return .None }
+    let name = p.name()?
+    let _ = p.expect("==")?
+    .Some(name)
+}
+
+/// A theorem without its proof; this version reads neither proofs nor sequents.
+priv fn Parser.theorem(mut p: Parser) -> tla.Theorem fails { tla.Error } {
+    let keyword = p.advance()?
+    let name = p.title()?
+    if p.at("ASSUME") || (p.at("[]") && p.peek(1).text == "ASSUME") {
+        fail p.unsupported("Proofs are not supported")
+    }
+    let statement = p.expression(0)?
+    if p.raw().kind == .Step || p.at_any(["PROOF", "BY", "OBVIOUS", "OMITTED"]) {
+        fail p.unsupported("Proofs are not supported")
+    }
+    tla.Theorem { name, statement, location: p.tokens[keyword].location }
+}
+
+pub fn Parser.module(mut p: Parser) -> tla.Module fails { tla.Error } {
+    if p.depth >= tla.MAX_NESTING { fail p.unsupported("Module nesting exceeds 64") }
+    p.depth += 1
+    let header = p.expect("----")?
+    let _ = p.expect("MODULE")?
+    let name = p.name()?
+    let _ = p.expect("----")?
+    let m = tla.Module { name, location: p.tokens[header].location }
+    if p.accept("EXTENDS") {
+        m.extends.push(p.name()?)
+        while p.accept(",") { m.extends.push(p.name()?) }
+    }
+    while !p.accept("====") { p.unit(mut m)? }
+    mark_recursive(mut m.definitions, m.recursive)
+    p.depth -= 1
+    m
+}
+
+/// Reads one declaration, definition, theorem or inner module into `m`.
+priv fn Parser.unit(mut p: Parser, mut m: tla.Module) fails { tla.Error } {
+    if p.at("----") && p.peek(1).text == "MODULE" {
+        m.modules.push(p.module()?)
+    } else if p.accept("----") {
+        return
+    } else if p.accept("CONSTANT") || p.accept("CONSTANTS") {
+        m.constants.push(p.declaration()?)
+        while p.accept(",") { m.constants.push(p.declaration()?) }
+    } else if p.accept("VARIABLE") || p.accept("VARIABLES") {
+        m.variables.push(p.parameter()?)
+        while p.accept(",") { m.variables.push(p.parameter()?) }
+    } else if p.at_any(["ASSUME", "ASSUMPTION", "AXIOM"]) {
+        let keyword = p.advance()?
+        let name = p.title()?
+        let expression = p.expression(0)?
+        let is_axiom = p.text(keyword) == "AXIOM"
+        m.assumptions.push(tla.Assumption { name, expression, is_axiom, location: p.tokens[keyword].location })
+    } else if p.at_any(["THEOREM", "LEMMA", "COROLLARY", "PROPOSITION"]) {
+        m.theorems.push(p.theorem()?)
+    } else if p.instance_ahead() {
+        m.instances.push(p.instance()?)
+    } else if p.at("RECURSIVE") {
+        p.recursive(mut m.recursive)?
+    } else if p.at("USE") || p.at("HIDE") {
+        fail p.unsupported("Proofs are not supported")
+    } else if p.at_any(["MODULE", "INSTANCE", "PROOF", "BY", "OBVIOUS", "OMITTED"]) {
+        fail p.error("Unexpected module declaration or proof outside a theorem")
+    } else {
+        m.definitions.push(p.definition()?)
+    }
+}
+
+namespace tla
+
+/// A syntax tree with the arena its handles point into.
+pub struct Parsed<T> {
+    arena: Arena
+    root: T
+}
+
+pub fn parse_expression(source: str, later: bool) -> Parsed<Ref> fails { Error } {
+    let p = parser.Parser.new(source, lexer.tokenize(source, 0, false)?, later)
+    let root = p.expression(0)?
+    if p.raw().kind != .End { fail p.error("Unexpected token after expression") }
+    Parsed { arena: p.arena, root }
+}
+
+/// Where the first `---- MODULE` of `source` starts; the text before it is ignored.
+priv fn module_start(source: str) -> Option<u64> {
+    let b: [u8] = source
+    let from: u64 = 0
+    loop {
+        let start = std.text.find_from(source, "----", from) ?? return .None
+        let i = start
+        while i < b.len() && b[i] == '-' { i += 1 }
+        while jsonl.space_len(b, i) > 0 { i += jsonl.space_len(b, i) }
+        if source[i..].starts_with("MODULE") && jsonl.space_len(b, i + 6) > 0 { return .Some(start) }
+        from = start + 4
+    }
+}
+
+pub fn parse_module(source: str, later: bool) -> Parsed<Module> fails { Error } {
+    let start = module_start(source) ?? fail Error {
+        kind: "syntax",
+        message: "Missing MODULE header",
+        location: Location {},
+    }
+    let p = parser.Parser.new(source, lexer.tokenize(source, start, true)?, later)
+    let root = p.module()?
+    Parsed { arena: p.arena, root }
+}

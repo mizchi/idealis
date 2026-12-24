@@ -1,0 +1,262 @@
+/// The JSONL protocol of `rusmt`: one request per line, one reply per line.
+///
+/// `solve-cdcl` is an addition: the Rust version offers that search to Rust callers only. The
+/// cache requests are not ported.
+namespace smt.protocol
+
+priv struct Handle {
+    id: u64
+    session: smt.Session
+}
+
+pub struct Engine {
+    priv next: u64
+    priv handles: Vec<Handle>
+}
+
+pub fn Engine.new() -> Engine { Engine { next: 0, handles: [] } }
+
+priv const U32_MAX: u64 = 4_294_967_295
+
+/// The fields of a request, each present or not.
+priv struct Fields {
+    kind: Option<str> = .None
+    source: Option<str> = .None
+    expression: Option<str> = .None
+    max_work: Option<u64> = .None
+    handle: Option<u64> = .None
+    count: Option<u64> = .None
+    linear: Option<bool> = .None
+    assumptions: Option<Vec<smt.Assumption>> = .None
+}
+
+priv fn protocol(message: str) -> smt.Error {
+    smt.Error { code: "protocol", message: message.clone() }
+}
+
+priv fn number(c: std.json.Cursor) -> u64 fails { std.json.Bad, smt.Error } {
+    let n = c.as_u64()?
+    if n > U32_MAX { fail protocol("number exceeds u32") }
+    n
+}
+
+priv fn assumption(c: std.json.Cursor) -> smt.Assumption fails { std.json.Bad, smt.Error } {
+    let symbol: Option<str> = .None
+    let positive: Option<bool> = .None
+    let walk = c
+    while walk.next_field()? is .Some(f) {
+        if f.key_eq("symbol") && symbol is .None {
+            symbol = .Some(f.value.as_str()?)
+        } else if f.key_eq("positive") && positive is .None {
+            positive = .Some(f.value.as_bool()?)
+        } else {
+            fail protocol("unknown or repeated field")
+        }
+    }
+    if symbol is .Some(name) && positive is .Some(value) {
+        return smt.Assumption { symbol: name.clone(), positive: value }
+    }
+    fail protocol("missing field")
+}
+
+priv fn assumptions(c: std.json.Cursor) -> Vec<smt.Assumption> fails { std.json.Bad, smt.Error } {
+    let found: Vec<smt.Assumption> = []
+    let walk = c
+    while walk.next_elem()? is .Some(item) { found.push(assumption(item)?) }
+    found
+}
+
+priv fn read_fields(c: std.json.Cursor) -> Fields fails { std.json.Bad, smt.Error } {
+    let r = Fields {}
+    let walk = c
+    while walk.next_field()? is .Some(f) {
+        if f.key_eq("kind") && r.kind is .None {
+            r.kind = .Some(f.value.as_str()?)
+        } else if f.key_eq("source") && r.source is .None {
+            r.source = .Some(f.value.as_str()?)
+        } else if f.key_eq("expression") && r.expression is .None {
+            r.expression = .Some(f.value.as_str()?)
+        } else if f.key_eq("maxWork") && r.max_work is .None {
+            r.max_work = .Some(number(f.value)?)
+        } else if f.key_eq("handle") && r.handle is .None {
+            r.handle = .Some(number(f.value)?)
+        } else if f.key_eq("count") && r.count is .None {
+            r.count = .Some(number(f.value)?)
+        } else if f.key_eq("linear") && r.linear is .None {
+            r.linear = .Some(f.value.as_bool()?)
+        } else if f.key_eq("assumptions") && r.assumptions is .None {
+            r.assumptions = .Some(assumptions(f.value)?)
+        } else {
+            fail protocol("unknown or repeated field")
+        }
+    }
+    r
+}
+
+priv fn read_command(line: [u8]) -> Fields fails { std.json.Bad, smt.Error } {
+    let whole = std.json.Cursor.new(line)
+    let documents = whole
+    let _ = documents.next_doc()?
+    if documents.next_doc()? is .Some(_) { fail protocol("trailing characters") }
+    let version: Option<u64> = .None
+    let request: Option<Fields> = .None
+    while whole.next_field()? is .Some(f) {
+        if f.key_eq("version") && version is .None {
+            version = .Some(number(f.value)?)
+        } else if f.key_eq("request") && request is .None {
+            request = .Some(read_fields(f.value)?)
+        } else {
+            fail protocol("unknown or repeated field")
+        }
+    }
+    let .Some(v) = version else { fail protocol("missing field `version`") }
+    let .Some(r) = request else { fail protocol("missing field `request`") }
+    check_shape(r)?
+    if v != 1 { fail protocol("unsupported version") }
+    r
+}
+
+/// Refuses a request that lacks a field of its kind or has one of another kind.
+priv fn check_shape(r: Fields) fails { smt.Error } {
+    let kind = r.kind ?? ""
+    let source = kind == "run-script" || kind == "solve" || kind == "solve-cdcl" || kind == "prepare"
+    let handle = kind == "check" || kind == "assert" || kind == "push" || kind == "pop" || kind == "release"
+    if !source && !handle { fail protocol("unknown variant `$kind`") }
+    let expected = (r.source is .Some(_)) == source
+        && (r.handle is .Some(_)) == handle
+        && (r.max_work is .Some(_)) == ((source && kind != "prepare") || kind == "check")
+        && (r.expression is .Some(_)) == (kind == "assert")
+        && (r.count is .Some(_)) == (kind == "push" || kind == "pop")
+        && (r.linear is .None || kind == "solve-cdcl")
+        && (r.assumptions is .None || kind == "check")
+    if !expected { fail protocol("missing or unknown field") }
+}
+
+/// The fields in alphabetical order, as the Rust version writes them.
+priv fn put_solution(mut out: std.bytes.Bytes, session: smt.Session, answer: smt.Solution) {
+    out.push_str("{\"booleans\":{")
+    for i in 0..answer.booleans.len() {
+        if i > 0 { out.push_byte(',') }
+        let (at, value) = answer.booleans[i]
+        jsonl.put_text(mut out, session.name(at))
+        out.push_str(if value { ":true" } else { ":false" })
+    }
+    out.push_byte('}')
+    if answer.reason.len() > 0 {
+        out.push_str(",\"reason\":")
+        jsonl.put_text(mut out, answer.reason)
+    }
+    out.push_str(",\"stats\":{\"branches\":")
+    out.push_u64(answer.stats.branches)
+    out.push_str(",\"relaxations\":")
+    out.push_u64(answer.stats.relaxations.to_u64())
+    out.push_str(",\"work\":")
+    out.push_u64(answer.stats.work.to_u64())
+    out.push_str("},\"status\":")
+    jsonl.put_text(mut out, match answer.status { .Sat => "sat", .Unsat => "unsat", .Unknown => "unknown" })
+    out.push_str(",\"values\":{")
+    for i in 0..answer.values.len() {
+        if i > 0 { out.push_byte(',') }
+        jsonl.put_text(mut out, session.name(answer.values[i].0))
+        out.push_byte(':')
+        jsonl.put_text(mut out, answer.values[i].1.to_str())
+    }
+    out.push_str("}}")
+}
+
+priv fn put_answer(mut out: std.bytes.Bytes, session: smt.Session, answer: smt.Solution) {
+    out.push_str("{\"kind\":\"solution\",\"result\":")
+    put_solution(mut out, session, answer)
+    out.push_byte('}')
+}
+
+priv fn locate(e: Engine, id: u64) -> u64 fails { smt.Error } {
+    for i in 0..e.handles.len() {
+        if e.handles[i].id == id { return i }
+    }
+    fail protocol("unknown handle")
+}
+
+/// Runs a request on one of the prepared contexts.
+priv fn on_handle(
+    mut e: Engine,
+    mut out: std.bytes.Bytes,
+    kind: str,
+    r: Fields,
+) fails { smt.Error } {
+    let at = locate(e, r.handle ?? 0)?
+    if kind == "check" {
+        let assumed: Vec<smt.Assumption> = r.assumptions ?? []
+        let answer = e.handles[at].session.check(assumed, (r.max_work ?? 0).to_u32())?
+        put_answer(mut out, e.handles[at].session, answer)
+        return
+    }
+    if kind == "release" {
+        let _ = e.handles.swap_remove(at) ?? fail protocol("unknown handle")
+        out.push_str("{\"kind\":\"released\"}")
+        return
+    }
+    if kind == "assert" {
+        e.handles[at].session.assert_text(r.expression ?? "")?
+    } else if kind == "push" {
+        e.handles[at].session.push(r.count ?? 0)?
+    } else {
+        e.handles[at].session.pop(r.count ?? 0, false)?
+    }
+    out.push_str("{\"kind\":\"updated\"}")
+}
+
+priv fn execute(
+    mut e: Engine,
+    mut out: std.bytes.Bytes,
+    line: [u8],
+) fails { std.json.Bad, smt.Error } {
+    let r = read_command(line)?
+    let kind = r.kind ?? ""
+    let work = (r.max_work ?? 0).to_u32()
+    let source = r.source ?? ""
+    if kind == "solve" || kind == "solve-cdcl" {
+        let limits = smt.Limits { linear: r.linear ?? false }
+        let session = smt.Session.from_nodes(smt.syntax.parse(source, limits)?, limits)?
+        let query = session.query([])?
+        let answer = if kind == "solve" { session.solve(query, work) } else { session.learn(query, work) }
+        put_answer(mut out, session, answer)
+    } else if kind == "run-script" {
+        let script = smt.Script.parse(source)?
+        out.push_str("{\"kind\":\"script-results\",\"results\":[")
+        let answers = script.solve(work)
+        for i in 0..answers.len() {
+            if i > 0 { out.push_byte(',') }
+            put_solution(mut out, script.session, answers[i])
+        }
+        out.push_str("]}")
+    } else if kind == "prepare" {
+        let session = smt.Session.open(smt.syntax.parse(source, smt.Limits {})?)?
+        if e.next == U32_MAX {
+            fail smt.Error { code: "resource", message: "handles exhausted" }
+        }
+        e.next += 1
+        e.handles.push(Handle { id: e.next, session })
+        out.push_str("{\"handle\":${e.next},\"kind\":\"prepared\"}")
+    } else {
+        on_handle(mut e, mut out, kind, r)?
+    }
+}
+
+/// Appends the reply to the request on `line`.
+pub fn Engine.dispatch(mut e: Engine, mut out: std.bytes.Bytes, line: [u8]) {
+    let start = out.len()
+    let refused = try {
+        execute(mut e, mut out, line)?
+        return
+    } catch {
+        std.json.Bad => protocol("malformed JSON"),
+        smt.Error { code, message } => smt.Error { code, message },
+    }
+    out.truncate(start)
+    out.push_str("{\"code\":")
+    jsonl.put_text(mut out, refused.code)
+    out.push_str(",\"kind\":\"error\",\"message\":")
+    jsonl.put_text(mut out, refused.message)
+    out.push_byte('}')
+}

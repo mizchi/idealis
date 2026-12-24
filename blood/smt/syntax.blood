@@ -1,0 +1,210 @@
+/// The s-expressions of the SMT-LIB subset, and the limits on a parsed source.
+namespace smt
+
+/// Why a request was refused. `code` is one of `syntax`, `type`, `unsupported`, `resource` and
+/// `protocol`; the texts are those of the Rust version, so that answers compare byte for byte.
+@derive(Eq, Show)
+pub struct Error {
+    code: str
+    message: str
+}
+
+/// Resource limits on a parsed source. The defaults are the limits of the JSON protocol.
+@derive(Copy)
+pub struct Limits {
+    source_bytes: u64 = 1_048_576
+    tokens: u64 = 200_000
+    declarations: u64 = 4096
+    /// Accept linear constraints outside difference logic, which only the clause-learning
+    /// search decides; the splitting search answers unknown on them.
+    linear: bool = false
+}
+
+namespace smt.syntax
+
+/// An atom with whether it was written between bars, or a parenthesized list.
+pub enum Node {
+    Atom(str, bool)
+    List(Vec<Node>)
+}
+
+/// Bytes `start..end` of the source; a quoted token leaves its bars out.
+@derive(Copy)
+priv struct Token {
+    start: u64
+    end: u64
+    quoted: bool
+}
+
+priv fn is_mark(c: u8) -> bool {
+    c is '~' | '!' | '@' | '$' | '%' | '^' | '&' | '*' | '_' | '-' | '+' | '=' | '<' | '>' | '.' | '?' | '/' | ':'
+}
+
+pub fn is_digit(c: u8) -> bool { c >= '0' && c <= '9' }
+
+priv fn is_symbol_byte(c: u8) -> bool {
+    is_digit(c) || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || is_mark(c)
+}
+
+/// The end of the simple symbol at `start`.
+priv fn symbol_end(b: [u8], start: u64) -> u64 fails { smt.Error } {
+    let i = start
+    let valid = true
+    while i < b.len() && b[i] != '(' && b[i] != ')' && b[i] != ';' && jsonl.space_len(b, i) == 0 {
+        valid = valid && is_symbol_byte(b[i])
+        i += 1
+    }
+    if !valid { fail smt.Error { code: "syntax", message: "invalid simple symbol" } }
+    if i - start > 4096 { fail smt.Error { code: "resource", message: "token exceeds 4096 bytes" } }
+    i
+}
+
+/// The closing bar of the quoted symbol whose text starts at `start`.
+priv fn quoted_end(b: [u8], start: u64) -> u64 fails { smt.Error } {
+    let i = start
+    while i < b.len() && b[i] != '|' {
+        if b[i] == '\\' || b[i] >= 0x80 {
+            fail smt.Error { code: "unsupported", message: "quoted identifier character" }
+        }
+        i += 1
+    }
+    if i == b.len() { fail smt.Error { code: "syntax", message: "unclosed quoted identifier" } }
+    i
+}
+
+priv fn tokenize(source: str, limits: smt.Limits) -> Vec<Token> fails { smt.Error } {
+    let b: [u8] = source
+    let tokens: Vec<Token> = []
+    let i: u64 = 0
+    while i < b.len() {
+        let c = b[i]
+        let space = jsonl.space_len(b, i)
+        if space > 0 {
+            i += space
+            continue
+        }
+        if c == ';' {
+            while i < b.len() && b[i] != '\n' { i += 1 }
+            continue
+        }
+        if c == '(' || c == ')' {
+            tokens.push(Token { start: i, end: i + 1, quoted: false })
+            i += 1
+        } else if c == '|' {
+            let end = quoted_end(b, i + 1)?
+            tokens.push(Token { start: i + 1, end, quoted: true })
+            i = end + 1
+        } else {
+            if c == '"' || c >= 0x80 {
+                fail smt.Error { code: "unsupported", message: "strings and Unicode symbols" }
+            }
+            let end = symbol_end(b, i)?
+            tokens.push(Token { start: i, end, quoted: false })
+            i = end
+        }
+        if tokens.len() > limits.tokens {
+            fail smt.Error { code: "resource", message: "too many tokens" }
+        }
+    }
+    tokens
+}
+
+priv fn is_paren(b: [u8], t: Token, c: u8) -> bool { !t.quoted && b[t.start] == c }
+
+priv fn node(source: str, tokens: Vec<Token>, mut at: u64, depth: u64) -> Node fails { smt.Error } {
+    if depth > 64 { fail smt.Error { code: "resource", message: "nesting exceeds 64" } }
+    if at >= tokens.len() { fail smt.Error { code: "syntax", message: "unexpected end" } }
+    let b: [u8] = source
+    let t = tokens[at]
+    at += 1
+    if is_paren(b, t, ')') {
+        fail smt.Error { code: "syntax", message: "unexpected closing parenthesis" }
+    }
+    if !is_paren(b, t, '(') { return .Atom(source[t.start..t.end].clone(), t.quoted) }
+    let parts: Vec<Node> = []
+    while !(at < tokens.len() && is_paren(b, tokens[at], ')')) {
+        parts.push(node(source, tokens, mut at, depth + 1)?)
+    }
+    at += 1
+    .List(parts)
+}
+
+/// The top-level nodes of `source`.
+pub fn parse(source: str, limits: smt.Limits) -> Vec<Node> fails { smt.Error } {
+    if source.len() > limits.source_bytes {
+        let message = if limits.source_bytes == 1_048_576 {
+            "source exceeds 1 MiB"
+        } else {
+            "source exceeds ${limits.source_bytes} bytes"
+        }
+        fail smt.Error { code: "resource", message }
+    }
+    let tokens = tokenize(source, limits)?
+    let nodes: Vec<Node> = []
+    let at: u64 = 0
+    while at < tokens.len() { nodes.push(node(source, tokens, mut at, 0)?) }
+    nodes
+}
+
+/// Whether the node is the unquoted atom `text`.
+pub fn Node.is_word(n: Node, text: str) -> bool {
+    n is .Atom(value, quoted) && !quoted && value == text
+}
+
+/// The text of an atom, quoted or not.
+pub fn Node.symbol(n: Node) -> view str fails { smt.Error } {
+    match n {
+        .Atom(value, _) => value,
+        .List(_) => fail smt.Error { code: "syntax", message: "expected symbol" },
+    }
+}
+
+pub fn Node.list(n: Node) -> view Vec<Node> fails { smt.Error } {
+    match n {
+        .List(parts) => parts,
+        .Atom(_, _) => fail smt.Error { code: "syntax", message: "expected list" },
+    }
+}
+
+/// The unquoted atom a command or an application starts with.
+pub fn head(parts: Vec<Node>, message: str) -> view str from { parts } fails { smt.Error } {
+    if parts.len() > 0 && parts[0] is .Atom(value, quoted) && !quoted { return value }
+    fail smt.Error { code: "syntax", message: message.clone() }
+}
+
+/// The length of the normalized text of `n`: one space between the parts of a list.
+pub fn Node.rendered_len(n: Node) -> u64 {
+    match n {
+        .Atom(value, quoted) => if quoted { value.len() + 2 } else { value.len() },
+        .List(parts) => {
+            let total: u64 = 2
+            for part in parts { total += part.rendered_len() }
+            if parts.len() > 0 { total + parts.len() - 1 } else { total }
+        },
+    }
+}
+
+/// The tokens `n` was read from, counting both parentheses of a list.
+pub fn Node.token_count(n: Node) -> u64 {
+    match n {
+        .Atom(_, _) => 1,
+        .List(parts) => {
+            let total: u64 = 2
+            for part in parts { total += part.token_count() }
+            total
+        },
+    }
+}
+
+/// The deepest nesting below `n`, as `parse` checks it.
+pub fn Node.nesting(n: Node) -> u64 {
+    match n {
+        .Atom(_, _) => 0,
+        .List(parts) => {
+            if parts.len() == 0 { return 0 }
+            let deepest: u64 = 0
+            for part in parts { deepest = std.num.max(deepest, part.nesting()) }
+            deepest + 1
+        },
+    }
+}

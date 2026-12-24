@@ -1,0 +1,289 @@
+/// Linear integer arithmetic: the general simplex of Dutertre and de Moura over exact rationals
+/// with Bland's rule, and branch and bound for integer values.
+///
+/// A conflict names the rows whose bounds refute the system. Branch bounds carry no row, so the
+/// union of the rows of every refuted leaf refutes the rows at the root over the integers.
+namespace smt.lia
+
+/// A reduced fraction with a positive denominator.
+@derive(Eq)
+pub struct Fraction {
+    n: smt.num.Num
+    d: smt.num.Num
+}
+
+pub fn Fraction.whole(move n: smt.num.Num) -> Fraction { Fraction { n, d: .Small(1) } }
+
+/// `n / d`, for `d != 0`.
+pub fn Fraction.of(n: smt.num.Num, d: smt.num.Num) -> Fraction {
+    let top = if d.is_neg() { n.neg() } else { n.clone() }
+    let bottom = d.abs()
+    if bottom.is_one() { return Fraction { n: top, d: bottom } }
+    let g = top.gcd(bottom)
+    if g.is_one() { return Fraction { n: top, d: bottom } }
+    Fraction { n: top.quot(g), d: bottom.quot(g) }
+}
+
+pub fn Fraction.is_zero(a: Fraction) -> bool { a.n.is_zero() }
+
+pub fn Fraction.is_whole(a: Fraction) -> bool { a.d.is_one() }
+
+pub fn Fraction.neg(a: Fraction) -> Fraction { Fraction { n: a.n.neg(), d: a.d.clone() } }
+
+pub fn Fraction.add(a: Fraction, b: Fraction) -> Fraction {
+    if a.d == b.d { return Fraction.of(a.n.add(b.n), a.d) }
+    Fraction.of(a.n.mul(b.d).add(b.n.mul(a.d)), a.d.mul(b.d))
+}
+
+pub fn Fraction.sub(a: Fraction, b: Fraction) -> Fraction { a.add(b.neg()) }
+
+pub fn Fraction.mul(a: Fraction, b: Fraction) -> Fraction { Fraction.of(a.n.mul(b.n), a.d.mul(b.d)) }
+
+/// `a / b`, for `b != 0`.
+pub fn Fraction.div(a: Fraction, b: Fraction) -> Fraction { Fraction.of(a.n.mul(b.d), a.d.mul(b.n)) }
+
+pub fn Fraction.floor(a: Fraction) -> smt.num.Num { a.n.div_floor(a.d) }
+
+pub fn Fraction.ceil(a: Fraction) -> smt.num.Num { a.n.neg().div_floor(a.d).neg() }
+
+impl std.Ord for Fraction {
+    fn cmp(a: Self, b: Self) -> Ordering { a.n.mul(b.d).cmp(b.n.mul(a.d)) }
+
+    fn unordered(_x: Self) -> bool { false }
+}
+
+/// Whether the rows have an integer solution: a value for every slot of the rows but 0, or rows
+/// that have none together, in ascending order.
+pub enum Outcome {
+    Sat(Vec<(u64, smt.num.Num)>)
+    Conflict(Vec<u64>)
+}
+
+/// A bound and the row it comes from, none for a branch.
+priv struct Bound {
+    value: Fraction
+    row: Option<u64>
+}
+
+priv const NONE: u64 = 18_446_744_073_709_551_615
+
+/// The deepest branch and bound; deeper counts as running out of work, so the recursion stays
+/// within the stack.
+priv const DEPTH: u64 = 512
+
+priv struct Simplex {
+    /// Per tableau row, the basic variable as factors of all variables; nonzero at nonbasic ones
+    /// only.
+    rows: Vec<Vec<Fraction>>
+    basic_of: Vec<u64>
+    /// The row of a basic variable, or `NONE`.
+    row_of: Vec<u64>
+    value: Vec<Fraction>
+    lower: Vec<Option<Bound>>
+    upper: Vec<Option<Bound>>
+}
+
+/// How the value of `var` compares with a bound, `.None` when there is no such bound.
+priv fn against(value: Fraction, bound: Option<Bound>) -> Option<Ordering> {
+    match bound {
+        .Some(b) => .Some(value.cmp(b.value)),
+        .None => .None,
+    }
+}
+
+priv fn below_lower(s: Simplex, v: u64) -> bool { against(s.value[v], s.lower[v]) == .Some(.Less) }
+
+priv fn above_upper(s: Simplex, v: u64) -> bool { against(s.value[v], s.upper[v]) == .Some(.Greater) }
+
+priv fn can_increase(s: Simplex, v: u64) -> bool {
+    match against(s.value[v], s.upper[v]) {
+        .Some(order) => order == Ordering.Less,
+        .None => true,
+    }
+}
+
+priv fn can_decrease(s: Simplex, v: u64) -> bool {
+    match against(s.value[v], s.lower[v]) {
+        .Some(order) => order == Ordering.Greater,
+        .None => true,
+    }
+}
+
+/// Sets a nonbasic variable, moving the basic ones with it.
+priv fn update(mut s: Simplex, v: u64, to: Fraction) {
+    let delta = to.sub(s.value[v])
+    for row in 0..s.rows.len() {
+        if !s.rows[row][v].is_zero() {
+            let basic = s.basic_of[row]
+            s.value[basic] = s.value[basic].add(s.rows[row][v].mul(delta))
+        }
+    }
+    s.value[v] = to.clone()
+}
+
+/// Swaps the basic variable of `row`, which moves to `to`, with the nonbasic `entering`.
+priv fn pivot(mut s: Simplex, row: u64, entering: u64, to: Fraction) {
+    let leaving = s.basic_of[row]
+    let a = s.rows[row][entering].clone()
+    let theta = to.sub(s.value[leaving]).div(a)
+    s.value[leaving] = to.clone()
+    s.value[entering] = s.value[entering].add(theta)
+    for other in 0..s.rows.len() {
+        if other != row && !s.rows[other][entering].is_zero() {
+            let basic = s.basic_of[other]
+            s.value[basic] = s.value[basic].add(s.rows[other][entering].mul(theta))
+        }
+    }
+    // entering = (leaving - sum of the others) / a.
+    let solved: Vec<Fraction> = []
+    for v in 0..s.value.len() {
+        solved.push(if v == entering {
+            Fraction.whole(.Small(0))
+        } else if v == leaving {
+            Fraction.whole(.Small(1)).div(a)
+        } else {
+            s.rows[row][v].neg().div(a)
+        })
+    }
+    for other in 0..s.rows.len() {
+        if other == row || s.rows[other][entering].is_zero() { continue }
+        let c = std.mem.replace(mut s.rows[other][entering], Fraction.whole(.Small(0)))
+        for v in 0..solved.len() {
+            if !solved[v].is_zero() { s.rows[other][v] = s.rows[other][v].add(c.mul(solved[v])) }
+        }
+    }
+    s.rows[row] = solved
+    s.basic_of[row] = entering
+    s.row_of[entering] = row
+    s.row_of[leaving] = NONE
+}
+
+priv fn blame(mut rows: std.BTreeSet<u64>, bound: Option<Bound>) {
+    if bound is .Some(b) && b.row is .Some(row) { let _ = rows.insert(row) }
+}
+
+/// Moves to a rational point within every bound, or returns the rows of the bounds that refute
+/// them.
+priv fn check(mut s: Simplex, mut stats: smt.Stats) -> Option<std.BTreeSet<u64>> fails { smt.OutOfWork } {
+    loop {
+        stats.tick()?
+        let width = s.value.len()
+        let basic: u64 = 0
+        while basic < width && !(s.row_of[basic] != NONE && (below_lower(s, basic) || above_upper(s, basic))) {
+            basic += 1
+        }
+        if basic == width { return .None }
+        let row = s.row_of[basic]
+        let raise = below_lower(s, basic)
+        let entering: u64 = 0
+        while entering < width {
+            if !s.rows[row][entering].is_zero() {
+                let positive = s.rows[row][entering].n.is_pos()
+                let free = if positive == raise { can_increase(s, entering) } else { can_decrease(s, entering) }
+                if free { break }
+            }
+            entering += 1
+        }
+        if entering == width {
+            // Each nonbasic variable of the row is at the bound that keeps the basic one out of
+            // its own.
+            let rows: std.BTreeSet<u64> = std.BTreeSet.new()
+            blame(mut rows, if raise { s.lower[basic].clone() } else { s.upper[basic].clone() })
+            for v in 0..width {
+                if s.rows[row][v].is_zero() { continue }
+                let positive = s.rows[row][v].n.is_pos()
+                blame(mut rows, if positive == raise { s.upper[v].clone() } else { s.lower[v].clone() })
+            }
+            return .Some(rows)
+        }
+        let bound = if raise { s.lower[basic].clone() } else { s.upper[basic].clone() }
+        if bound is .Some(b) { pivot(mut s, row, entering, b.value) }
+    }
+}
+
+priv fn tighten(mut s: Simplex, v: u64, move value: smt.num.Num, upper: bool) {
+    let to = Fraction.whole(move value)
+    let bound = Option<Bound>.Some(Bound { value: to.clone(), row: .None })
+    let outside = if upper {
+        s.upper[v] = bound
+        s.value[v] > to
+    } else {
+        s.lower[v] = bound
+        s.value[v] < to
+    }
+    if s.row_of[v] == NONE && outside { update(mut s, v, to) }
+}
+
+/// Branch and bound over the first `integers` variables: `.None` at an integer point, else the
+/// rows that have none.
+priv fn branch(
+    mut s: Simplex,
+    integers: u64,
+    mut stats: smt.Stats,
+    depth: u64,
+) -> Option<std.BTreeSet<u64>> fails { smt.OutOfWork } {
+    if depth > DEPTH { fail smt.OutOfWork {} }
+    if check(mut s, mut stats)? is .Some(rows) { return .Some(rows) }
+    let v: u64 = 0
+    while v < integers && s.value[v].is_whole() { v += 1 }
+    if v == integers { return .None }
+    let value = s.value[v].clone()
+    let refuted: std.BTreeSet<u64> = std.BTreeSet.new()
+    for side in 0u64..2 {
+        let upper = side == 0
+        let lower_before = s.lower[v].clone()
+        let upper_before = s.upper[v].clone()
+        tighten(mut s, v, if upper { value.floor() } else { value.ceil() }, upper)
+        let .Some(rows) = branch(mut s, integers, mut stats, depth + 1)? else { return .None }
+        rows.for_each { row => let _ = refuted.insert(row) }
+        s.lower[v] = lower_before
+        s.upper[v] = upper_before
+    }
+    .Some(refuted)
+}
+
+/// Decides `rows`, whose slot 0 is the constant zero.
+pub fn solve(
+    rows: Vec<smt.formula.Inequality>,
+    mut stats: smt.Stats,
+) -> Outcome fails { smt.OutOfWork } {
+    let slots: Vec<u64> = []
+    let variable: Map<u64, u64> = Map.new()
+    for row in rows {
+        for t in row.terms {
+            if t.slot != 0 && !variable.contains(t.slot) {
+                variable.insert(t.slot, slots.len())
+                slots.push(t.slot)
+            }
+        }
+    }
+    let n = slots.len()
+    let width = n + rows.len()
+    let s = Simplex {
+        rows: [],
+        basic_of: [],
+        row_of: Vec.filled(width, NONE),
+        value: Vec.filled(width, Fraction.whole(.Small(0))),
+        lower: Vec.filled(width, Option<Bound>.None),
+        upper: Vec.filled(width, Option<Bound>.None),
+    }
+    for index in 0..rows.len() {
+        let factors: Vec<Fraction> = Vec.filled(width, Fraction.whole(.Small(0)))
+        for t in rows[index].terms {
+            if variable.lookup(t.slot) is .Some(v) {
+                factors[v] = factors[v].add(Fraction.whole(t.factor.clone()))
+            }
+        }
+        s.rows.push(factors)
+        s.basic_of.push(n + index)
+        s.row_of[n + index] = index
+        s.upper[n + index] = .Some(Bound {
+            value: Fraction.whole(rows[index].bound.clone()),
+            row: .Some(index),
+        })
+    }
+    if branch(mut s, n, mut stats, 0)? is .Some(refuted) { return .Conflict(refuted.to_vec_cloned()) }
+    let values: Vec<(u64, smt.num.Num)> = []
+    for v in 0..n { values.push((slots[v], s.value[v].n.clone())) }
+    .Sat(values)
+}

@@ -1,0 +1,131 @@
+/// Scripts: declarations, then assertions, scopes and checks in any order.
+namespace smt
+
+/// A parsed script. Every command is read before the first check is solved, so an error anywhere
+/// refuses the whole script.
+pub struct Script {
+    session: Session
+    priv queries: Vec<Query>
+}
+
+/// The count of `push` or `pop`.
+priv fn scope_count(node: syntax.Node) -> u64 fails { Error } {
+    let .Atom(value, quoted) = node else {
+        fail Error { code: "syntax", message: "scope count must be a numeral" }
+    }
+    let numeral = !quoted && (value == "0" || value.byte(0) != '0')
+    for i in 0..value.len() { numeral = numeral && syntax.is_digit(value.byte(i)) }
+    if !numeral { fail Error { code: "syntax", message: "scope count must be a numeral" } }
+    let count = std.text.parse_u64(value) ?? std.u64.MAX
+    if count > 4_294_967_295 { fail Error { code: "resource", message: "scope count exceeds u32" } }
+    count
+}
+
+priv fn literal(node: syntax.Node) -> Assumption fails { Error } {
+    if node is .Atom(value, _) { return Assumption { symbol: value.clone(), positive: true } }
+    if node is .List(parts) && parts.len() == 2 && parts[0].is_word("not") {
+        if parts[1] is .Atom(value, _) {
+            return Assumption { symbol: value.clone(), positive: false }
+        }
+    }
+    fail Error { code: "unsupported", message: "script assumptions require Bool literals" }
+}
+
+priv fn literals(operator: str, command: Vec<syntax.Node>) -> Vec<Assumption> fails { Error } {
+    let found: Vec<Assumption> = []
+    if operator == "check-sat" && command.len() == 1 { return found }
+    if operator != "check-sat-assuming" || command.len() != 2 {
+        fail Error { code: "syntax", message: "check command arity" }
+    }
+    let nodes = command[1].list()?
+    if nodes.len() > 256 { fail Error { code: "resource", message: "assumptions exceed 256" } }
+    for i in 0..nodes.len() { found.push(literal(nodes[i])?) }
+    found
+}
+
+priv fn is_prefix(operator: str) -> bool {
+    operator == "set-logic" || operator == "set-option" || operator == "declare-const"
+        || operator == "declare-fun"
+}
+
+priv fn step(
+    mut session: Session,
+    mut checks: Vec<(Query, Vec<Assumption>)>,
+    operator: str,
+    command: Vec<syntax.Node>,
+) fails { Error } {
+    let scoped = operator == "push" || operator == "pop"
+    if operator == "assert" && command.len() == 2 {
+        session.assert_node(command[1].clone())?
+    } else if scoped && command.len() == 2 {
+        let count = scope_count(command[1])?
+        if operator == "push" { session.push(count)? } else { session.pop(count, true)? }
+    } else if operator == "check-sat" || operator == "check-sat-assuming" {
+        if checks.len() == 256 {
+            fail Error { code: "resource", message: "script checks exceed 256" }
+        }
+        let assumed = literals(operator, command)?
+        checks.push((session.query([])?, assumed))
+    } else if operator == "assert" || scoped {
+        fail Error { code: "syntax", message: "script command arity" }
+    } else {
+        fail Error { code: "unsupported", message: "script command $operator" }
+    }
+}
+
+pub fn Script.parse(source: str) -> Script fails { Error } {
+    let nodes = syntax.parse(source, Limits {})?
+    let prefix: Vec<syntax.Node> = []
+    let length: u64 = 0
+    let rest: Vec<syntax.Node> = []
+    let wrong: Option<Error> = .None
+    // The declarations are compiled at the first other command, so what is wrong with them is
+    // reported before what is wrong after them.
+    for node in move nodes {
+        let declares = node is .List(parts) && parts.len() > 0
+            && parts[0] is .Atom(word, quoted) && !quoted && is_prefix(word)
+        if rest.len() == 0 && declares {
+            length += node.rendered_len() + 1
+            prefix.push(node)
+        } else if rest.len() == 0 && !(node is .List(_)) {
+            wrong = .Some(Error { code: "syntax", message: "expected list" })
+            break
+        } else if rest.len() == 0 && (try syntax.head(node.list()?, "")) is .Err(_) {
+            wrong = .Some(Error { code: "syntax", message: "expected command" })
+            break
+        } else {
+            rest.push(node)
+        }
+    }
+    if wrong is .Some(e) { fail e.clone() }
+    if length > SOURCE_LIMIT { fail Error { code: "resource", message: "source exceeds 1 MiB" } }
+    let session = Session.open(move prefix)?
+    let checks: Vec<(Query, Vec<Assumption>)> = []
+    for node in rest {
+        let command = node.list()?
+        let operator: view str = syntax.head(command, "expected command")?
+        if is_prefix(operator) {
+            fail Error {
+                code: "unsupported",
+                message: "declarations and options must precede script operations",
+            }
+        }
+        step(mut session, mut checks, operator, command)?
+    }
+    // The Rust version resolves the assumptions after reading the script.
+    let queries: Vec<Query> = []
+    for (query, assumed) in move checks { queries.push(session.assume(move query, assumed)?) }
+    Script { session, queries }
+}
+
+/// Solves the checks in order; they share the work of `max_work`.
+pub fn Script.solve(s: Script, max_work: u32) -> Vec<Solution> {
+    let remaining = max_work
+    let answers: Vec<Solution> = []
+    for q in s.queries {
+        let answer = s.session.solve(q, remaining)
+        remaining -= answer.stats.work
+        answers.push(answer)
+    }
+    answers
+}

@@ -1,0 +1,117 @@
+/// Exact integers for difference logic and linear arithmetic.
+namespace smt.num
+
+/// An integer, in a machine word when it fits and in limbs otherwise. The form is canonical
+/// (`Big` never holds a value that fits in `i64`), so equality and hashing are structural.
+@derive(Eq, Hash)
+pub enum Num {
+    Small(i64)
+    Big(std.bigint.BigInt)
+}
+
+priv fn widen(n: Num) -> std.bigint.BigInt {
+    match n {
+        .Small(v) => std.bigint.BigInt.from_i64(v),
+        .Big(b) => b.clone(),
+    }
+}
+
+priv fn narrow(move n: std.bigint.BigInt) -> Num {
+    if (try n.to_i64_checked()) is .Ok(v) { return .Small(v) }
+    .Big(n)
+}
+
+/// The value of a nonempty run of ASCII digits.
+pub fn Num.parse(digits: str) -> Num fails { std.Malformed } {
+    narrow(std.bigint.BigInt.parse(digits)?)
+}
+
+pub fn Num.add(a: Num, b: Num) -> Num {
+    if a is .Small(x) && b is .Small(y) {
+        if (try x.checked_add(y)) is .Ok(z) { return .Small(z) }
+    }
+    narrow(widen(a).add(widen(b)))
+}
+
+pub fn Num.sub(a: Num, b: Num) -> Num {
+    if a is .Small(x) && b is .Small(y) {
+        if (try x.checked_sub(y)) is .Ok(z) { return .Small(z) }
+    }
+    narrow(widen(a).sub(widen(b)))
+}
+
+pub fn Num.mul(a: Num, b: Num) -> Num {
+    if a is .Small(x) && b is .Small(y) {
+        if (try x.checked_mul(y)) is .Ok(z) { return .Small(z) }
+    }
+    narrow(widen(a).mul(widen(b)))
+}
+
+pub fn Num.neg(a: Num) -> Num { Num.Small(0).sub(a) }
+
+pub fn Num.abs(a: Num) -> Num { if a.is_neg() { a.neg() } else { a.clone() } }
+
+/// `-a - 1`: over the integers, `not (x <= a)` is `-x <= a.complement()`.
+pub fn Num.complement(a: Num) -> Num { Num.Small(-1).sub(a) }
+
+/// `a / b` rounded toward zero, for `b != 0`.
+pub fn Num.quot(a: Num, b: Num) -> Num {
+    if a is .Small(x) && b is .Small(y) && y > 0 { return .Small(x / y) }
+    narrow(widen(a).div(widen(b)) ?? std.bigint.BigInt.zero())
+}
+
+/// The remainder of `quot`, with the sign of `a`.
+pub fn Num.rem(a: Num, b: Num) -> Num {
+    if a is .Small(x) && b is .Small(y) && y > 0 { return .Small(x % y) }
+    narrow(widen(a).rem(widen(b)) ?? std.bigint.BigInt.zero())
+}
+
+/// `a / b` rounded toward negative infinity, for `b > 0`.
+pub fn Num.div_floor(a: Num, b: Num) -> Num {
+    let q = a.quot(b)
+    if a.is_neg() && !a.rem(b).is_zero() { q.sub(.Small(1)) } else { q }
+}
+
+/// The greatest common divisor, never negative; `gcd(0, 0)` is 0.
+pub fn Num.gcd(a: Num, b: Num) -> Num {
+    let x = a.abs()
+    let y = b.abs()
+    while !y.is_zero() {
+        let rest = x.rem(y)
+        x = std.mem.replace(mut y, move rest)
+    }
+    x
+}
+
+pub fn Num.is_zero(a: Num) -> bool { a is .Small(0) }
+
+pub fn Num.is_one(a: Num) -> bool { a is .Small(1) }
+
+pub fn Num.is_neg(a: Num) -> bool {
+    match a {
+        .Small(v) => v < 0,
+        .Big(b) => b.is_neg(),
+    }
+}
+
+pub fn Num.is_pos(a: Num) -> bool { !a.is_zero() && !a.is_neg() }
+
+pub fn Num.to_str(a: Num) -> str {
+    match a {
+        .Small(v) => "$v",
+        .Big(b) => b.to_str(),
+    }
+}
+
+impl std.Ord for Num {
+    fn cmp(a: Self, b: Self) -> Ordering {
+        if a is .Small(x) && b is .Small(y) { return x.cmp(y) }
+        widen(a).cmp(widen(b))
+    }
+
+    fn unordered(_x: Self) -> bool { false }
+}
+
+impl std.Show for Num {
+    fn show(x: Self, mut s: str) { s.push(x.to_str()) }
+}

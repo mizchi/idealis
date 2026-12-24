@@ -1,0 +1,87 @@
+/// Requests and replies as lines of JSON, and the text rules the ported programs share.
+namespace jsonl
+
+/// Reads lines from stdin until its end and writes what `answer` appends for each, and a newline.
+pub fn serve(answer: (mut std.bytes.Bytes, [u8]) -> ()) -> u8 needs { std.sys.Stdio } {
+    let input = std.bytes.Bytes.new()
+    let out = std.bytes.Bytes.new()
+    try {
+        loop {
+            let more = std.sys.Stdio.read_in(mut input)? > 0
+            // A last line may lack its newline.
+            if !more && input.len() > 0 { input.push_byte('\n') }
+            let start: u64 = 0
+            for i in 0..input.len() {
+                if input.byte(i) != '\n' { continue }
+                let end = if i > start && input.byte(i - 1) == '\r' { i - 1 } else { i }
+                answer(mut out, input.view_range(start, end))
+                out.push_byte('\n')
+                start = i + 1
+            }
+            input.consume(start)
+            std.sys.Stdio.write_out(out)?
+            out.clear()
+            if !more { return 0 }
+        }
+    } catch {
+        std.sys.IoError { .. } => 1,
+    }
+}
+
+/// Writes `text` as a JSON string, with the escapes of serde.
+pub fn put_text(mut out: std.bytes.Bytes, text: str) {
+    out.push_byte('"')
+    let b: [u8] = text
+    for c in b {
+        if c == '"' || c == '\\' {
+            out.push_byte('\\')
+            out.push_byte(c)
+        } else if c == '\n' {
+            out.push_str("\\n")
+        } else if c == '\r' {
+            out.push_str("\\r")
+        } else if c == '\t' {
+            out.push_str("\\t")
+        } else if c == 8 {
+            out.push_str("\\b")
+        } else if c == 12 {
+            out.push_str("\\f")
+        } else if c < 32 {
+            out.push_str("\\u00")
+            out.push_hex(c.to_u64(), 2, .Lower)
+        } else {
+            out.push_byte(c)
+        }
+    }
+    out.push_byte('"')
+}
+
+/// The length of the white space at `i`, 0 when there is none. Like Rust's `char::is_whitespace`
+/// it counts the white space of Unicode.
+pub fn space_len(b: [u8], i: u64) -> u64 {
+    if i >= b.len() { return 0 }
+    let c = b[i]
+    if c == ' ' || (c >= 9 && c <= 13) { return 1 }
+    if c < 0x80 || i + 1 >= b.len() { return 0 }
+    let d = b[i + 1]
+    if c == 0xC2 { return if d == 0x85 || d == 0xA0 { 2 } else { 0 } }
+    if i + 2 >= b.len() { return 0 }
+    let e = b[i + 2]
+    let wide = (c == 0xE1 && d == 0x9A && e == 0x80)
+        || (c == 0xE2 && d == 0x80 && ((e >= 0x80 && e <= 0x8A) || e == 0xA8 || e == 0xA9 || e == 0xAF))
+        || (c == 0xE2 && d == 0x81 && e == 0x9F)
+        || (c == 0xE3 && d == 0x80 && e == 0x80)
+    if wide { 3 } else { 0 }
+}
+
+test "names are escaped" {
+    let out = std.bytes.Bytes.new()
+    put_text(mut out, "a\"\\\n\t\u{1}b")
+    assert out.to_str()? == r#""a\"\\\n\t\u0001b""#
+}
+
+test "white space is that of Unicode" {
+    assert space_len("a b", 1) == 1
+    assert space_len("\u{3000}", 0) == 3
+    assert space_len("\u{200b}", 0) == 0
+}

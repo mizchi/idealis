@@ -1,0 +1,276 @@
+/// Breadth-first exploration of the states of a model.
+namespace tlc
+
+pub enum Verdict {
+    Complete
+    /// Number of the assumption that is false.
+    Assumption(u64)
+    Invariant(str)
+    Property(str)
+    Deadlock
+}
+
+/// One state of a counterexample and the action that led to it.
+pub struct Moment {
+    action: Option<str>
+    values: Vec<Value>
+}
+
+pub struct Report {
+    verdict: Verdict
+    states: u64
+    depth: u64
+    trace: Vec<Moment> = []
+}
+
+@derive(Copy)
+pub struct Limits {
+    states: u64 = 100_000
+    depth: u64 = 1_000
+    work: u64 = 1_000_000_000
+}
+
+/// The first state of a trace has no state before it.
+const NOWHERE: u64 = 0xFFFF_FFFF
+
+@derive(Copy)
+priv struct Arrival {
+    parent: u64
+    action: u64
+    depth: u64
+}
+
+/// The states found so far, `width` values each, in the order they were found.
+priv struct Explored {
+    width: u64
+    values: Vec<Value>
+    arrivals: Vec<Arrival>
+    /// One more than the number of the state, or 0; a power of two of them.
+    slots: Vec<u64>
+}
+
+priv fn Explored.new(width: u64) -> Explored {
+    Explored { width, values: [], arrivals: [], slots: Vec.filled(1024, 0) }
+}
+
+priv fn Explored.state(e: Explored, i: u64) -> [Value] {
+    e.values.view_of()[i * e.width..(i + 1) * e.width]
+}
+
+priv fn hash_state(state: [Value]) -> u64 {
+    let hash: u64 = 0
+    for v in state { hash = mix(hash, v.bits) }
+    hash
+}
+
+/// The slot of a state, which is empty when the state is new.
+priv fn Explored.slot(e: Explored, state: [Value]) -> u64 {
+    let mask = e.slots.len() - 1
+    let at = hash_state(state) & mask
+    while e.slots[at] != 0 {
+        let known = e.state(e.slots[at] - 1)
+        let same = for i in 0..state.len() {
+            if known[i] != state[i] { break false }
+        } else {
+            true
+        }
+        if same { return at }
+        at = (at + 1) & mask
+    }
+    at
+}
+
+/// Adds a state; whether it is new.
+priv fn Explored.add(mut e: Explored, state: [Value], arrival: Arrival) -> bool {
+    let at = e.slot(state)
+    if e.slots[at] != 0 { return false }
+    for v in state { e.values.push(v) }
+    e.arrivals.push(arrival)
+    e.slots[at] = e.arrivals.len()
+    if e.arrivals.len() * 2 > e.slots.len() {
+        e.slots = Vec.filled(e.slots.len() * 2, 0)
+        for i in 0..e.arrivals.len() {
+            let free = e.slot(e.state(i))
+            e.slots[free] = i + 1
+        }
+    }
+    true
+}
+
+priv struct Search {
+    explored: Explored
+    limits: Limits
+    /// The depth of the deepest state.
+    depth: u64
+}
+
+priv fn Search.trace(s: Search, m: Model, from: u64) -> Vec<Moment> {
+    let found: Vec<Moment> = []
+    let at = from
+    while at != NOWHERE {
+        let arrival = s.explored.arrivals[at]
+        let action: Option<str> = if arrival.parent == NOWHERE {
+            .None
+        } else {
+            .Some(m.actions[arrival.action].name.clone())
+        }
+        found.push(Moment { action, values: s.explored.state(at).to_vec() })
+        at = arrival.parent
+    }
+    found.reverse()
+    found
+}
+
+/// The report of a violation in `state`, which `arrival` leads to; it may not be a stored state.
+priv fn Search.violation(s: Search, m: Model, move verdict: Verdict, state: [Value], arrival: Arrival)
+    -> Report
+{
+    let trace: Vec<Moment> = if arrival.parent == NOWHERE { [] } else { s.trace(m, arrival.parent) }
+    let action: Option<str> = if arrival.parent == NOWHERE {
+        .None
+    } else {
+        .Some(m.actions[arrival.action].name.clone())
+    }
+    trace.push(Moment { action, values: state.to_vec() })
+    Report { verdict, states: s.explored.arrivals.len(), depth: s.depth, trace }
+}
+
+priv fn all_hold(m: Model, mut w: Machine, terms: Vec<Ref>) -> bool fails { Fault } {
+    for t in terms {
+        if !w.holds(m.program, t, TOP_LEVEL)? { return false }
+    }
+    true
+}
+
+/// The first of `named` that does not hold.
+priv fn broken(m: Model, mut w: Machine, named: Vec<Named>) -> Option<str> fails { Fault } {
+    for n in named {
+        if !w.holds(m.program, n.term, TOP_LEVEL)? { return .Some(n.name.clone()) }
+    }
+    .None
+}
+
+/// TLC refuses an invariant that is false without looking at a state.
+priv fn refuse_constants(m: Model, mut w: Machine, named: Vec<Named>) fails { Fault } {
+    for n in named {
+        w.depends = ON_NOTHING
+        let good = w.holds(m.program, n.term, TOP_LEVEL) ?? true
+        w.recover()
+        if !good && w.depends == ON_NOTHING {
+            fail Fault { kind: "input", message: "The invariant of ${n.name} is equal to FALSE" }
+        }
+    }
+}
+
+/// Copies `values` over the variables.
+priv fn load(mut variables: Vec<Value>, values: [Value]) {
+    for i in 0..values.len() { variables[i] = values[i] }
+}
+
+priv fn clear(mut variables: Vec<Value>) {
+    for v in mut variables { v = NONE }
+}
+
+priv fn Search.store(mut s: Search, state: [Value], arrival: Arrival) -> bool fails { Fault } {
+    if !s.explored.add(state, arrival) { return false }
+    if s.explored.arrivals.len() > s.limits.states {
+        fail Fault { kind: "budget", message: "Over ${s.limits.states} states" }
+    }
+    if arrival.depth > s.limits.depth {
+        fail Fault { kind: "budget", message: "The search is over ${s.limits.depth} steps deep" }
+    }
+    s.depth = arrival.depth
+    true
+}
+
+/// Stores the initial states and checks them.
+priv fn Search.begin(mut s: Search, m: Model, mut w: Machine) -> Option<Report> fails { Fault } {
+    w.initial = true
+    let _ = w.satisfy_all(m.program, m.init)?
+    w.initial = false
+    let width = s.explored.width
+    let count = w.count
+    let found = std.mem.replace(mut w.found, [])
+    if count == 0 { fail Fault { kind: "input", message: "There is no initial state" } }
+    for i in 0..count {
+        let state = found.view_of()[i * width..(i + 1) * width]
+        let arrival = Arrival { parent: NOWHERE, action: 0, depth: 0 }
+        load(mut w.state, state)
+        if all_hold(m, mut w, m.constraints)? && !s.store(state, arrival)? { continue }
+        if broken(m, mut w, m.invariants)? is .Some(name) {
+            return .Some(s.violation(m, .Invariant(name), state, arrival))
+        }
+        if broken(m, mut w, m.openings)? is .Some(name) {
+            return .Some(s.violation(m, .Property(name), state, arrival))
+        }
+    }
+    .None
+}
+
+/// Takes the steps from state `from` that `action` allows, and checks where they lead.
+priv fn Search.follow(
+    mut s: Search,
+    m: Model,
+    mut w: Machine,
+    from: u64,
+    action: u64,
+    mut moved: bool,
+) -> Option<Report> fails { Fault } {
+    let width = s.explored.width
+    clear(mut w.next)
+    w.found.clear()
+    w.count = 0
+    let _ = w.satisfy(m.program, m.actions[action].term, TOP_LEVEL, 0)?
+    if w.count == 0 { return .None }
+    moved = true
+    let count = w.count
+    let found = std.mem.replace(mut w.found, [])
+    for i in 0..count {
+        let state = found.view_of()[i * width..(i + 1) * width]
+        let arrival = Arrival { parent: from, action, depth: s.explored.arrivals[from].depth + 1 }
+        load(mut w.next, state)
+        // Outside the constraints a state is checked, but not kept.
+        let kept = all_hold(m, mut w, m.action_constraints)?
+        load(mut w.state, state)
+        kept = kept && all_hold(m, mut w, m.constraints)?
+        if !kept || s.store(state, arrival)? {
+            if broken(m, mut w, m.invariants)? is .Some(name) {
+                return .Some(s.violation(m, .Invariant(name), state, arrival))
+            }
+        }
+        load(mut w.state, s.explored.state(from))
+        if broken(m, mut w, m.steps)? is .Some(name) {
+            return .Some(s.violation(m, .Property(name), state, arrival))
+        }
+    }
+    found.clear()
+    w.found = found
+    .None
+}
+
+/// Explores every state that can be reached.
+pub fn explore(m: Model, mut w: Machine, limits: Limits) -> Report fails { Fault } {
+    for i in 0..m.assumptions.len() {
+        if !w.holds(m.program, m.assumptions[i], TOP_LEVEL)? {
+            return Report { verdict: .Assumption(i + 1), states: 0, depth: 0 }
+        }
+    }
+    refuse_constants(m, mut w, m.invariants)?
+    refuse_constants(m, mut w, m.openings)?
+    let s = Search { explored: Explored.new(m.program.variables.len()), limits, depth: 0 }
+    if s.begin(m, mut w)? is .Some(report) { return report }
+    let from: u64 = 0
+    while from < s.explored.arrivals.len() {
+        load(mut w.state, s.explored.state(from))
+        let moved = false
+        for action in 0..m.actions.len() {
+            if s.follow(m, mut w, from, action, mut moved)? is .Some(report) { return report }
+        }
+        if !moved && m.check_deadlock {
+            let trace = s.trace(m, from)
+            return Report { verdict: .Deadlock, states: s.explored.arrivals.len(), depth: s.depth, trace }
+        }
+        from += 1
+    }
+    Report { verdict: .Complete, states: s.explored.arrivals.len(), depth: s.depth }
+}
