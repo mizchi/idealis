@@ -54,9 +54,9 @@ fn alloy_trace_states(model: &Model) -> usize {
     alloy_steps(model) + 1
 }
 
-fn alloy_bitwidth(model: &Model, features: CollectionFeatures<'_>) -> usize {
+fn alloy_bitwidth(model: &Model, features: CollectionFeatures) -> usize {
     if alloy_integer_bits(model).is_some_and(|bits| bits > 4)
-        || alloy_count_bound(model, features.counts) > 7
+        || features.count_bound() > 7
         || features
             .literals
             .iter()
@@ -82,10 +82,10 @@ const ALLOY_INTEGERS: std::ops::RangeInclusive<i64> = -16..=15;
 
 /// The bits of Alloy integers that hold every value of a model with
 /// integer values: the scope, the literals, and the result of each
-/// arithmetic expression, bounded from the scope by `integer_bounds`
-/// (#322). Then no Alloy integer wraps: a step from a state within the
-/// scope computes exact values, and the trace stops at a state outside
-/// it. Counts are bounded by their capacity, as without integer values.
+/// arithmetic expression, bounded by `alloy_arithmetic_bounds` (#322).
+/// Then no Alloy integer wraps: a step from a state within the scope
+/// computes exact values, and the trace stops at a state outside it.
+/// Counts are bounded by their capacity, as without integer values.
 /// `None` for a model without integer values or arithmetic; `Some(6)` past
 /// ralloy's widest integers.
 fn alloy_integer_bits(model: &Model) -> Option<usize> {
@@ -112,12 +112,7 @@ fn alloy_integer_bits(model: &Model) -> Option<usize> {
                 .iter()
                 .map(|&value| Some((i128::from(value), i128::from(value)))),
         );
-        ranges.extend(
-            features
-                .arithmetic
-                .iter()
-                .map(|value| alloy_arithmetic_bounds(model, value)),
-        );
+        ranges.extend(&features.arithmetic);
     }
     let fits = |bits: u32| {
         let (low, high) = (-(1i128 << (bits - 1)), (1i128 << (bits - 1)) - 1);
@@ -134,22 +129,77 @@ fn alloy_integer_bits(model: &Model) -> Option<usize> {
     })
 }
 
-/// The range of an arithmetic expression, by interval arithmetic over its
+type IntegerRange = (i128, i128);
+
+/// The variables bound around an expression, innermost last, with what the
+/// values of each are.
+type AlloyBound = Vec<(String, Elements)>;
+
+/// What a set, or one column of a relation, holds.
+#[derive(Clone, Copy)]
+enum Elements {
+    Atoms,
+    /// Integers of a range, which an explicit domain or a computed element
+    /// can take out of the scope; `None` past `i128` and for a value whose
+    /// sort is not known.
+    Integers(Option<IntegerRange>),
+}
+
+/// The elements of a sort: an integer sort stays within the scope.
+fn alloy_sort_elements(model: &Model, sort: &str) -> Elements {
+    match alloy_scope_range(model, sort) {
+        Some((low, high)) => Elements::Integers(Some((i128::from(low), i128::from(high)))),
+        None if matches!(sort, INT | NAT) => Elements::Integers(None),
+        None => Elements::Atoms,
+    }
+}
+
+/// What a variable bound over `domain`, or over its whole sort, holds.
+fn alloy_bound_elements(
+    model: &Model,
+    bound: &AlloyBound,
+    sort: &str,
+    domain: Option<&Expr>,
+) -> Elements {
+    match (alloy_sort_elements(model, sort), domain) {
+        (Elements::Integers(_), Some(domain)) => alloy_extent(model, bound, domain)
+            .columns
+            .first()
+            .map_or(Elements::Integers(None), |column| column.elements),
+        (elements, _) => elements,
+    }
+}
+
+/// The range of an integer expression, by interval arithmetic over its
 /// operands. A count is bounded by its capacity, as Alloy counts are
-/// (`alloy_collection_bound`); `integer_bounds` bounds a count of a relation
-/// by the square of the atoms, which would decline a model for a count of
-/// a small sort. Any other operand is bounded by `integer_bounds`.
-fn alloy_arithmetic_bounds(model: &Model, expression: &Expr) -> Option<(i128, i128)> {
+/// (`alloy_extent`); `integer_bounds` bounds a count of a relation by the
+/// square of the atoms, which would decline a model for a count of a small
+/// sort. A variable is bounded by its domain, and a stored value by the
+/// scope (`integer_bounds`).
+fn alloy_arithmetic_bounds(
+    model: &Model,
+    bound: &AlloyBound,
+    expression: &Expr,
+) -> Option<IntegerRange> {
     match expression {
         Expr::Literal(value) => Some((i128::from(*value), i128::from(*value))),
+        Expr::Name(name) if let Some(elements) = alloy_bound(bound, name) => match elements {
+            Elements::Integers(range) => range,
+            Elements::Atoms => None,
+        },
         Expr::Count(counted) => Some((
             0,
-            i128::try_from(alloy_collection_bound(model, counted)).ok()?,
+            i128::try_from(alloy_extent(model, bound, counted).size).ok()?,
         )),
-        Expr::At(_, inner) => alloy_arithmetic_bounds(model, inner),
+        Expr::At(_, inner) => alloy_arithmetic_bounds(model, bound, inner),
+        Expr::If(_, yes, no) => {
+            let (a, b) = alloy_arithmetic_bounds(model, bound, yes)?;
+            let (c, d) = alloy_arithmetic_bounds(model, bound, no)?;
+            Some((a.min(c), b.max(d)))
+        }
         Expr::Arith(operator @ (Arith::Add | Arith::Sub | Arith::Mul), left, right) => {
-            let (a, b) = alloy_arithmetic_bounds(model, left)?;
-            let (c, d) = alloy_arithmetic_bounds(model, right)?;
+            let (a, b) = alloy_arithmetic_bounds(model, bound, left)?;
+            let (c, d) = alloy_arithmetic_bounds(model, bound, right)?;
             Some(match operator {
                 Arith::Add => (a.checked_add(c)?, b.checked_add(d)?),
                 Arith::Sub => (a.checked_sub(d)?, b.checked_sub(c)?),
@@ -167,6 +217,15 @@ fn alloy_arithmetic_bounds(model: &Model, expression: &Expr) -> Option<(i128, i1
         }
         _ => idealis_syntax::integer_bounds(model, expression),
     }
+}
+
+/// What the innermost variable of a name holds, if one is bound.
+fn alloy_bound(bound: &AlloyBound, name: &str) -> Option<Elements> {
+    bound
+        .iter()
+        .rev()
+        .find(|(variable, _)| variable == name)
+        .map(|(_, elements)| *elements)
 }
 
 /// The integers a sort holds within the scope: `Int` is the scope and
@@ -704,61 +763,230 @@ fn alloy_sort_size(model: &Model, name: &str) -> usize {
     atom_count(model)
 }
 
-fn alloy_collection_bound(model: &Model, value: &Expr) -> usize {
-    let atoms = atom_count(model);
-    let bound = if is_pair(model, value, &AlloyScope::default()) {
-        atoms.saturating_mul(atoms)
-    } else {
-        atoms
-    };
-    let size = |inner| alloy_collection_bound(model, inner);
-    match value {
-        Expr::None => 0,
-        Expr::Name(name) => {
-            if let Some(relation) = model.relation(name) {
-                match &relation.shape {
-                    Shape::Binary { from, to, .. } => {
-                        alloy_sort_size(model, from).saturating_mul(alloy_sort_size(model, to))
-                    }
-                    Shape::Unary { sig, .. } => alloy_sort_size(model, sig),
-                }
-            } else if model.member(name).is_some() {
-                1
-            } else {
-                alloy_sort_size(model, name)
+/// At most how many distinct values one column of a set or relation holds.
+#[derive(Clone, Copy)]
+struct Column {
+    size: usize,
+    elements: Elements,
+}
+
+impl Column {
+    fn new(model: &Model, size: usize, elements: Elements) -> Self {
+        let distinct = match elements {
+            Elements::Atoms => atom_count(model),
+            Elements::Integers(Some((low, high))) => {
+                usize::try_from(high.saturating_sub(low).saturating_add(1).max(0))
+                    .unwrap_or(usize::MAX)
             }
+            Elements::Integers(None) => usize::MAX,
+        };
+        Self {
+            size: size.min(distinct),
+            elements,
         }
-        Expr::At(_, inner) => size(inner),
-        Expr::If(_, yes, no) => size(yes).max(size(no)),
-        Expr::Select(_, sort, None, _) => alloy_sort_size(model, sort),
-        Expr::Select(_, _, Some(domain), _) => size(domain),
-        Expr::Binary(SetOp::Union | SetOp::SetUnion | SetOp::Override, left, right) => {
-            size(left).saturating_add(size(right)).min(bound)
-        }
-        Expr::Binary(SetOp::Difference | SetOp::SetDifference | SetOp::WithoutKeys, left, _) => {
-            size(left)
-        }
-        Expr::Binary(SetOp::Intersection, left, right) => size(left).min(size(right)),
-        Expr::Binary(SetOp::Product | SetOp::Join, left, right) => {
-            size(left).saturating_mul(size(right)).min(bound)
-        }
-        _ => bound,
+    }
+
+    fn of_sort(model: &Model, sort: &str) -> Self {
+        let elements = alloy_sort_elements(model, sort);
+        let size = match elements {
+            Elements::Atoms => alloy_sort_size(model, sort),
+            Elements::Integers(_) => usize::MAX,
+        };
+        Self::new(model, size, elements)
+    }
+
+    /// The column of a set that holds the elements of both.
+    fn union(model: &Model, left: Self, right: Self) -> Self {
+        let elements = match (left.elements, right.elements) {
+            (Elements::Atoms, _) | (_, Elements::Atoms) => Elements::Atoms,
+            (Elements::Integers(Some((a, b))), Elements::Integers(Some((c, d)))) => {
+                Elements::Integers(Some((a.min(c), b.max(d))))
+            }
+            _ => Elements::Integers(None),
+        };
+        Self::new(model, left.size.saturating_add(right.size), elements)
     }
 }
 
-fn alloy_count_bound(model: &Model, counts: Vec<&Expr>) -> usize {
-    let scope = AlloyScope::default();
-    counts
-        .into_iter()
-        .map(|value| {
-            if is_pair(model, value, &scope) {
-                alloy_collection_bound(model, value)
+/// At most how many tuples a set or relation has, and its columns: none for
+/// `none`, whose arity is not known.
+struct Extent {
+    size: usize,
+    columns: Vec<Column>,
+}
+
+impl Extent {
+    fn new(size: usize, columns: Vec<Column>) -> Self {
+        let product = columns
+            .iter()
+            .fold(1usize, |all, column| all.saturating_mul(column.size));
+        Self {
+            size: size.min(product),
+            columns,
+        }
+    }
+
+    fn one(elements: Elements) -> Self {
+        Self {
+            size: 1,
+            columns: vec![Column { size: 1, elements }],
+        }
+    }
+
+    fn set(column: Column) -> Self {
+        Self::new(column.size, vec![column])
+    }
+
+    /// Either of two values of one arity (`size`: the larger), or the union
+    /// of both (`size`: the sum).
+    fn both(model: &Model, size: usize, left: Self, right: Self) -> Self {
+        if left.columns.is_empty() || right.columns.is_empty() {
+            let columns = [left.columns, right.columns].concat();
+            return Self { size, columns };
+        }
+        let columns = left.columns.iter().zip(&right.columns);
+        Self::new(
+            size,
+            columns
+                .map(|(&left, &right)| Column::union(model, left, right))
+                .collect(),
+        )
+    }
+}
+
+/// How large the value of a set expression can be. A stored set holds
+/// values of the scope: a trace stops at a state outside it (#322).
+fn alloy_extent(model: &Model, bound: &AlloyBound, value: &Expr) -> Extent {
+    let of = |inner| alloy_extent(model, bound, inner);
+    let sort = |sort: &str| Column::of_sort(model, sort);
+    match value {
+        Expr::None => Extent {
+            size: 0,
+            columns: Vec::new(),
+        },
+        Expr::Name(name) => {
+            if let Some(elements) = alloy_bound(bound, name) {
+                Extent::one(elements)
+            } else if let Some(relation) = model.relation(name) {
+                match &relation.shape {
+                    Shape::Binary { from, to, .. } => {
+                        Extent::new(usize::MAX, vec![sort(from), sort(to)])
+                    }
+                    Shape::Unary { sig, .. } => Extent::set(sort(sig)),
+                }
+            } else if model.member(name).is_some() {
+                Extent::one(Elements::Atoms)
             } else {
-                atom_count(model)
+                Extent::set(sort(name))
             }
-        })
-        .max()
-        .unwrap_or(0)
+        }
+        Expr::At(_, inner) => of(inner),
+        Expr::If(_, yes, no) => {
+            let (yes, no) = (of(yes), of(no));
+            Extent::both(model, yes.size.max(no.size), yes, no)
+        }
+        Expr::Select(_, name, None, _) => Extent::set(sort(name)),
+        Expr::Select(_, _, Some(domain), _) => of(domain),
+        Expr::Choose(name, _, set) => Extent::one(match alloy_sort_elements(model, name) {
+            Elements::Atoms => Elements::Atoms,
+            Elements::Integers(_) => alloy_bound_elements(model, bound, name, Some(set)),
+        }),
+        Expr::Literal(_) | Expr::Arith(..) | Expr::Count(_) => Extent::one(Elements::Integers(
+            alloy_arithmetic_bounds(model, bound, value),
+        )),
+        Expr::Range(low, high) => {
+            let ends = (
+                alloy_arithmetic_bounds(model, bound, low),
+                alloy_arithmetic_bounds(model, bound, high),
+            );
+            let range = match ends {
+                (Some((low, _)), Some((_, high))) => Some((low, high)),
+                _ => None,
+            };
+            let elements = Elements::Integers(range);
+            Extent::set(Column::new(model, usize::MAX, elements))
+        }
+        Expr::Binary(SetOp::Union | SetOp::SetUnion | SetOp::Override, left, right) => {
+            let (left, right) = (of(left), of(right));
+            Extent::both(model, left.size.saturating_add(right.size), left, right)
+        }
+        Expr::Binary(SetOp::Difference | SetOp::SetDifference | SetOp::WithoutKeys, left, _) => {
+            of(left)
+        }
+        Expr::Binary(SetOp::Intersection, left, right) => {
+            let (left, right) = (of(left), of(right));
+            if left.size <= right.size { left } else { right }
+        }
+        Expr::Binary(SetOp::Product, left, right) => {
+            let (left, right) = (of(left), of(right));
+            Extent::new(
+                left.size.saturating_mul(right.size),
+                [left.columns, right.columns].concat(),
+            )
+        }
+        Expr::Binary(SetOp::Join, left, right) => {
+            let (left, right) = (of(left), of(right));
+            let kept = left.columns.len().saturating_sub(1);
+            Extent::new(
+                left.size.saturating_mul(right.size),
+                [
+                    &left.columns[..kept],
+                    right.columns.get(1..).unwrap_or_default(),
+                ]
+                .concat(),
+            )
+        }
+        Expr::Binary(SetOp::Multiply | SetOp::Divide | SetOp::Remainder, _, _) => {
+            unreachable!("the checker rewrites * / % to arithmetic")
+        }
+        Expr::Keys(relation) => {
+            let relation = of(relation);
+            Extent::new(
+                relation.size,
+                relation.columns.into_iter().take(1).collect(),
+            )
+        }
+        Expr::Closure(edges) => {
+            let edges = of(edges);
+            match edges.size {
+                0 => edges,
+                _ => Extent::new(usize::MAX, edges.columns),
+            }
+        }
+        Expr::ReachableFrom(roots, edges) => {
+            let (roots, edges) = (of(roots), of(edges));
+            let reached = Extent::new(
+                edges.size,
+                edges.columns.into_iter().skip(1).collect::<Vec<_>>(),
+            );
+            let size = roots.size.saturating_add(reached.size);
+            Extent::both(model, size, roots, reached)
+        }
+        // `alloy_supports` refuses these.
+        Expr::Sum(..)
+        | Expr::Map(..)
+        | Expr::Extremum(..)
+        | Expr::Fold(..)
+        | Expr::Record(..)
+        | Expr::Field(..)
+        | Expr::Sequence(..)
+        | Expr::Append(..)
+        | Expr::Tail(_)
+        | Expr::Take(..)
+        | Expr::RemoveAt(..)
+        | Expr::RemoveAll(..)
+        | Expr::Length(_)
+        | Expr::Elements(_)
+        | Expr::Index(..)
+        | Expr::Variant(..)
+        | Expr::Payload(..) => Extent {
+            size: atom_count(model),
+            columns: Vec::new(),
+        },
+        Expr::SetLiteral(_) | Expr::Call(..) | Expr::With(..) | Expr::Match(..) | Expr::Row(..) => {
+            unreachable!("removed by type checking")
+        }
+    }
 }
 
 /// Whether the Alloy lowering can express the model: integers only where
@@ -818,7 +1046,7 @@ pub fn alloy_supports(model: &Model) -> Result<(), String> {
     {
         return Err("integer literals exceed Alloy's supported range -16..=15".into());
     }
-    let count = alloy_count_bound(model, features.counts);
+    let count = features.count_bound();
     if count > 15 {
         return Err(format!(
             "counts exceed Alloy's maximum of 15 atoms or tuples: capacity {count}"
@@ -1003,7 +1231,7 @@ pub fn alloy_transition_supports(model: &Model) -> Result<(), String> {
     {
         return Err("transition integer literals exceed Alloy's supported range -16..=15".into());
     }
-    let count = alloy_count_bound(model, features.counts);
+    let count = features.count_bound();
     if count > 15 {
         return Err(format!(
             "transition counts exceed Alloy's maximum of 15 atoms or tuples: capacity {count}"
@@ -4058,20 +4286,61 @@ fn tests_one(formula: &Formula) -> bool {
     }
 }
 
-/// Operands of counts in the finite atom fragment used by the Alloy lowering.
+/// What the Alloy lowering must know of the expressions of a model.
 #[derive(Default)]
-struct CollectionFeatures<'a> {
-    pub counts: Vec<&'a Expr>,
+struct CollectionFeatures {
+    /// The capacity of each counted set or relation.
+    pub counts: Vec<usize>,
     pub literals: Vec<i64>,
     pub sum: bool,
     pub map: bool,
     pub division: bool,
-    /// The arithmetic expressions, whose results the bit width holds.
-    pub arithmetic: Vec<&'a Expr>,
+    /// The range of each arithmetic result, which the bit width holds.
+    pub arithmetic: Vec<Option<IntegerRange>>,
 }
 
-fn collection_features(model: &Model, transitions_only: bool) -> CollectionFeatures<'_> {
-    fn formula<'a>(value: &'a Formula, features: &mut CollectionFeatures<'a>) {
+impl CollectionFeatures {
+    fn count_bound(&self) -> usize {
+        self.counts.iter().copied().max().unwrap_or(0)
+    }
+}
+
+fn collection_features(model: &Model, transitions_only: bool) -> CollectionFeatures {
+    /// The model, the variables bound around the expression read, and what
+    /// was found.
+    struct Walk<'a> {
+        model: &'a Model,
+        bound: AlloyBound,
+        features: CollectionFeatures,
+    }
+    impl Walk<'_> {
+        /// Reads the body of a binder.
+        fn bind(
+            &mut self,
+            variable: &str,
+            sort: &str,
+            domain: Option<&Expr>,
+            body: impl FnOnce(&mut Self),
+        ) {
+            if let Some(domain) = domain {
+                expression(domain, self);
+            }
+            let elements = alloy_bound_elements(self.model, &self.bound, sort, domain);
+            self.bound.push((variable.to_owned(), elements));
+            body(self);
+            self.bound.pop();
+        }
+        fn count(&mut self, counted: &Expr) {
+            let extent = alloy_extent(self.model, &self.bound, counted);
+            self.features.counts.push(extent.size);
+            expression(counted, self);
+        }
+        fn arithmetic(&mut self, value: &Expr) {
+            let range = alloy_arithmetic_bounds(self.model, &self.bound, value);
+            self.features.arithmetic.push(range);
+        }
+    }
+    fn formula(value: &Formula, walk: &mut Walk<'_>) {
         match value {
             Formula::BesideConnective(..) => {
                 unreachable!("comparisons beside a connective are removed by type checking")
@@ -4079,76 +4348,67 @@ fn collection_features(model: &Model, transitions_only: bool) -> CollectionFeatu
             Formula::Ints(_, left, right) => {
                 for side in [left, right] {
                     match side {
-                        Int::Count(counted) => {
-                            features.counts.push(counted);
-                            expression(counted, features);
-                        }
-                        Int::Value(value) | Int::LocatedValue(value, _) => {
-                            expression(value, features)
-                        }
-                        Int::Literal(value) => features.literals.push(*value),
+                        Int::Count(counted) => walk.count(counted),
+                        Int::Value(value) | Int::LocatedValue(value, _) => expression(value, walk),
+                        Int::Literal(value) => walk.features.literals.push(*value),
                     }
                 }
             }
             Formula::Compare(_, left, right) => {
-                expression(left, features);
-                expression(right, features);
+                expression(left, walk);
+                expression(right, walk);
             }
             Formula::Or(left, right) | Formula::Implies(left, right) => {
-                formula(left, features);
-                formula(right, features);
+                formula(left, walk);
+                formula(right, walk);
             }
-            Formula::Mult(_, value) | Formula::Empty(value) => expression(value, features),
-            Formula::Not(inner) | Formula::Quantified(_, _, _, None, inner) => {
-                formula(inner, features)
+            Formula::Mult(_, value) | Formula::Empty(value) => expression(value, walk),
+            Formula::Not(inner) => formula(inner, walk),
+            Formula::Quantified(_, variable, sort, domain, inner) => {
+                walk.bind(variable, sort, domain.as_deref(), |walk| {
+                    formula(inner, walk);
+                });
             }
-            Formula::Quantified(_, _, _, Some(domain), inner) => {
-                expression(domain, features);
-                formula(inner, features);
-            }
-            Formula::And(parts) => parts.iter().for_each(|part| formula(part, features)),
+            Formula::And(parts) => parts.iter().for_each(|part| formula(part, walk)),
             Formula::HasTag(..) => {}
         }
     }
-    fn expression<'a>(value: &'a Expr, features: &mut CollectionFeatures<'a>) {
+    fn expression(value: &Expr, walk: &mut Walk<'_>) {
         match value {
-            Expr::Count(inner) => {
-                features.counts.push(inner);
-                expression(inner, features);
-            }
+            Expr::Count(inner) => walk.count(inner),
             Expr::If(condition, yes, no) => {
-                formula(condition, features);
-                expression(yes, features);
-                expression(no, features);
+                formula(condition, walk);
+                expression(yes, walk);
+                expression(no, walk);
             }
-            Expr::Select(_, _, domain, predicate) => {
-                if let Some(domain) = domain {
-                    expression(domain, features);
-                }
-                formula(predicate, features);
+            Expr::Select(variable, sort, domain, predicate) => {
+                walk.bind(variable, sort, domain.as_deref(), |walk| {
+                    formula(predicate, walk);
+                });
             }
-            Expr::Sum(..) => features.sum = true,
-            Expr::Map(..) => features.map = true,
-            Expr::Literal(literal) => features.literals.push(*literal),
+            Expr::Sum(..) => walk.features.sum = true,
+            Expr::Map(..) => walk.features.map = true,
+            Expr::Literal(literal) => walk.features.literals.push(*literal),
             Expr::Arith(operator, left, right) => {
-                features.division |= matches!(operator, Arith::Div | Arith::Mod);
-                features.arithmetic.push(value);
-                expression(left, features);
-                expression(right, features);
+                walk.features.division |= matches!(operator, Arith::Div | Arith::Mod);
+                walk.arithmetic(value);
+                expression(left, walk);
+                expression(right, walk);
             }
             // The integers between the ends hold no value past them.
             Expr::Range(low, high) => {
-                features.arithmetic.extend([low.as_ref(), high.as_ref()]);
-                expression(low, features);
-                expression(high, features);
+                walk.arithmetic(low);
+                walk.arithmetic(high);
+                expression(low, walk);
+                expression(high, walk);
             }
             Expr::At(_, inner)
             | Expr::Keys(inner)
             | Expr::Closure(inner)
-            | Expr::Choose(_, _, inner) => expression(inner, features),
+            | Expr::Choose(_, _, inner) => expression(inner, walk),
             Expr::Binary(_, left, right) | Expr::ReachableFrom(left, right) => {
-                expression(left, features);
-                expression(right, features);
+                expression(left, walk);
+                expression(right, walk);
             }
             Expr::Name(_) | Expr::None => {}
             // Every other expression is listed, so that one the lowering
@@ -4176,10 +4436,14 @@ fn collection_features(model: &Model, transitions_only: bool) -> CollectionFeatu
             | Expr::Row(..) => unreachable!("removed by type checking"),
         }
     }
-    let mut features = CollectionFeatures::default();
+    let mut walk = Walk {
+        model,
+        bound: Vec::new(),
+        features: CollectionFeatures::default(),
+    };
     if transitions_only {
         for judged in model.transitions.iter().flat_map(|check| &check.formulas) {
-            formula(judged, &mut features);
+            formula(judged, &mut walk);
         }
     } else {
         for condition in model
@@ -4197,13 +4461,13 @@ fn collection_features(model: &Model, transitions_only: bool) -> CollectionFeatu
             )
             .chain(model.actions.iter().flat_map(|action| &action.guards))
         {
-            formula(condition, &mut features);
+            formula(condition, &mut walk);
         }
         for (_, value) in model.actions.iter().flat_map(|action| &action.assignments) {
-            expression(value, &mut features);
+            expression(value, &mut walk);
         }
     }
-    features
+    walk.features
 }
 
 /// The phase and ends of `low..high`, possibly read in one phase.

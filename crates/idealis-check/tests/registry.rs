@@ -475,7 +475,7 @@ fn sat_capacity_excludes_transition_commands_omitted_by_the_lowering() {
     let mut source =
         "model Capacity { entity S entity T entity U invariant Safe { some S }".to_owned();
     for index in 0..64 {
-        source.push_str(&format!(" transition Count{index} {{ #S > 0 }}"));
+        source.push_str(&format!(" transition Count{index} {{ #(S -> T) > 0 }}"));
     }
     source.push_str(" scope S = 6, T = 6, U = 6, steps = 2 }");
     let model = idealis_model::parse(&source).unwrap();
