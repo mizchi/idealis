@@ -19,9 +19,12 @@ cargo run --release --locked -- measure <新しい run ID> --blood <blood> --wor
   --checker <idealis-check> --seed 0x183a --private <リポジトリの外のファイル>
 # fixtures/blood-ownership/ の verdicts.json と keep-verdicts.json を書き直す
 cargo run --release --locked -- record --blood <blood> --work <作業場所>
-# 文の組を実物に渡し、所有権の判定ではない診断だけを数える。受理・拒否は出力しない
+# 文の組を実物に渡し、実物が判定しなかったもの（所有権と関係のない診断と、次の段の unsupported）を
+# 種類ごとに数える。受理・拒否は出力しない
 cargo run --release --locked -- lint --blood <blood> --work <作業場所>
 ```
+
+1つのプログラムに書けるループは1つまで。Blood のソースではどのループも同じ `m` 回まわるのに、モデルはループごとに回数を選ぶので、2つ以上あると判定せずにエラーにする。
 
 `measure` は `evals/runs/<run ID>/` に `manifest.json` と `result.json` を書く。既存の run ID には書かない。危険なのに実物が受理したプログラムは件数だけを結果に書き、中身は `--private` のファイルに書く（Blood は安全性の穴を非公開で報告するよう求めている）。
 

@@ -332,6 +332,11 @@ impl Oracle {
         program: &[String],
         real: Real,
     ) -> Result<(BTreeSet<usize>, usize), String> {
+        // The rendering repeats every loop `m` times, and `repeat` chooses the
+        // turns of one loop alone: two could take turns that no `m` gives.
+        if program.iter().filter(|s| *s == LOOP).count() > 1 {
+            return Err(format!("{program:?}: more than one loop"));
+        }
         let mut states = BTreeSet::from([path.initial]);
         let mut passes = 0;
         let mut rest = program;

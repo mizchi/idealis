@@ -1,6 +1,6 @@
 //! The model against the documented examples and Blood's recorded verdicts.
 //! None of these tests needs the Blood compiler.
-use idealis_blood_ownership::{measure, oracle::Oracle, program, root};
+use idealis_blood_ownership::{blood::Real, measure, oracle::Oracle, program, root};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
@@ -73,6 +73,48 @@ fn an_unknown_statement_is_an_error_and_not_a_verdict() {
     assert!(oracle.judge(&["borrow V Inner".to_string()]).is_err());
     assert!(oracle.judge(&["nothing".to_string()]).is_err());
     assert!(Oracle::new("missing").is_err());
+}
+
+/// The rendering gives every loop the same `m`, and the model lets each loop
+/// choose its own number of turns, so a second loop has no verdict.
+#[test]
+fn a_second_loop_is_an_error_and_not_a_verdict() {
+    let mut oracle = Oracle::new("blood").unwrap();
+    let one = "loop; write S; end";
+    assert!(oracle.judge(&program::parse(one)).is_ok());
+    let two = program::parse(&format!("{one}; {one}"));
+    assert!(oracle.judge(&two).is_err());
+    assert!(oracle.refusal(&two).is_err());
+}
+
+/// `lint` counts what Blood does not judge: a wrong rendering, and what the
+/// stage after the checker gives up on. It never shows a verdict.
+#[test]
+fn lint_counts_every_program_without_a_verdict() {
+    let programs = ["read S", "take S", "borrow V S", "borrow V A", "seeWhole"];
+    let programs = programs.map(program::parse);
+    let mistyped = "[typecheck] rejected type_mismatch: … (ownership:p4) at programs.blood:9:1";
+    let real = [
+        Real::Accepted,
+        Real::Refused("use_after_move".into()),
+        Real::Unsupported("BIR ownership rule LenderKilled".into()),
+        Real::Unsupported("BIR ownership rule LenderKilled".into()),
+        Real::Other(mistyped.into()),
+    ];
+    let kinds = measure::not_judged(&programs, &real);
+    let found: Vec<(&str, Vec<&Vec<String>>)> = kinds
+        .iter()
+        .map(|(kind, programs)| (kind.as_str(), programs.clone()))
+        .collect();
+    let wrong = "[typecheck] rejected type_mismatch: …";
+    let later = "after the checker: BIR ownership rule LenderKilled";
+    assert_eq!(
+        found,
+        [
+            (wrong, vec![&programs[4]]),
+            (later, vec![&programs[2], &programs[3]])
+        ]
+    );
 }
 
 #[test]

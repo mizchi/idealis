@@ -627,9 +627,30 @@ fn record_to(blood: &Blood, file: &str, programs: &[Program]) -> Result<(), Stri
     write(&root().join("fixtures/blood-ownership").join(file), &value)
 }
 
+/// The programs that Blood gives no ownership verdict on, by what it says.
+pub fn not_judged<'a>(
+    programs: &'a [Program],
+    real: &[Real],
+) -> BTreeMap<String, Vec<&'a Program>> {
+    let mut kinds: BTreeMap<String, Vec<&Program>> = BTreeMap::new();
+    for (program, real) in programs.iter().zip(real) {
+        let kind = match real {
+            Real::Accepted | Real::Refused(_) => continue,
+            Real::Unsupported(kind) => format!("after the checker: {kind}"),
+            Real::Other(text) => {
+                let line = text.lines().next().unwrap_or_default();
+                let kind = line.split("(ownership:").next().unwrap_or(line);
+                kind.trim_end().to_string()
+            }
+        };
+        kinds.entry(kind).or_default().push(program);
+    }
+    kinds
+}
+
 /// Whether Blood can judge what the renderings write: every pair of
-/// statements, outside a loop and in its body. Prints only what is not about
-/// ownership, never an accept or a refusal.
+/// statements, outside a loop and in its body. Prints only what Blood does not
+/// judge, never an accept or a refusal.
 pub fn lint(binary: PathBuf, work: PathBuf) -> Result<(), String> {
     std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
     let blood = Blood { binary, work };
@@ -637,15 +658,7 @@ pub fn lint(binary: PathBuf, work: PathBuf) -> Result<(), String> {
     let (outside, inside) = (oracle.alphabet()?, oracle.body_alphabet()?);
     let mut programs = program::exhaustive(&outside, 2);
     programs.extend(loops(&outside, &inside));
-    let mut kinds: BTreeMap<String, Vec<&Program>> = BTreeMap::new();
-    let real = blood.judge(&programs)?;
-    for (program, real) in programs.iter().zip(&real) {
-        if let Real::Other(text) = real {
-            let line = text.lines().next().unwrap_or_default();
-            let kind = line.split("(ownership:").next().unwrap_or(line);
-            kinds.entry(kind.to_string()).or_default().push(program);
-        }
-    }
+    let kinds = not_judged(&programs, &blood.judge(&programs)?);
     println!("{} programs", programs.len());
     for (kind, programs) in kinds {
         println!(
