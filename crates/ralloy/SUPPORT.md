@@ -13,7 +13,7 @@
 - [x] 整数: リテラル、`#e`、`plus`などの算術、比較。Int型の関係は値の和になり、bit幅の2の補数で桁あふれする（0082）。
 - [x] `条件 implies 値 else 値` は、同じ種類の式または同じ項数の関係から値を選ぶ。有限列挙と SAT が同じ結果を返し、反例を評価器で再検査する。[条件式のテスト](tests/semantics.rs)。
 - [x] 入れ替えられるatomの対称性を、lex-leaderで探索の途中で除く。2列以上のfieldとsubset sigも扱う（0083、0084）。
-- [x] SATでも、小さな予算で決まらないcommandには、lex-leaderの制約で対称性を断つ（0144a）。その段では、解く前に、回路の入力でない変数を有界変数消去で消す（0184、0184a）。
+- [x] SATでも、小さな予算で決まらないcommandには、lex-leaderの制約で対称性を断つ（0144a）。
 - [x] `div`・`rem`を含まないモデルのcommandは、列挙を5000 workまで試し、決まらなければ残りの予算で関係・階層・整数をSATへ符号化してralloy内のCDCLで解く（0085、0086、0088、0143）。1か所からだけ使われるandを多入力のandにまとめ、必要な向きの節だけを作り、学習節を最小化する。
 - [x] 時相（Alloy 6）: fieldの`var`、`always`・`eventually`・`after`、prime、`N steps`（既定10）。長さstepsのlassoをSATへ展開して解き、traceを評価器で検査し直す。時相の演算子のないfactとcommandは最初の状態で、fieldの宣言は全状態で成り立つ（0090）。
 - [x] 時相の順次`a ; b`（`a and after b`）と`exactly N steps`・`L..N steps`。`;`の優先順位・結合・量化子の本体との境界はAlloy.cupの`TRCSEQ`の規則に合わせ、Alloy 6.2.0の答えと照合する。stepsの範囲は長さNのlassoで解く（短いlassoは展開すれば長さNになる）。traceは1〜32 stepsまでで、`L..N`は1 ≤ L ≤ N ≤ 32のときに解き、Nが32を超えるとresource errorにする。`L.. steps`、`exactly L..N`、scopeの増分は拒否する（#204）。[テスト](tests/sequence.rs)
