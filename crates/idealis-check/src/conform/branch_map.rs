@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
-const VERSION: u32 = 4;
+const VERSION: u32 = 5;
 
 fn is_false(value: &bool) -> bool {
     !value
@@ -87,11 +87,13 @@ impl BranchMap {
             }
             if rows.iter().any(|row| {
                 !row.nested_sites.is_empty()
-                    && (self.version < 4
-                        || !row.value_conditional
+                    && (self.version < if row.value_conditional { 4 } else { 5 }
                         || !row.expanded_sites.is_empty())
             }) {
-                return Err("nested expression sites require a version 4 value branch".into());
+                return Err(
+                    "nested expression sites require a version 4 value branch or a version 5 update branch"
+                        .into(),
+                );
             }
             if !model
                 .actions
@@ -175,12 +177,16 @@ pub fn generate(path: &str) -> Result<BranchMap, String> {
             (action, rows)
         })
         .collect();
-    let version = if groups
+    let version = if (groups.values().flatten())
+        .any(|row| !row.nested_sites.is_empty() && !row.value_conditional)
+    {
+        VERSION
+    } else if groups
         .values()
         .flatten()
         .any(|row| !row.nested_sites.is_empty())
     {
-        VERSION
+        4
     } else if groups
         .values()
         .flatten()

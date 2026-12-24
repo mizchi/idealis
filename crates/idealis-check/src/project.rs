@@ -1098,13 +1098,15 @@ impl Source {
             // it (issue #247).
             let included = located.include_writers.get(&action.name);
             for (target, _) in &action.assignments {
-                let writer = included
-                    .and_then(|writers| writers.get(target))
-                    .unwrap_or(&action.name);
-                let source = owner(located.declarations[writer]);
                 let target_owner = owner(located.declarations[target])
                     .or_else(|| writers.get(target.as_str()).copied());
-                if source != target_owner {
+                // Several behaviors may each write rows of it (#416).
+                let mut wrote = match included.and_then(|writers| writers.get(target)) {
+                    Some(writers) => writers.iter().collect(),
+                    None => vec![&action.name],
+                }
+                .into_iter();
+                if wrote.any(|writer| owner(located.declarations[writer]) != target_owner) {
                     return Err(format!(
                         "{}: {} cannot write {target}",
                         self.position(offset),

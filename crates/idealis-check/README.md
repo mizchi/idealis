@@ -759,11 +759,12 @@ Generate both files from the same source revision. The branch map has its
 own format version and binds its positions and selectors to the canonical
 typed IR. A different IR or corrupted map produces exit 2. During replay,
 the locations identify the original fragment even when the source files
-are absent. Version 4 stores paths for inline conditionals inside assignment
-operands. Version 3 stores paths for conditionals from expanded local
+are absent. Version 5 stores paths for update groups whose rows are part of
+one assignment with other rows (#416). Version 4 stores paths for inline
+conditionals inside assignment operands. Version 3 stores paths for conditionals from expanded local
 bindings, version 2 records direct conditional assignments, and version 1
 describes update groups only. Earlier maps remain readable. Generation
-uses the earliest of versions 2 through 4 that records all the paths.
+uses the earliest of versions 2 through 5 that records all the paths.
 
 ## Find a state with no enabled operation
 

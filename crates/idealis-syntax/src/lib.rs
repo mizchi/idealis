@@ -140,9 +140,12 @@ pub struct LocatedModel<M = Model> {
     /// steps of the checked model.
     pub included: std::collections::BTreeSet<String>,
     /// For each including behavior, the variables assigned by an included
-    /// update and the behavior that wrote that update.
-    pub include_writers:
-        std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
+    /// update and the behaviors that wrote it: several where each changes its
+    /// own rows (#416), the including one among them if it does so too.
+    pub include_writers: std::collections::BTreeMap<
+        String,
+        std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
+    >,
     /// The actions of each behavior with `when … includes` alternatives
     /// (#275), which is not a step of the checked model itself.
     pub alternatives: std::collections::BTreeMap<String, Vec<String>>,
@@ -156,6 +159,9 @@ pub struct UpdateBranch {
     pub offset: usize,
     assignee: String,
     ancestors: Vec<bool>,
+    /// Which of the assignments that the update makes to `assignee`, until
+    /// they are one (#416).
+    part: usize,
     sites: Vec<(String, Vec<usize>)>,
     binding: bool,
     value_conditional: bool,
@@ -175,6 +181,7 @@ impl UpdateBranch {
             offset,
             assignee,
             ancestors,
+            part: 0,
             sites: Vec::new(),
             binding: false,
             value_conditional: false,
