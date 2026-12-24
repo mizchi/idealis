@@ -1,0 +1,25 @@
+{
+  "blood": {
+    "archiveSha256": "d04da5052614a835d88a8b8f8e6a49d1a0351bdb8d20b0428f71d397247ab53c",
+    "binarySha256": "a5a0475d74991e6fc4cfb894c31dd27d889379f473bc45d64a0d91bfc8a7a493",
+    "version": "blood 0.0.21 (#ecd70744, store vintage #84dcf744)"
+  },
+  "dirtyPaths": [],
+  "plan": "evals/plans/0182-blood-ownership.md",
+  "revision": "97fee15db19866841ef6fb0e8ddcabede3bb688e",
+  "sample": 100000,
+  "seed": "0x182a",
+  "sources": {
+    "evals/experiments/blood-ownership/Cargo.lock": "af9553cece2417e6ff4ab4a1730038c37e9ae114c7c0dafe0b04de04c52eba4f",
+    "evals/experiments/blood-ownership/Cargo.toml": "f64889596b764827bd9434c6eef126add1115a2293af50f8e1573c08bbfc981e",
+    "evals/experiments/blood-ownership/ownership.ideal": "ca6d59a6d85ee4c475a80e70c4589c3149ee75f5c2889d5a9dc4416f637bb692",
+    "evals/experiments/blood-ownership/src/blood.rs": "cf0983c3a36f9de292308a81f0f143086d70b85e72cc482b5b8b4a8be2c3f84e",
+    "evals/experiments/blood-ownership/src/lib.rs": "b27752cd2da9855b902fc0a687ca181cf4befc3c8d3fec7eb693982016e367f5",
+    "evals/experiments/blood-ownership/src/main.rs": "2b7fad1e51320f663c28b336ffa6b5916503883db099a852aef1e1d0d6b360d5",
+    "evals/experiments/blood-ownership/src/measure.rs": "27505fe2dd80c7dd1cdc8eca699ba31d890619417e4e9fb84527fbd5523a23b1",
+    "evals/experiments/blood-ownership/src/oracle.rs": "64026e7592ccd41bd3152d160b4de0d300e7c77ca653eefdf24de532a85d6ae4",
+    "evals/experiments/blood-ownership/src/program.rs": "cc6e94db004a81967966d8892ccda6c3f4df19ef022292dd04294f132c95b7a7",
+    "evals/experiments/blood-ownership/tests/model.rs": "80757400808830b2f20cd22026d1d9916c62b5e0e1b7ba2dad93d141f2adb100",
+    "fixtures/blood-ownership/examples.json": "f4390e64a8d710945617a9afa77a5b8947110462c90f2ac274d200677dea0281"
+  }
+}

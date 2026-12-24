@@ -1,0 +1,22 @@
+{
+  "source": "https://github.com/anomalyco/blood/blob/596b6a099e03ec0f515056eff2895df9dcd4253c/docs/features/ownership-spec.md",
+  "note": "期待は文書の記述で決めた。例題の Vec の要素や数のフィールドは、モデルの場所 s・g.a・g.b に写した。",
+  "examples": [
+    { "id": "r2.once", "program": ["read S", "take S"], "refused": null },
+    { "id": "r2.twice", "program": ["take S", "read S"], "refused": "UseAfterMove" },
+    { "id": "r3.early", "program": ["borrow V S", "useView V", "write S"], "refused": null },
+    { "id": "r3.late", "program": ["borrow V S", "write S", "useView V"], "refused": "LiveView" },
+    { "id": "r4.play", "program": ["borrow V A", "write B", "useView V"], "refused": null },
+    { "id": "r4_refused.play_rename", "program": ["borrow V A", "write A", "useView V"], "refused": "LiveView" },
+    { "id": "r5.play", "program": ["borrow V A", "touchB", "useView V"], "refused": null },
+    { "id": "r5_refused.play_rename", "program": ["borrow V B", "touchB", "useView V"], "refused": "LiveView" },
+    { "id": "r8.swap_out", "program": ["take A", "write A"], "refused": null },
+    { "id": "r8.take_out", "program": ["take A"], "refused": "MutPlaceEmpty" },
+    { "id": "r9.reuse", "program": ["takeWhole", "writeWhole", "read A"], "refused": null },
+    { "id": "r9.reuse_field", "program": ["takeWhole", "write A"], "refused": "WholeMove" },
+    { "id": "r11.use_head", "program": ["pick V", "useView V", "write S", "read S"], "refused": null },
+    { "id": "r11.use_late", "program": ["pick V", "write S", "useView V", "read S"], "refused": "LiveView" },
+    { "id": "rule16.unread", "program": ["borrowInner V"], "refused": null },
+    { "id": "rule16.read", "program": ["borrowInner V", "useView V"], "refused": "ViewEscapes" }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "blood": {
+    "archiveSha256": "d04da5052614a835d88a8b8f8e6a49d1a0351bdb8d20b0428f71d397247ab53c",
+    "binarySha256": "a5a0475d74991e6fc4cfb894c31dd27d889379f473bc45d64a0d91bfc8a7a493",
+    "version": "blood 0.0.21 (#ecd70744, store vintage #84dcf744)"
+  },
+  "dirtyPaths": [],
+  "plan": "evals/plans/0182-blood-ownership.md",
+  "revision": "82aeccd618df7924cfd1effe1eac234f26032f67",
+  "sample": 100000,
+  "seed": "0x182a",
+  "sources": {
+    "evals/experiments/blood-ownership/Cargo.lock": "af9553cece2417e6ff4ab4a1730038c37e9ae114c7c0dafe0b04de04c52eba4f",
+    "evals/experiments/blood-ownership/Cargo.toml": "f64889596b764827bd9434c6eef126add1115a2293af50f8e1573c08bbfc981e",
+    "evals/experiments/blood-ownership/README.md": "40639a74269cab4bb648bc8a28df5ee3b2a70a3894cc88b153d1f0269fe9049a",
+    "evals/experiments/blood-ownership/ownership.ideal": "ca6d59a6d85ee4c475a80e70c4589c3149ee75f5c2889d5a9dc4416f637bb692",
+    "evals/experiments/blood-ownership/src/blood.rs": "cf0983c3a36f9de292308a81f0f143086d70b85e72cc482b5b8b4a8be2c3f84e",
+    "evals/experiments/blood-ownership/src/lib.rs": "b27752cd2da9855b902fc0a687ca181cf4befc3c8d3fec7eb693982016e367f5",
+    "evals/experiments/blood-ownership/src/main.rs": "e70528a580bd8f380296f8957ac14df5a08d0a3d3beade622fd31a74ee9944d5",
+    "evals/experiments/blood-ownership/src/measure.rs": "5a9f0237a55096e79968e2a2d53bd9a27d878d37282dfc156b786d093d2a9dc6",
+    "evals/experiments/blood-ownership/src/oracle.rs": "1d98ca79f9dc6a856a8e0519ff01c9dd3985b2cd1b3c808133947f8f880b5758",
+    "evals/experiments/blood-ownership/src/program.rs": "cc6e94db004a81967966d8892ccda6c3f4df19ef022292dd04294f132c95b7a7",
+    "evals/experiments/blood-ownership/tests/model.rs": "d0bc3c29bc1e87254c6b9a3011f602e6aed21aac3adea3b082e4006141f6eb6f",
+    "fixtures/blood-ownership/examples.json": "f4390e64a8d710945617a9afa77a5b8947110462c90f2ac274d200677dea0281",
+    "fixtures/blood-ownership/verdicts.json": "4743da30de689625c8dca28d386fe2655abfc72efbe3d0a08bdf17624207513c"
+  }
+}
