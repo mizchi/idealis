@@ -63,6 +63,9 @@ pub(crate) fn parse_within(
     let varying = module.fields.iter().any(|field| field.var)
         || module.signatures.iter().any(|signature| signature.var);
     for (signature, body) in std::mem::take(&mut module.signature_facts) {
+        if let Some(order) = total_order(&module, &signature, &body, limits) {
+            module.total_orders.push(order);
+        }
         let fact = signature_fact(&module, &signature, body);
         module.facts.push(if varying || uses_temporal(&fact) {
             Expr::Unary(Unary::Always, Box::new(fact))
@@ -1587,6 +1590,107 @@ fn resolve(
     }
 }
 
+/// `(elem, first, next)` when `body`, the signature fact of `owner`, is
+/// exactly `pred/totalOrder[elem, first, next]` over two static fields of
+/// `owner`, a static top-level `one sig`: the order then holds in every
+/// instance (plan 0183).
+fn total_order(
+    module: &Module,
+    owner: &str,
+    body: &Expr,
+    limits: Limits,
+) -> Option<(String, String, String)> {
+    let signature = module
+        .signatures
+        .iter()
+        .find(|signature| signature.name == owner)?;
+    if signature.mult != Mult::One || signature.var || signature.parent.is_some() {
+        return None;
+    }
+    // The expansion names only elem, first, next and `totalOrder_x`: a fact
+    // naming more is no order, and only the fields it names can be ordered.
+    let mut names = BTreeSet::new();
+    collect_names(body, &mut names);
+    if names.len() > 4 {
+        return None;
+    }
+    let owned: Vec<&Field> = module
+        .fields
+        .iter()
+        .filter(|field| field.owner == owner && !field.var && names.contains(field.name.as_str()))
+        .collect();
+    for first in &owned {
+        let [elem] = first.columns.as_slice() else {
+            continue;
+        };
+        if !names.contains(elem.as_str()) {
+            continue;
+        }
+        for next in &owned {
+            if next.columns != [elem.clone(), elem.clone()] {
+                continue;
+            }
+            let Ok(mut tokens) = tokenize(&format!(
+                "{{ pred/totalOrder[{elem}, {}, {}] }}",
+                first.name, next.name
+            )) else {
+                continue;
+            };
+            if expand_total_order(&mut tokens).is_err() {
+                continue;
+            }
+            let expected = Parser {
+                tokens,
+                position: 0,
+                depth: 0,
+                higher_order: false,
+                limits,
+                substituted: 0,
+            }
+            .block();
+            if expected.is_ok_and(|expected| expected == *body) {
+                return Some((elem.clone(), first.name.clone(), next.name.clone()));
+            }
+        }
+    }
+    None
+}
+fn collect_names<'a>(expression: &'a Expr, names: &mut BTreeSet<&'a str>) {
+    match expression {
+        Expr::Number(_) => {}
+        Expr::Name(name) => {
+            names.insert(name);
+        }
+        Expr::Apply(name, arguments) => {
+            names.insert(name);
+            for argument in arguments {
+                collect_names(argument, names);
+            }
+        }
+        Expr::Block(expressions) => {
+            for expression in expressions {
+                collect_names(expression, names);
+            }
+        }
+        Expr::Unary(_, child) => collect_names(child, names),
+        Expr::Binary(_, left, right) => {
+            collect_names(left, names);
+            collect_names(right, names);
+        }
+        Expr::Conditional(test, yes, no) => {
+            for part in [test, yes, no] {
+                collect_names(part, names);
+            }
+        }
+        Expr::Quantified(_, declarations, body) => {
+            for declaration in declarations {
+                names.extend(declaration.names.iter().map(String::as_str));
+                collect_names(&declaration.domain, names);
+            }
+            collect_names(body, names);
+        }
+    }
+}
 /// `sig A {...} { body }` is `all this: A | body`, where the fields of A and
 /// of the signatures it extends mean `this.field` unless a quantifier inside
 /// rebinds the name.

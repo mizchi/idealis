@@ -513,3 +513,30 @@ fn a_command_may_have_both_a_name_and_a_body() {
         Status::Counterexample
     );
 }
+
+/// A `pred/totalOrder` a model writes over a signature without an exact
+/// scope is not fixed to a chain of atoms: SAT, with the symmetry broken or
+/// not, answers as the enumerator does (plan 0183). Alloy's Kodkod makes
+/// such a signature full instead, an answer ralloy does not follow
+/// (SUPPORT.md).
+#[test]
+fn an_order_over_a_signature_without_an_exact_scope_stays_free() {
+    let model = Model::parse(
+        "sig Q {}
+         one sig Free { qf: set Q, qn: Q -> Q } { pred/totalOrder[Q, qf, qn] }
+         run { #Q = 2 } for 3
+         run { #Q = 2 and some Free.qn } for 3
+         check { some Q implies one Free.qf } for 3",
+    )
+    .unwrap();
+    let expected = [Status::Instance, Status::Instance, Status::NoCounterexample];
+    for (index, expected) in expected.into_iter().enumerate() {
+        for sat in [false, true] {
+            let analysis = model
+                .analyze_backend(index, 50_000_000, sat)
+                .unwrap()
+                .unwrap();
+            assert_eq!(analysis.status, expected, "command {index}, sat {sat}");
+        }
+    }
+}
