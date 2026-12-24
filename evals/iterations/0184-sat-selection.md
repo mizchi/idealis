@@ -41,7 +41,7 @@ r1 のあとで、main に SAT の変数消去（[0184b](0184b-ralloy-variable-e
   - 整数の集合の個数の上限に、整数を数えていなかった。`#kept`・`#(0..n)`・`#union(a, b)` でも、8個が4ビットで -8 になる。`select` に答えるようにしたことで、誤る式が増えていた。
   - `all i: 0..7 | i + 1 > 0` の `i` を、`scope Int` の中の値とみなしていた。
 
-  個数と計算の上限を、束縛変数の範囲と整数の範囲を持って求めるように直した。乱数で作った整数の集合のモデルで `sat` と `explicit` を比べると、main は答えの出た818件中10件で食い違い、直した版は4,719件中0件だった。生成する Alloy が変わったのは、`examples/`・`fixtures/`・`evals/experiments/` の381件（構成ごと）のうち2件で、所有権モデルは変わらない。[回帰試験](../../crates/idealis-check/tests/sat_integers.rs)
+  個数と計算の上限を、束縛変数の範囲と整数の範囲を持って求めるように直した。乱数で作った整数の集合のモデルで `sat` と `explicit` を比べると、main は答えの出た818件中10件で食い違い、直した版は4,719件中0件だった。`examples/`・`fixtures/`・`evals/experiments/` のうち単独で読める335ファイル・381構成で、生成する Alloy が変わったのは2構成（`decoder-recovery` と `receipt-checkpoint`、どちらも全問 `holds`）だけだった。所有権モデルの Alloy は変わらないので、r1・r2 の判定はそのまま使える。[回帰試験](../../crates/idealis-check/tests/sat_integers.rs)
 
 - `sat` と参照評価器の一致: `sat_select.rs` の7件（ガード・更新・性質・個数・`choose` の中の `select`、整数の sort、8〜47値の enum、上限を超えるモデル）。
 - ralloy の全試験（Alloy 6.2.0 の答えの再生、列挙との一致を含む）が通る。
