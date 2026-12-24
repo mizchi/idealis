@@ -25,6 +25,8 @@ pub const VARIANTS: [&str; 9] = [
 ];
 
 pub const ARCHIVE_SHA256: &str = "d04da5052614a835d88a8b8f8e6a49d1a0351bdb8d20b0428f71d397247ab53c";
+/// Enough for every configuration to finish.
+const MODEL_STATES: &str = "4000000";
 const SAMPLE: usize = 100_000;
 const EXAMPLES: usize = 5;
 
@@ -145,6 +147,7 @@ fn check_model(checker: &Path) -> Result<Vec<Value>, String> {
         let output = Command::new(checker)
             .arg(crate_dir().join("ownership.ideal"))
             .args(["--config", config, "--checker", "rprob"])
+            .args(["--max-states", MODEL_STATES])
             .output()
             .map_err(|e| format!("{}: {e}", checker.display()))?;
         let answers: Value = serde_json::from_slice(&output.stdout)

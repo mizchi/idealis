@@ -1,0 +1,528 @@
+{
+  "checkerStates": 4160,
+  "dangerousStatesNotRefused": 0,
+  "longestCover": 9,
+  "model": [
+    {
+      "answers": [
+        {
+          "coverage": "complete",
+          "depth": null,
+          "question": "RefusedBeforeHazard",
+          "verdict": "holds"
+        },
+        {
+          "coverage": "complete",
+          "depth": 2,
+          "question": "RefusesUseAfterMove",
+          "verdict": "reachable"
+        },
+        {
+          "coverage": "complete",
+          "depth": 2,
+          "question": "RefusesWholeMove",
+          "verdict": "reachable"
+        },
+        {
+          "coverage": "complete",
+          "depth": 3,
+          "question": "RefusesLiveView",
+          "verdict": "reachable"
+        },
+        {
+          "coverage": "complete",
+          "depth": 2,
+          "question": "RefusesMutPlaceEmpty",
+          "verdict": "reachable"
+        },
+        {
+          "coverage": "complete",
+          "depth": 2,
+          "question": "RefusesViewEscapes",
+          "verdict": "reachable"
+        },
+        {
+          "coverage": "complete",
+          "depth": 2,
+          "question": "AcceptsWithView",
+          "verdict": "reachable"
+        },
+        {
+          "coverage": "complete",
+          "depth": null,
+          "question": "Declarations",
+          "verdict": "holds"
+        }
+      ],
+      "asExpected": true,
+      "config": "blood",
+      "seconds": 25.095571048
+    },
+    {
+      "answers": [
+        {
+          "coverage": "complete",
+          "depth": 2,
+          "question": "RefusedBeforeHazard",
+          "verdict": "violated"
+        },
+        {
+          "coverage": "complete",
+          "depth": null,
+          "question": "Declarations",
+          "verdict": "unknown"
+        }
+      ],
+      "asExpected": false,
+      "config": "withoutUseAfterMove",
+      "seconds": 25.706531796
+    },
+    {
+      "answers": [
+        {
+          "coverage": "complete",
+          "depth": 3,
+          "question": "RefusedBeforeHazard",
+          "verdict": "violated"
+        },
+        {
+          "coverage": "complete",
+          "depth": null,
+          "question": "Declarations",
+          "verdict": "holds"
+        }
+      ],
+      "asExpected": true,
+      "config": "withoutLiveView",
+      "seconds": 10.33931705
+    },
+    {
+      "answers": [
+        {
+          "coverage": "complete",
+          "depth": 2,
+          "question": "RefusedBeforeHazard",
+          "verdict": "violated"
+        },
+        {
+          "coverage": "complete",
+          "depth": null,
+          "question": "Declarations",
+          "verdict": "holds"
+        }
+      ],
+      "asExpected": true,
+      "config": "withoutMutPlaceEmpty",
+      "seconds": 5.229549637
+    },
+    {
+      "answers": [
+        {
+          "coverage": "complete",
+          "depth": 2,
+          "question": "RefusedBeforeHazard",
+          "verdict": "violated"
+        },
+        {
+          "coverage": "complete",
+          "depth": null,
+          "question": "Declarations",
+          "verdict": "holds"
+        }
+      ],
+      "asExpected": true,
+      "config": "withoutViewEscapes",
+      "seconds": 5.803574892
+    },
+    {
+      "answers": [
+        {
+          "coverage": "complete",
+          "depth": null,
+          "question": "RefusedBeforeHazard",
+          "verdict": "holds"
+        },
+        {
+          "coverage": "complete",
+          "depth": null,
+          "question": "Declarations",
+          "verdict": "holds"
+        }
+      ],
+      "asExpected": true,
+      "config": "withoutWholeMove",
+      "seconds": 9.556003501
+    },
+    {
+      "answers": [
+        {
+          "coverage": "complete",
+          "depth": 3,
+          "question": "RefusedBeforeHazard",
+          "verdict": "violated"
+        },
+        {
+          "coverage": "complete",
+          "depth": null,
+          "question": "Declarations",
+          "verdict": "holds"
+        }
+      ],
+      "asExpected": true,
+      "config": "dropsElse",
+      "seconds": 10.207172606
+    },
+    {
+      "answers": [
+        {
+          "coverage": "complete",
+          "depth": 4,
+          "question": "RefusedBeforeHazard",
+          "verdict": "violated"
+        },
+        {
+          "coverage": "complete",
+          "depth": null,
+          "question": "Declarations",
+          "verdict": "holds"
+        }
+      ],
+      "asExpected": true,
+      "config": "overwritesOnBranch",
+      "seconds": 4.400131439
+    },
+    {
+      "answers": [
+        {
+          "coverage": "complete",
+          "depth": 3,
+          "question": "RefusedBeforeHazard",
+          "verdict": "violated"
+        },
+        {
+          "coverage": "complete",
+          "depth": null,
+          "question": "Declarations",
+          "verdict": "holds"
+        }
+      ],
+      "asExpected": true,
+      "config": "omitsCallWrite",
+      "seconds": 13.421746533
+    },
+    {
+      "answers": [
+        {
+          "coverage": "complete",
+          "depth": 4,
+          "question": "RefusedBeforeHazard",
+          "verdict": "violated"
+        },
+        {
+          "coverage": "complete",
+          "depth": null,
+          "question": "Declarations",
+          "verdict": "holds"
+        }
+      ],
+      "asExpected": true,
+      "config": "rebindForgets",
+      "seconds": 14.21175824
+    },
+    {
+      "answers": [
+        {
+          "coverage": "complete",
+          "depth": 2,
+          "question": "RefusedBeforeHazard",
+          "verdict": "violated"
+        },
+        {
+          "coverage": "complete",
+          "depth": null,
+          "question": "Declarations",
+          "verdict": "unknown"
+        }
+      ],
+      "asExpected": false,
+      "config": "memory",
+      "seconds": 44.075294159
+    }
+  ],
+  "reachableStates": 631656,
+  "seconds": 196.385973487,
+  "sets": {
+    "examples": {
+      "bloodSeconds": 0.136495246,
+      "codes": [
+        {
+          "blood": "accepted",
+          "count": 8,
+          "model": "accepted"
+        },
+        {
+          "blood": "live_view",
+          "count": 4,
+          "model": "live_view"
+        },
+        {
+          "blood": "mut_place_empty",
+          "count": 1,
+          "model": "mut_place_empty"
+        },
+        {
+          "blood": "use_after_move",
+          "count": 2,
+          "model": "use_after_move"
+        },
+        {
+          "blood": "view_escapes",
+          "count": 1,
+          "model": "view_escapes"
+        }
+      ],
+      "dangerousAccepted": 0,
+      "mismatches": [],
+      "modelSeconds": 0.041005274,
+      "modelStates": {
+        "blood": 54,
+        "dropsElse": 50,
+        "memory": 64,
+        "omitsCallWrite": 56,
+        "overwritesOnBranch": 54,
+        "rebindForgets": 54,
+        "withoutLiveView": 60,
+        "withoutMutPlaceEmpty": 54,
+        "withoutUseAfterMove": 56,
+        "withoutViewEscapes": 54,
+        "withoutWholeMove": 56
+      },
+      "notAboutOwnership": {
+        "count": 0,
+        "first": []
+      },
+      "programs": 16,
+      "programsThatSeparate": {
+        "dropsElse": 0,
+        "omitsCallWrite": 1,
+        "overwritesOnBranch": 0,
+        "rebindForgets": 0,
+        "withoutLiveView": 4,
+        "withoutMutPlaceEmpty": 1,
+        "withoutUseAfterMove": 1,
+        "withoutViewEscapes": 1,
+        "withoutWholeMove": 0
+      },
+      "table": [
+        {
+          "blood": "accepted",
+          "count": 8,
+          "dangerous": false,
+          "model": "accepted"
+        },
+        {
+          "blood": "refused",
+          "count": 8,
+          "dangerous": true,
+          "model": "refused"
+        }
+      ]
+    },
+    "exhaustive3": {
+      "bloodSeconds": 5.49157937,
+      "codes": [
+        {
+          "blood": "accepted",
+          "count": 24657,
+          "model": "accepted"
+        },
+        {
+          "blood": "live_view",
+          "count": 108,
+          "model": "live_view"
+        },
+        {
+          "blood": "mut_place_empty",
+          "count": 8089,
+          "model": "mut_place_empty"
+        },
+        {
+          "blood": "use_after_move",
+          "count": 5858,
+          "model": "use_after_move"
+        },
+        {
+          "blood": "mut_place_empty",
+          "count": 30,
+          "model": "view_escapes"
+        },
+        {
+          "blood": "view_escapes",
+          "count": 200,
+          "model": "view_escapes"
+        }
+      ],
+      "dangerousAccepted": 0,
+      "mismatches": [],
+      "modelSeconds": 0.791693417,
+      "modelStates": {
+        "blood": 4906,
+        "dropsElse": 4634,
+        "memory": 6076,
+        "omitsCallWrite": 4992,
+        "overwritesOnBranch": 4348,
+        "rebindForgets": 5122,
+        "withoutLiveView": 4858,
+        "withoutMutPlaceEmpty": 4906,
+        "withoutUseAfterMove": 6027,
+        "withoutViewEscapes": 4909,
+        "withoutWholeMove": 5001
+      },
+      "notAboutOwnership": {
+        "count": 0,
+        "first": []
+      },
+      "programs": 38942,
+      "programsThatSeparate": {
+        "dropsElse": 12,
+        "omitsCallWrite": 4,
+        "overwritesOnBranch": 6,
+        "rebindForgets": 0,
+        "withoutLiveView": 72,
+        "withoutMutPlaceEmpty": 8089,
+        "withoutUseAfterMove": 1239,
+        "withoutViewEscapes": 200,
+        "withoutWholeMove": 6
+      },
+      "table": [
+        {
+          "blood": "accepted",
+          "count": 24657,
+          "dangerous": false,
+          "model": "accepted"
+        },
+        {
+          "blood": "refused",
+          "count": 288,
+          "dangerous": false,
+          "model": "refused"
+        },
+        {
+          "blood": "refused",
+          "count": 13997,
+          "dangerous": true,
+          "model": "refused"
+        }
+      ]
+    },
+    "stateCover": {
+      "bloodSeconds": 16.835624014,
+      "codes": [
+        {
+          "blood": "accepted",
+          "count": 20386,
+          "model": "accepted"
+        },
+        {
+          "blood": "live_view",
+          "count": 9705,
+          "model": "live_view"
+        },
+        {
+          "blood": "view_escapes",
+          "count": 164,
+          "model": "live_view"
+        },
+        {
+          "blood": "mut_place_empty",
+          "count": 16786,
+          "model": "mut_place_empty"
+        },
+        {
+          "blood": "live_view",
+          "count": 2086,
+          "model": "use_after_move"
+        },
+        {
+          "blood": "use_after_move",
+          "count": 48521,
+          "model": "use_after_move"
+        },
+        {
+          "blood": "live_view",
+          "count": 17,
+          "model": "view_escapes"
+        },
+        {
+          "blood": "mut_place_empty",
+          "count": 857,
+          "model": "view_escapes"
+        },
+        {
+          "blood": "use_after_move",
+          "count": 417,
+          "model": "view_escapes"
+        },
+        {
+          "blood": "view_escapes",
+          "count": 1061,
+          "model": "view_escapes"
+        }
+      ],
+      "dangerousAccepted": 0,
+      "mismatches": [],
+      "modelSeconds": 19.810652315,
+      "modelStates": {
+        "blood": 78017,
+        "dropsElse": 69201,
+        "memory": 119051,
+        "omitsCallWrite": 78839,
+        "overwritesOnBranch": 40350,
+        "rebindForgets": 79859,
+        "withoutLiveView": 81441,
+        "withoutMutPlaceEmpty": 78017,
+        "withoutUseAfterMove": 110032,
+        "withoutViewEscapes": 78590,
+        "withoutWholeMove": 80401
+      },
+      "notAboutOwnership": {
+        "count": 0,
+        "first": []
+      },
+      "programs": 100000,
+      "programsThatSeparate": {
+        "dropsElse": 62,
+        "omitsCallWrite": 11,
+        "overwritesOnBranch": 577,
+        "rebindForgets": 43,
+        "withoutLiveView": 1329,
+        "withoutMutPlaceEmpty": 16786,
+        "withoutUseAfterMove": 5813,
+        "withoutViewEscapes": 1060,
+        "withoutWholeMove": 41
+      },
+      "table": [
+        {
+          "blood": "accepted",
+          "count": 20386,
+          "dangerous": false,
+          "model": "accepted"
+        },
+        {
+          "blood": "refused",
+          "count": 2099,
+          "dangerous": false,
+          "model": "refused"
+        },
+        {
+          "blood": "refused",
+          "count": 77515,
+          "dangerous": true,
+          "model": "refused"
+        }
+      ]
+    }
+  },
+  "stateCoverTotal": 7167680,
+  "statements": 41
+}
