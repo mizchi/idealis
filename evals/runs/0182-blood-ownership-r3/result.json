@@ -1,0 +1,1020 @@
+{
+  "checkerStates": 4160,
+  "dangerousStatesNotRefused": 0,
+  "longestCover": 9,
+  "model": [
+    {
+      "answers": [
+        {
+          "coverage": "complete",
+          "depth": 2,
+          "question": "RefusedBeforeHazard",
+          "verdict": "violated"
+        },
+        {
+          "coverage": "complete",
+          "depth": null,
+          "question": "Declarations",
+          "verdict": "holds"
+        }
+      ],
+      "asExpected": true,
+      "config": "memory",
+      "seconds": 104.067937834
+    },
+    {
+      "answers": [
+        {
+          "coverage": "complete",
+          "depth": null,
+          "question": "RefusedBeforeHazard",
+          "verdict": "holds"
+        },
+        {
+          "coverage": "complete",
+          "depth": 2,
+          "question": "RefusesUseAfterMove",
+          "verdict": "reachable"
+        },
+        {
+          "coverage": "complete",
+          "depth": 2,
+          "question": "RefusesWholeMove",
+          "verdict": "reachable"
+        },
+        {
+          "coverage": "complete",
+          "depth": 3,
+          "question": "RefusesLiveView",
+          "verdict": "reachable"
+        },
+        {
+          "coverage": "complete",
+          "depth": 2,
+          "question": "RefusesMutPlaceEmpty",
+          "verdict": "reachable"
+        },
+        {
+          "coverage": "complete",
+          "depth": 2,
+          "question": "RefusesViewEscapes",
+          "verdict": "reachable"
+        },
+        {
+          "coverage": "complete",
+          "depth": 2,
+          "question": "AcceptsWithView",
+          "verdict": "reachable"
+        },
+        {
+          "coverage": "complete",
+          "depth": null,
+          "question": "Declarations",
+          "verdict": "holds"
+        }
+      ],
+      "asExpected": true,
+      "config": "blood",
+      "seconds": 33.549226061
+    },
+    {
+      "answers": [
+        {
+          "coverage": "complete",
+          "depth": 2,
+          "question": "RefusedBeforeHazard",
+          "verdict": "violated"
+        },
+        {
+          "coverage": "complete",
+          "depth": null,
+          "question": "Declarations",
+          "verdict": "holds"
+        }
+      ],
+      "asExpected": true,
+      "config": "withoutUseAfterMove",
+      "seconds": 46.004642014
+    },
+    {
+      "answers": [
+        {
+          "coverage": "complete",
+          "depth": 3,
+          "question": "RefusedBeforeHazard",
+          "verdict": "violated"
+        },
+        {
+          "coverage": "complete",
+          "depth": null,
+          "question": "Declarations",
+          "verdict": "holds"
+        }
+      ],
+      "asExpected": true,
+      "config": "withoutLiveView",
+      "seconds": 16.696997464
+    },
+    {
+      "answers": [
+        {
+          "coverage": "complete",
+          "depth": 2,
+          "question": "RefusedBeforeHazard",
+          "verdict": "violated"
+        },
+        {
+          "coverage": "complete",
+          "depth": null,
+          "question": "Declarations",
+          "verdict": "holds"
+        }
+      ],
+      "asExpected": true,
+      "config": "withoutMutPlaceEmpty",
+      "seconds": 9.304781247
+    },
+    {
+      "answers": [
+        {
+          "coverage": "complete",
+          "depth": 2,
+          "question": "RefusedBeforeHazard",
+          "verdict": "violated"
+        },
+        {
+          "coverage": "complete",
+          "depth": null,
+          "question": "Declarations",
+          "verdict": "holds"
+        }
+      ],
+      "asExpected": true,
+      "config": "withoutViewEscapes",
+      "seconds": 10.163813054
+    },
+    {
+      "answers": [
+        {
+          "coverage": "complete",
+          "depth": null,
+          "question": "RefusedBeforeHazard",
+          "verdict": "holds"
+        },
+        {
+          "coverage": "complete",
+          "depth": null,
+          "question": "Declarations",
+          "verdict": "holds"
+        }
+      ],
+      "asExpected": true,
+      "config": "withoutWholeMove",
+      "seconds": 16.366874816
+    },
+    {
+      "answers": [
+        {
+          "coverage": "complete",
+          "depth": 3,
+          "question": "RefusedBeforeHazard",
+          "verdict": "violated"
+        },
+        {
+          "coverage": "complete",
+          "depth": null,
+          "question": "Declarations",
+          "verdict": "holds"
+        }
+      ],
+      "asExpected": true,
+      "config": "dropsElse",
+      "seconds": 18.558199509
+    },
+    {
+      "answers": [
+        {
+          "coverage": "complete",
+          "depth": 4,
+          "question": "RefusedBeforeHazard",
+          "verdict": "violated"
+        },
+        {
+          "coverage": "complete",
+          "depth": null,
+          "question": "Declarations",
+          "verdict": "holds"
+        }
+      ],
+      "asExpected": true,
+      "config": "overwritesOnBranch",
+      "seconds": 5.741260711
+    },
+    {
+      "answers": [
+        {
+          "coverage": "complete",
+          "depth": 3,
+          "question": "RefusedBeforeHazard",
+          "verdict": "violated"
+        },
+        {
+          "coverage": "complete",
+          "depth": null,
+          "question": "Declarations",
+          "verdict": "holds"
+        }
+      ],
+      "asExpected": true,
+      "config": "omitsCallWrite",
+      "seconds": 14.585416474
+    },
+    {
+      "answers": [
+        {
+          "coverage": "complete",
+          "depth": 4,
+          "question": "RefusedBeforeHazard",
+          "verdict": "violated"
+        },
+        {
+          "coverage": "complete",
+          "depth": null,
+          "question": "Declarations",
+          "verdict": "holds"
+        }
+      ],
+      "asExpected": true,
+      "config": "rebindForgets",
+      "seconds": 14.658954361
+    }
+  ],
+  "reachableStates": 631656,
+  "seconds": 149.909214001,
+  "sets": {
+    "examples": {
+      "bloodSeconds": 0.12855432,
+      "codes": [
+        {
+          "blood": "accepted",
+          "count": 8,
+          "model": "accepted"
+        },
+        {
+          "blood": "live_view",
+          "count": 4,
+          "model": "live_view"
+        },
+        {
+          "blood": "mut_place_empty",
+          "count": 1,
+          "model": "mut_place_empty"
+        },
+        {
+          "blood": "use_after_move",
+          "count": 2,
+          "model": "use_after_move"
+        },
+        {
+          "blood": "view_escapes",
+          "count": 1,
+          "model": "view_escapes"
+        }
+      ],
+      "codesDiffer": {
+        "count": 0,
+        "explainedBySecondCause": 0
+      },
+      "dangerousAccepted": 0,
+      "mismatches": [],
+      "modelSeconds": 0.040153457,
+      "modelStates": {
+        "blood": 54,
+        "dropsElse": 50,
+        "memory": 64,
+        "omitsCallWrite": 56,
+        "overwritesOnBranch": 54,
+        "rebindForgets": 54,
+        "withoutLiveView": 60,
+        "withoutMutPlaceEmpty": 54,
+        "withoutUseAfterMove": 56,
+        "withoutViewEscapes": 54,
+        "withoutWholeMove": 56
+      },
+      "notAboutOwnership": {
+        "count": 0,
+        "first": []
+      },
+      "programs": 16,
+      "programsThatSeparate": {
+        "dropsElse": 0,
+        "omitsCallWrite": 1,
+        "overwritesOnBranch": 0,
+        "rebindForgets": 0,
+        "withoutLiveView": 4,
+        "withoutMutPlaceEmpty": 1,
+        "withoutUseAfterMove": 1,
+        "withoutViewEscapes": 1,
+        "withoutWholeMove": 0
+      },
+      "safelyRefused": [],
+      "table": [
+        {
+          "blood": "accepted",
+          "count": 8,
+          "dangerous": false,
+          "model": "accepted"
+        },
+        {
+          "blood": "refused",
+          "count": 8,
+          "dangerous": true,
+          "model": "refused"
+        }
+      ]
+    },
+    "exhaustive3": {
+      "bloodSeconds": 4.280488591,
+      "codes": [
+        {
+          "blood": "accepted",
+          "count": 24657,
+          "model": "accepted"
+        },
+        {
+          "blood": "live_view",
+          "count": 108,
+          "model": "live_view"
+        },
+        {
+          "blood": "mut_place_empty",
+          "count": 8089,
+          "model": "mut_place_empty"
+        },
+        {
+          "blood": "use_after_move",
+          "count": 5858,
+          "model": "use_after_move"
+        },
+        {
+          "blood": "mut_place_empty",
+          "count": 30,
+          "model": "view_escapes"
+        },
+        {
+          "blood": "view_escapes",
+          "count": 200,
+          "model": "view_escapes"
+        }
+      ],
+      "codesDiffer": {
+        "count": 30,
+        "explainedBySecondCause": 30
+      },
+      "dangerousAccepted": 0,
+      "mismatches": [],
+      "modelSeconds": 0.537876966,
+      "modelStates": {
+        "blood": 4906,
+        "dropsElse": 4634,
+        "memory": 6076,
+        "omitsCallWrite": 4992,
+        "overwritesOnBranch": 4348,
+        "rebindForgets": 5122,
+        "withoutLiveView": 4858,
+        "withoutMutPlaceEmpty": 4906,
+        "withoutUseAfterMove": 6027,
+        "withoutViewEscapes": 4909,
+        "withoutWholeMove": 5001
+      },
+      "notAboutOwnership": {
+        "count": 0,
+        "first": []
+      },
+      "programs": 38942,
+      "programsThatSeparate": {
+        "dropsElse": 12,
+        "omitsCallWrite": 4,
+        "overwritesOnBranch": 6,
+        "rebindForgets": 0,
+        "withoutLiveView": 72,
+        "withoutMutPlaceEmpty": 8089,
+        "withoutUseAfterMove": 1239,
+        "withoutViewEscapes": 200,
+        "withoutWholeMove": 6
+      },
+      "safelyRefused": [
+        {
+          "conditional": false,
+          "count": 11,
+          "rule": "LiveView",
+          "shortest": [
+            [
+              "borrow V S",
+              "write S",
+              "rebind V W"
+            ],
+            [
+              "borrow V S",
+              "take S",
+              "rebind V W"
+            ],
+            [
+              "borrow V A",
+              "write A",
+              "rebind V W"
+            ],
+            [
+              "borrow V A",
+              "writeWhole",
+              "rebind V W"
+            ],
+            [
+              "borrow V B",
+              "write B",
+              "rebind V W"
+            ]
+          ]
+        },
+        {
+          "conditional": true,
+          "count": 27,
+          "rule": "LiveView",
+          "shortest": [
+            [
+              "borrow V S",
+              "writeMaybe S",
+              "rebind V W"
+            ],
+            [
+              "borrow V S",
+              "takeMaybe S",
+              "rebind V W"
+            ],
+            [
+              "borrow V A",
+              "writeMaybe A",
+              "rebind V W"
+            ],
+            [
+              "borrow V B",
+              "writeMaybe B",
+              "rebind V W"
+            ],
+            [
+              "borrowEither V",
+              "write S",
+              "rebind V W"
+            ]
+          ]
+        },
+        {
+          "conditional": true,
+          "count": 118,
+          "rule": "MutPlaceEmpty",
+          "shortest": [
+            [
+              "takeMaybe A",
+              "writeMaybe A"
+            ],
+            [
+              "takeMaybe B",
+              "writeMaybe B"
+            ],
+            [
+              "borrow V S",
+              "takeMaybe A",
+              "writeMaybe A"
+            ],
+            [
+              "borrow V S",
+              "takeMaybe B",
+              "writeMaybe B"
+            ],
+            [
+              "borrow V A",
+              "takeMaybe A",
+              "writeMaybe A"
+            ]
+          ]
+        },
+        {
+          "conditional": true,
+          "count": 25,
+          "rule": "UseAfterMove",
+          "shortest": [
+            [
+              "take S",
+              "writeMaybe S",
+              "borrowEither V"
+            ],
+            [
+              "take S",
+              "writeMaybe S",
+              "borrowMaybe V S"
+            ],
+            [
+              "take S",
+              "writeMaybe S",
+              "takeMaybe S"
+            ],
+            [
+              "takeMaybe S",
+              "writeMaybe S",
+              "borrow V S"
+            ],
+            [
+              "takeMaybe S",
+              "writeMaybe S",
+              "borrowEither V"
+            ]
+          ]
+        },
+        {
+          "conditional": true,
+          "count": 101,
+          "rule": "ViewEscapes",
+          "shortest": [
+            [
+              "borrowInner V",
+              "rebind V W"
+            ],
+            [
+              "borrow V S",
+              "borrowInner V",
+              "rebind V W"
+            ],
+            [
+              "borrow V S",
+              "borrowInner W",
+              "rebind W V"
+            ],
+            [
+              "borrow V A",
+              "borrowInner V",
+              "rebind V W"
+            ],
+            [
+              "borrow V A",
+              "borrowInner W",
+              "rebind W V"
+            ]
+          ]
+        },
+        {
+          "conditional": false,
+          "count": 4,
+          "rule": "WholeMove",
+          "shortest": [
+            [
+              "takeWhole",
+              "write A",
+              "write B"
+            ],
+            [
+              "takeWhole",
+              "write A",
+              "writeWhole"
+            ],
+            [
+              "takeWhole",
+              "write B",
+              "write A"
+            ],
+            [
+              "takeWhole",
+              "write B",
+              "writeWhole"
+            ]
+          ]
+        },
+        {
+          "conditional": true,
+          "count": 2,
+          "rule": "WholeMove",
+          "shortest": [
+            [
+              "takeWhole",
+              "writeMaybe A",
+              "writeWhole"
+            ],
+            [
+              "takeWhole",
+              "writeMaybe B",
+              "writeWhole"
+            ]
+          ]
+        }
+      ],
+      "table": [
+        {
+          "blood": "accepted",
+          "count": 24657,
+          "dangerous": false,
+          "model": "accepted"
+        },
+        {
+          "blood": "refused",
+          "count": 288,
+          "dangerous": false,
+          "model": "refused"
+        },
+        {
+          "blood": "refused",
+          "count": 13997,
+          "dangerous": true,
+          "model": "refused"
+        }
+      ]
+    },
+    "stateCover": {
+      "bloodSeconds": 13.707431794,
+      "codes": [
+        {
+          "blood": "accepted",
+          "count": 20165,
+          "model": "accepted"
+        },
+        {
+          "blood": "live_view",
+          "count": 9879,
+          "model": "live_view"
+        },
+        {
+          "blood": "view_escapes",
+          "count": 178,
+          "model": "live_view"
+        },
+        {
+          "blood": "mut_place_empty",
+          "count": 16731,
+          "model": "mut_place_empty"
+        },
+        {
+          "blood": "live_view",
+          "count": 2065,
+          "model": "use_after_move"
+        },
+        {
+          "blood": "use_after_move",
+          "count": 48691,
+          "model": "use_after_move"
+        },
+        {
+          "blood": "live_view",
+          "count": 29,
+          "model": "view_escapes"
+        },
+        {
+          "blood": "mut_place_empty",
+          "count": 799,
+          "model": "view_escapes"
+        },
+        {
+          "blood": "use_after_move",
+          "count": 412,
+          "model": "view_escapes"
+        },
+        {
+          "blood": "view_escapes",
+          "count": 1051,
+          "model": "view_escapes"
+        }
+      ],
+      "codesDiffer": {
+        "count": 3483,
+        "explainedBySecondCause": 3483
+      },
+      "dangerousAccepted": 0,
+      "mismatches": [],
+      "modelSeconds": 18.000176509,
+      "modelStates": {
+        "blood": 78056,
+        "dropsElse": 69347,
+        "memory": 119323,
+        "omitsCallWrite": 78931,
+        "overwritesOnBranch": 40497,
+        "rebindForgets": 79917,
+        "withoutLiveView": 81606,
+        "withoutMutPlaceEmpty": 78056,
+        "withoutUseAfterMove": 110198,
+        "withoutViewEscapes": 78612,
+        "withoutWholeMove": 80194
+      },
+      "notAboutOwnership": {
+        "count": 0,
+        "first": []
+      },
+      "programs": 100000,
+      "programsThatSeparate": {
+        "dropsElse": 71,
+        "omitsCallWrite": 9,
+        "overwritesOnBranch": 537,
+        "rebindForgets": 39,
+        "withoutLiveView": 1358,
+        "withoutMutPlaceEmpty": 16731,
+        "withoutUseAfterMove": 5790,
+        "withoutViewEscapes": 1050,
+        "withoutWholeMove": 54
+      },
+      "safelyRefused": [
+        {
+          "conditional": false,
+          "count": 57,
+          "rule": "LiveView",
+          "shortest": [
+            [
+              "borrow V A",
+              "take A",
+              "rebind V W",
+              "writeWhole"
+            ],
+            [
+              "borrow W S",
+              "write S",
+              "rebind W V",
+              "seeWhole"
+            ],
+            [
+              "borrow W S",
+              "write S",
+              "touchB",
+              "rebind W V"
+            ],
+            [
+              "borrow W S",
+              "take S",
+              "touchB",
+              "rebind W V"
+            ],
+            [
+              "borrow V S",
+              "borrow W S",
+              "write S",
+              "rebind W V"
+            ]
+          ]
+        },
+        {
+          "conditional": true,
+          "count": 1379,
+          "rule": "LiveView",
+          "shortest": [
+            [
+              "borrow V S",
+              "borrow W B",
+              "takeMaybe S",
+              "rebind V W"
+            ],
+            [
+              "borrow V S",
+              "borrowEither W",
+              "writeMaybe A",
+              "rebind W V"
+            ],
+            [
+              "borrow W S",
+              "write S",
+              "writeMaybe B",
+              "rebind W V"
+            ],
+            [
+              "borrow W S",
+              "take S",
+              "borrowMaybe V A",
+              "rebind W V"
+            ],
+            [
+              "borrow W B",
+              "borrowInner V",
+              "writeWhole",
+              "rebind W V"
+            ]
+          ]
+        },
+        {
+          "conditional": true,
+          "count": 39,
+          "rule": "MutPlaceEmpty",
+          "shortest": [
+            [
+              "takeMaybe B",
+              "writeMaybe B"
+            ],
+            [
+              "borrow V B",
+              "borrow W S",
+              "takeMaybe B",
+              "writeMaybe B"
+            ],
+            [
+              "borrow W B",
+              "write B",
+              "takeMaybe A",
+              "writeMaybe A"
+            ],
+            [
+              "borrowEither V",
+              "take S",
+              "takeMaybe B",
+              "writeMaybe B"
+            ],
+            [
+              "borrow V A",
+              "borrow W B",
+              "borrowMaybe V B",
+              "takeMaybe B",
+              "writeMaybe B"
+            ]
+          ]
+        },
+        {
+          "conditional": true,
+          "count": 38,
+          "rule": "UseAfterMove",
+          "shortest": [
+            [
+              "borrowInner V",
+              "take S",
+              "writeMaybe S",
+              "borrowEither V"
+            ],
+            [
+              "borrow V S",
+              "borrowEither W",
+              "take S",
+              "writeMaybe S",
+              "borrowMaybe W S"
+            ],
+            [
+              "borrow V S",
+              "borrow W S",
+              "borrowMaybe W B",
+              "take S",
+              "writeMaybe S",
+              "borrowMaybe V S"
+            ],
+            [
+              "borrow V A",
+              "borrow W S",
+              "borrowMaybe V B",
+              "take S",
+              "writeMaybe S",
+              "borrowEither W"
+            ],
+            [
+              "borrow V A",
+              "borrow W B",
+              "borrowInner W",
+              "take S",
+              "writeMaybe S",
+              "borrowEither W"
+            ]
+          ]
+        },
+        {
+          "conditional": true,
+          "count": 582,
+          "rule": "ViewEscapes",
+          "shortest": [
+            [
+              "borrowInner W",
+              "rebind W V",
+              "borrowMaybe V A"
+            ],
+            [
+              "borrowInner W",
+              "rebind W V",
+              "writeWhole"
+            ],
+            [
+              "borrow V B",
+              "borrowInner V",
+              "borrowMaybe V A",
+              "rebind V W"
+            ],
+            [
+              "borrow V B",
+              "borrowInner V",
+              "rebind V W",
+              "rebind W V"
+            ],
+            [
+              "borrow W S",
+              "borrowInner W",
+              "rebind W V",
+              "borrowInner W"
+            ]
+          ]
+        },
+        {
+          "conditional": false,
+          "count": 5,
+          "rule": "WholeMove",
+          "shortest": [
+            [
+              "borrow W A",
+              "takeWhole",
+              "write A",
+              "writeWhole"
+            ],
+            [
+              "take S",
+              "takeWhole",
+              "write A",
+              "write B"
+            ],
+            [
+              "borrow V A",
+              "borrow W B",
+              "takeWhole",
+              "write A",
+              "write B"
+            ],
+            [
+              "borrow W S",
+              "take S",
+              "takeWhole",
+              "write B",
+              "write A"
+            ],
+            [
+              "borrow W A",
+              "take S",
+              "takeWhole",
+              "write A",
+              "write B"
+            ]
+          ]
+        },
+        {
+          "conditional": true,
+          "count": 49,
+          "rule": "WholeMove",
+          "shortest": [
+            [
+              "borrow V S",
+              "write S",
+              "takeWhole",
+              "writeMaybe A",
+              "writeWhole"
+            ],
+            [
+              "borrow W B",
+              "borrowEither V",
+              "takeWhole",
+              "write B",
+              "write A"
+            ],
+            [
+              "borrow V S",
+              "borrow W A",
+              "borrowInner V",
+              "takeWhole",
+              "writeMaybe B",
+              "writeWhole"
+            ],
+            [
+              "borrow V S",
+              "borrowEither W",
+              "borrowInner V",
+              "takeWhole",
+              "write A",
+              "write B"
+            ],
+            [
+              "borrow V S",
+              "borrowMaybe V B",
+              "borrowInner W",
+              "takeWhole",
+              "write B",
+              "write A"
+            ]
+          ]
+        }
+      ],
+      "table": [
+        {
+          "blood": "accepted",
+          "count": 20165,
+          "dangerous": false,
+          "model": "accepted"
+        },
+        {
+          "blood": "refused",
+          "count": 2149,
+          "dangerous": false,
+          "model": "refused"
+        },
+        {
+          "blood": "refused",
+          "count": 77686,
+          "dangerous": true,
+          "model": "refused"
+        }
+      ]
+    }
+  },
+  "stateCoverTotal": 7167680,
+  "statements": 41
+}
