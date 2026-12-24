@@ -10,7 +10,19 @@ cargo test --release --locked      # Blood は要らない。文書の例題と�
 idealis-check inductive ownership.ideal --config blood
 ```
 
-`idealis-check` の列挙は、このモデルには使えない。`rprob` が扱う関係は候補が20組までで、このモデルの `origins` は25組ある。`reference` と `explicit` は、0182 の範囲に絞った `straight` でも170秒で終わらなかった。`straight` の到達状態は `measure` が参照評価器で数える。規則を外した構成と誤りを入れた構成の反例は、`fixtures/blood-ownership/witnesses.json` のプログラムを `cargo test` で再生する。
+規則を外した構成と誤りを入れた構成の反例は、`sat` に手数を渡して出す（[0184](../../iterations/0184-sat-selection.md)）。
+
+```sh
+idealis-check ownership.ideal --config omitsStore --question RefusedBeforeHazard --checker sat --sat-steps 4
+```
+
+`violated` なら `trace` に文の列が出る。`holds` は、その手数までに反例がないという答えで、証明ではない。`forgetsZeroTurns` だけは反例が出ない（4手まで `holds`、5手は仕事量の上限で `unknown`）。全構成をまとめて測るには `refute` を使う。
+
+```sh
+cargo run --release --locked -- refute <新しい run ID> --checker <idealis-check>
+```
+
+ほかの検査器は、このモデルには使えない。`rprob` が扱う関係は候補が20組までで、このモデルの `origins` は25組ある。`reference` と `explicit` は、0182 の範囲に絞った `straight` でも170秒で終わらなかった。`straight` の到達状態は `measure` が参照評価器で数える。`fixtures/blood-ownership/witnesses.json` には、`forgetsZeroTurns` を含む全構成の反例のプログラムがあり、`cargo test` で再生する。
 
 実物と突き合わせるには、Blood v0.0.21（linux-x86_64、sha256 `d04da5052614a835d88a8b8f8e6a49d1a0351bdb8d20b0428f71d397247ab53c`）が要る。
 

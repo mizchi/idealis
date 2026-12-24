@@ -2,6 +2,8 @@
 
 実験の実装・計測・再生は [experiments/](experiments/)、回帰テストは [tests/](../tests/)、固定入力・期待値は [fixtures/](../fixtures/) に置く。実行時にケースを生成するコードは実験に含める。保存済みの計画・実行結果・考察は記録時のパスを保持する。
 
+[0184: `sat` で set selection を検査し、所有権モデルの反例を出す](iterations/0184-sat-selection.md)は、`sat` が断っていた `select` と9値以上の enum に答えるようにした。Blood の所有権モデルでは、壊れた検査器15構成のうち14構成で、反例が `idealis-check` から出る（2〜4手、全構成で1〜2分）。残る1構成（6手）は SAT の仕事量の上限で答えが出ず、plan の基準で `partial`。途中で、`choose` の中の数が桁あふれして `sat` が `holds` と誤答する既存のバグを見つけて直した。
+
 [0184b: 消した変数に段0の値を与え、Solverの決定と後戻りを変えない](iterations/0184b-ralloy-variable-elimination-fixed-values.md)は、0184の消去から`Solver`の消した変数の印をなくし、消した変数にtrailの外で段0の値を与えた。`Solver::new`・`decide`・`backjump`は基準と同じソースになる。正しさ・人工故障・workは0184と同じ（`upstream_work`の出力はbyte単位で同じ）で、速度は`core`の13ケースすべてで両組の比が1.1以下になり、`adopt`。`buffer` #2は予算100,000,000で16,360,672 workで、#205の5,000,000にはまだ届かない。同じbinaryどうしでも1割近く違うrunがあり、0184・0184aの`hold`が揺れによる可能性は確かめていない。
 
 [0184a: 有界変数消去を、1段目の経路を変えずに入れる](iterations/0184a-ralloy-variable-elimination-first-stage.md)は、0184の消去を、消した変数の印を消したときだけ確保し、何も消していなければ基準と同じ走査で決定する形で測り直した。正しさ・人工故障・workは0184と同じ（`upstream_work`の出力はbyte単位で同じ）。速度は0184で超えた2ケースが1.1以下になったが、`core-dag-closure`の開発組が1.109で`hold`。`core-dense-graph`は両計画とも2番目のrunが最も遅く、変更の影響かrunの順かは区別できていない。変更を外し、`Solver`の決定と後戻りを基準と同じにする0184bで測る。

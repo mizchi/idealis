@@ -1723,7 +1723,7 @@ issue が決めていなかったことの判断:
 - `config` の固定と、`witness-step`・`observation-pair` の述語からは呼べない。検査済みモデルには引数つきの導出が残らないので、固定の検査（`cannot be called here`）と後から読む述語（`unknown variant tag`）では本体が見えないため。
 - 展開の大きさは、引数なしの導出と同じモデル全体の上限（`expanded derivations exceed the model size limit`）で数える。入れ子の呼び出しが式を指数的に大きくしても検査が止まるようにするため。
 
-各検査器の扱い: 検査済みモデルに呼び出しがないので、参照評価器・explicit・rprob・SAT・IR・生成コードは変更なしで答える。SAT は書き下した式と同じ理由で対応外と答える（整数は `Alloy integers wrap at their bit width`、`select` は `set selection requires Alloy comprehension`）。
+各検査器の扱い: 検査済みモデルに呼び出しがないので、参照評価器・explicit・rprob・SAT・IR・生成コードは変更なしで答える。SAT は書き下した式と同じ答えを返す（この決定の時点では、整数と `select` を対応外としていた。整数は #322、`select` は 0184 から答える）。
 
 確認した結果: 変更前は構文の試験 10 件と検査器の比較 2 件がすべて `expected =, got "("` で失敗した。変更後は clamp・飽和する加算・引数つきの `select` とその上の述語の3つのモデルで、手で書き下したモデルと `--checker all` の判定・網羅・深さ、SAT の `unsupported` の理由が一致し、`generate … ir` の出力も一致した。構成の部品の中で宣言した引数つきの導出も、インスタンスの名前空間で呼べることを手元で確かめた。[検査器の比較](../idealis-check/tests/derive_params.rs) · [構文の試験](../idealis-syntax/tests/derive_params.rs) · [clamp](../../fixtures/derive-params/clamp.ideal) · [飽和する加算](../../fixtures/derive-params/saturate.ideal) · [引数つきの select](../../fixtures/derive-params/select.ideal)
 

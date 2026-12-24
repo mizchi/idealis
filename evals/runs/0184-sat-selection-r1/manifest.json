@@ -1,0 +1,24 @@
+{
+  "checkerSha256": "f41a228534c55ffc2b33c816860ccfce97ef07b1e899445168340fd1a38ee0b1",
+  "dirtyPaths": [],
+  "plan": "evals/plans/0184-sat-selection.md",
+  "revision": "1595299b423c5341e95838e2c092038f177425f1",
+  "sources": {
+    "evals/experiments/blood-ownership/Cargo.lock": "af9553cece2417e6ff4ab4a1730038c37e9ae114c7c0dafe0b04de04c52eba4f",
+    "evals/experiments/blood-ownership/Cargo.toml": "f64889596b764827bd9434c6eef126add1115a2293af50f8e1573c08bbfc981e",
+    "evals/experiments/blood-ownership/README.md": "7c97c24d76e9e77499251a39cdeb12376d8d131b4ad08f548f77cc6385f7dd94",
+    "evals/experiments/blood-ownership/ownership.ideal": "2cf088c6fa3df6a6cc1d9113ef6e98f851c6e06d9edf0c5792b1d453e402cf11",
+    "evals/experiments/blood-ownership/src/blood.rs": "9b59d723112f87f87952ef24e0b5630481f489e735d17fdd2991ddec3c3b702f",
+    "evals/experiments/blood-ownership/src/lib.rs": "74de6f0b6c8c1c9a411dd28e28c1b4bffcdda25fc118bfd9db9e87c5e7684763",
+    "evals/experiments/blood-ownership/src/main.rs": "7a8732be2f7dc6e045c2764b6e95199309a0a97705dc0daa49822d27ca234630",
+    "evals/experiments/blood-ownership/src/measure.rs": "e4f69f34e189da04f748e1dd714c3f2d0eb518ec9f349f3c3ff1e6e2c4af9c1e",
+    "evals/experiments/blood-ownership/src/oracle.rs": "d2bb647e9da7d10aca73e8a6d96bdc9075d7d4c24bd1eadfd5ded8503c961213",
+    "evals/experiments/blood-ownership/src/program.rs": "01ca3449e90122f381033c47c53832ca7faa5584ea79228548d25128bc39acaf",
+    "evals/experiments/blood-ownership/src/refute.rs": "f150cf055b812e961bb1d17eef2ef56ecfa43bfa054bacdf463b31b347a4a1c2",
+    "evals/experiments/blood-ownership/tests/model.rs": "07f9befd3958e9fe6f28bc3a76c8e0d7379627d43ab58387e9d67f899e6e66b9",
+    "fixtures/blood-ownership/examples.json": "780534fb2586ea8c11d2ac84b0cba6d3509dde884b93ad53344cd58403c1c4cd",
+    "fixtures/blood-ownership/keep-verdicts.json": "3a8b999fc103cc0ea5772adb17a6c3dbf50a6ee1b64156107d25b1c426c87051",
+    "fixtures/blood-ownership/verdicts.json": "4743da30de689625c8dca28d386fe2655abfc72efbe3d0a08bdf17624207513c",
+    "fixtures/blood-ownership/witnesses.json": "f8b24ef8323600430483d376d8bf3aa65ef4c01bf984519f58619c994ce0c90b"
+  }
+}

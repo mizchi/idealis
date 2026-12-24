@@ -74,10 +74,10 @@ pub(crate) struct Limits {
     pub commands_required: bool,
 }
 impl Limits {
-    /// Signatures stay at 16: the type masks give each one a bit. Alloy's
-    /// own models declare up to 11 fields and 75 preds.
+    /// The type masks of 64 bits give each signature, `Int` and `String` a
+    /// bit. Alloy's own models declare up to 11 fields and 75 preds.
     pub const ANALYSIS: Self = Self {
-        signatures: 16,
+        signatures: 62,
         fields: 32,
         predicates_and_assertions: 128,
         commands: 64,

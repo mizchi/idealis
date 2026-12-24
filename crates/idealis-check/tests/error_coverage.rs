@@ -124,11 +124,26 @@ fn an_evaluation_error_covers_nothing() {
     );
 }
 
-/// SAT declares bounded coverage; a scope it cannot encode is an error that
-/// covers no trace at all.
+/// SAT declares bounded coverage; an expression nested past ralloy's limit
+/// is an error that covers no trace at all.
 #[test]
 fn a_sat_resource_error_covers_no_bound() {
-    assert_errors_cover_nothing(&root().join("fixtures/rprob/sparse-sets.ideal"), &["sat"]);
+    let nested = (0..20).fold("some held".to_owned(), |inner, _| format!("not ({inner})"));
+    let source = format!(
+        "model DeepNot {{\n\
+         enum Member = A | B\n\
+         var held: set Member\n\
+         init {{ no held }}\n\
+         behavior take(m: Member) {{ update {{ held = m }} }}\n\
+         invariant Nested {{ {nested} or no held }}\n\
+         scope steps = 1\n}}\n"
+    );
+    let path = std::env::temp_dir().join(format!(
+        "idealis-error-coverage-{}-deep-not.ideal",
+        std::process::id()
+    ));
+    std::fs::write(&path, source).unwrap();
+    assert_errors_cover_nothing(&path, &["sat"]);
 }
 
 struct Adapter {

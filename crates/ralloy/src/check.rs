@@ -7,12 +7,12 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone)]
 enum Type {
     Boolean,
-    Relation(Vec<u32>),
+    Relation(Vec<u64>),
     /// An integer value (plan 0082).
     Integer,
 }
 impl Type {
-    fn columns(self) -> Result<Vec<u32>, Error> {
+    fn columns(self) -> Result<Vec<u64>, Error> {
         match self {
             Self::Relation(columns) => Ok(columns),
             _ => Err(Error::new(ErrorKind::Type, "expected relation")),
@@ -98,7 +98,8 @@ pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
         }
     }
     let order = hierarchy(module)?;
-    let all = (1 << (module.signatures.len() + 2)) - 1;
+    // A bit for each signature, and for Int and String: at most 64.
+    let all = u64::MAX >> (u64::BITS as usize - (module.signatures.len() + 2));
     checker
         .globals
         .insert("univ".into(), Type::Relation(vec![all]));
@@ -605,7 +606,7 @@ impl Checker<'_> {
         Ok(kind)
     }
     /// Each parameter name with the column types of its domain.
-    fn parameters(&mut self, name: &str, depth: usize) -> Result<Vec<(String, Vec<u32>)>, Error> {
+    fn parameters(&mut self, name: &str, depth: usize) -> Result<Vec<(String, Vec<u64>)>, Error> {
         let mut parameters = Vec::new();
         for param in &self.module.predicates[name].params {
             let domain = self
@@ -750,7 +751,7 @@ impl Checker<'_> {
                             columns.swap(0, 1);
                         }
                         if matches!(operator, Unary::Reflexive) {
-                            columns.fill(u32::MAX);
+                            columns.fill(u64::MAX);
                         }
                         Ok(Type::Relation(columns))
                     }

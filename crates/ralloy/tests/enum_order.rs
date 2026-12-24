@@ -65,8 +65,8 @@ fn local_names_like_the_order_s_stay_local() {
     );
 }
 
-/// The order's 14 preds and funs are not the model's: at most 8 enums fit
-/// in 16 signatures.
+/// The order's 14 preds and funs are not the model's: at most 31 enums
+/// fit in 62 signatures.
 #[test]
 fn the_order_does_not_count_against_the_declaration_limit() {
     let preds: Vec<String> = (0..128)

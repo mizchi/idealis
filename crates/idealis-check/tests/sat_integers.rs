@@ -229,7 +229,7 @@ fn a_scope_past_alloys_integers_is_unsupported() {
 }
 
 /// Three items by the 16 integers of 4 bits fit ralloy's 64 tuples per
-/// field. A count bounded by the 8 atoms of the model takes 5 bits.
+/// field. A count of the 12 rows `seen` has room for takes 5 bits.
 fn counted(properties: &str) -> String {
     format!(
         "entity Item
@@ -263,7 +263,7 @@ fn a_count_that_widens_a_relation_past_ralloys_field_is_unsupported() {
     );
     let sat = answers(
         "counted",
-        &counted("invariant Bounded { all i: Item | i.seen <= #Item }"),
+        &counted("invariant Bounded { all i: Item | i.seen <= #seen }"),
         "sat",
     );
     for question in ["Bounded", "Declarations"] {
@@ -283,13 +283,92 @@ fn a_count_in_a_transition_property_declines_only_that_property() {
         "counted-transition",
         &counted(
             "invariant Bounded { all i: Item | i.seen <= 3 }
-  transition Few { all i: Item | i.after(seen) <= #Item }",
+  transition Few { all i: Item | i.after(seen) <= #after(seen) }",
         ),
         &[("Bounded", "holds"), ("Declarations", "holds")],
     );
     let answer = verdict(&sat, "Few")["verdict"].as_str().unwrap();
     assert!(
         answer.starts_with("unsupported: ") && answer.contains("seen may hold 96 tuples"),
+        "{answer}"
+    );
+}
+
+/// A model whose sets of integers stay as `init` makes them.
+fn integer_sets(init: &str, property: &str, scope: &str) -> String {
+    format!(
+        "model Sets {{
+  var kept: set Int
+  var other: set Int
+  var n: one Int
+  init {{ {init} }}
+  behavior stay() {{}}
+  invariant Property {{ {property} }}
+  scope Int = {scope}, steps = 1
+}}
+"
+    )
+}
+
+/// A set of integers has as many elements as the scope and what is computed
+/// allow, not as many as the atoms of the model: 8 does not fit the 4 bits
+/// that hold the integers, where it would be -8.
+#[test]
+fn a_count_of_integers_does_not_wrap() {
+    let full = "kept = {0, 1, 2, 3, 4, 5, 6, 7} other = 0 n = 7";
+    let halves = "kept = {0, 1, 2, 3} other = {4, 5, 6, 7} n = 0";
+    let seven = "kept = {0, 1, 2, 3, 4, 5, 6} other = 0 n = 6";
+    for (init, counted, scope) in [
+        (full, "kept", "0..7"),
+        (full, "select(i: Int | i = i)", "0..7"),
+        (full, "select(i: Nat | i = i)", "-1..7"),
+        (full, "select(i: kept | i <= n)", "0..7"),
+        (full, "(0..n)", "0..7"),
+        (halves, "union(kept, other)", "0..7"),
+        (seven, "union(kept, n + 1)", "0..6"),
+        (seven, "select(i: 0..n + 1 | i >= 0)", "0..6"),
+    ] {
+        agrees(
+            "count",
+            &integer_sets(init, &format!("#{counted} = 8 and #{counted} >= 0"), scope),
+            &[("Property", "holds")],
+        );
+    }
+}
+
+/// A set of 16 integers has no count in Alloy's widest integers.
+#[test]
+fn a_count_past_alloys_integers_is_unsupported() {
+    let all: Vec<String> = (0..15).map(|value| value.to_string()).collect();
+    let init = format!("kept = {{{}}} other = 0 n = 14", all.join(", "));
+    let source = integer_sets(&init, "#union(kept, n + 1) >= 0", "0..14");
+    let sat = answers("count-past", &source, "sat");
+    let answer = verdict(&sat, "Property")["verdict"].as_str().unwrap();
+    assert!(answer.contains("capacity 16"), "{answer}");
+}
+
+/// A variable bound over an explicit domain can leave the scope, and what is
+/// computed from it is as large as the domain makes it.
+#[test]
+fn arithmetic_on_a_variable_past_the_scope_does_not_wrap() {
+    let init = "kept = 0 other = 0 n = 3";
+    for property in [
+        "all i: 0..7 | i + 1 > 0",
+        "all i: 0..7 | all j: 0..i | j + 1 > 0",
+        "7 in select(i: 0..7 | i + 1 > 0)",
+        "all i: union(kept, n + 4) | i + 1 > 0",
+    ] {
+        agrees(
+            "domain",
+            &integer_sets(init, property, "0..3"),
+            &[("Property", "holds")],
+        );
+    }
+    let source = integer_sets(init, "all i: 0..15 | i + 1 > 0", "0..3");
+    let sat = answers("domain-past", &source, "sat");
+    let answer = verdict(&sat, "Property")["verdict"].as_str().unwrap();
+    assert!(
+        answer.starts_with("unsupported: integer values"),
         "{answer}"
     );
 }

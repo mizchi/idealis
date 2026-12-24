@@ -1,7 +1,7 @@
 //! The model against the documented examples and Blood's recorded verdicts.
 //! None of these tests needs the Blood compiler.
-use idealis_blood_ownership::{blood::Real, measure, oracle::Oracle, program, root};
-use serde_json::Value;
+use idealis_blood_ownership::{blood::Real, measure, oracle::Oracle, program, refute, root};
+use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 fn fixture(name: &str) -> Value {
@@ -316,4 +316,65 @@ fn a_single_path_gives_the_same_refusal() {
         let verdict = oracle.judge(&program).unwrap();
         assert_eq!(oracle.refusal(&program).unwrap(), verdict.refused);
     }
+}
+
+/// Only a counterexample that was read back counts as one (plan 0184).
+#[test]
+fn a_path_that_is_not_read_back_is_not_a_counterexample() {
+    let report = |answer: Value| json!([{ "answers": [answer] }]);
+    let read = |answer: Value| refute::read_answer(&report(answer));
+    assert_eq!(
+        read(
+            json!({ "verdict": "violated", "depth": 2, "trace": { "commands": [
+            { "kind": "take", "x": "S" }, { "h": "V", "kind": "borrow", "x": "S" }
+        ] } })
+        ),
+        json!({ "verdict": "violated", "depth": 2, "commands": ["take x=S", "borrow h=V x=S"] })
+    );
+    assert_eq!(
+        read(json!({ "verdict": "violated", "trace": { "undecoded": "step 2" } })),
+        json!({ "verdict": "undecoded", "detail": "step 2" })
+    );
+    assert_eq!(
+        read(json!({ "verdict": "error", "detail": "no" })),
+        json!({ "verdict": "error", "detail": "no" })
+    );
+    assert_eq!(read(Value::Null)["verdict"], "no answer");
+}
+
+/// A run ID belongs to one process, also when two start at once.
+#[test]
+fn a_run_id_is_claimed_once() {
+    let runs = std::env::temp_dir().join(format!("blood-runs-{}", std::process::id()));
+    let claims: Vec<Result<_, String>> = std::thread::scope(|scope| {
+        let claims: Vec<_> = (0..8)
+            .map(|_| scope.spawn(|| measure::claim(&runs, "r1")))
+            .collect();
+        claims.into_iter().map(|c| c.join().unwrap()).collect()
+    });
+    std::fs::remove_dir_all(&runs).unwrap();
+    assert_eq!(claims.iter().filter(|claim| claim.is_ok()).count(), 1);
+    for error in claims.into_iter().filter_map(Result::err) {
+        assert!(error.contains("use a new run ID"), "{error}");
+    }
+}
+
+/// A run asks its copies: a build or an edit during it changes no answer.
+#[test]
+fn a_run_keeps_its_checker_and_model() {
+    let work = std::env::temp_dir().join(format!("blood-subject-{}", std::process::id()));
+    std::fs::create_dir_all(&work).unwrap();
+    let (checker, model) = (work.join("checker"), work.join("model"));
+    std::fs::write(&checker, "checker 1").unwrap();
+    std::fs::write(&model, "model 1").unwrap();
+    let copies = work.join("copies");
+    let subject = refute::Subject::copy(copies.clone(), &checker, &model).unwrap();
+    std::fs::write(&checker, "checker 2").unwrap();
+    std::fs::write(&model, "model 2").unwrap();
+    let read = |path| std::fs::read_to_string(path).unwrap();
+    assert_eq!(read(&subject.checker), "checker 1");
+    assert_eq!(read(&subject.model), "model 1");
+    drop(subject);
+    assert!(!copies.exists());
+    std::fs::remove_dir_all(&work).unwrap();
 }

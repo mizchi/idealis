@@ -34,7 +34,7 @@ pub const VARIANTS: [&str; 15] = [
 const READINGS: [&str; 3] = ["blood", "bystruct", "fieldwise"];
 
 /// The configurations that never accept a dangerous program.
-const SOUND: [&str; 5] = [
+pub(crate) const SOUND: [&str; 5] = [
     "blood",
     "bystruct",
     "fieldwise",
@@ -215,6 +215,15 @@ fn judge(config: &str, programs: &[Program], full: bool) -> Result<Vec<Verdict>,
 /// Runs `work` on every item, as many at a time as there are processors.
 fn parallel<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
     let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
+    parallel_by(workers, items, work)
+}
+
+/// Runs `work` on every item, `workers` at a time.
+pub(crate) fn parallel_by<T: Sync, R: Send>(
+    workers: usize,
+    items: &[T],
+    work: impl Fn(&T) -> R + Sync,
+) -> Vec<R> {
     let next = AtomicUsize::new(0);
     let results = Mutex::new(Vec::with_capacity(items.len()));
     std::thread::scope(|scope| {
@@ -500,13 +509,10 @@ pub struct Options {
 }
 
 pub fn measure(options: &Options) -> Result<(), String> {
-    let directory = root().join("evals/runs").join(&options.run);
-    if directory.exists() {
-        return Err(format!("{} exists: use a new run ID", directory.display()));
-    }
     if options.private.starts_with(root()) {
         return Err("--private must be outside the repository".into());
     }
+    let directory = claim(&root().join("evals/runs"), &options.run)?;
     std::fs::create_dir_all(&options.work).map_err(|e| e.to_string())?;
     let started = Instant::now();
     let blood = Blood {
@@ -546,6 +552,44 @@ pub fn measure(options: &Options) -> Result<(), String> {
         "sets": sets,
         "seconds": started.elapsed().as_secs_f64(),
     });
+    let mut manifest = manifest("evals/plans/0183-blood-loops-structs.md")?;
+    manifest["seed"] = json!(format!("{:#x}", options.seed));
+    manifest["sample"] = json!(SAMPLE);
+    manifest["blood"] = json!({
+        "version": blood.version()?,
+        "archiveSha256": ARCHIVE_SHA256,
+        "binarySha256": digest(&options.binary)?,
+    });
+    if !private.is_empty() {
+        write(&options.private, &json!(private))?;
+        eprintln!(
+            "{} dangerous accepted programs: {}",
+            private.len(),
+            options.private.display()
+        );
+    }
+    write(&directory.join("manifest.json"), &manifest)?;
+    write(&directory.join("result.json"), &result)?;
+    println!("{}", directory.display());
+    Ok(())
+}
+
+/// Makes the directory of a run before the work starts, so that a run ID
+/// belongs to one process. A run that fails leaves it, and its ID, used.
+pub fn claim(runs: &Path, run: &str) -> Result<PathBuf, String> {
+    std::fs::create_dir_all(runs).map_err(|e| e.to_string())?;
+    let directory = runs.join(run);
+    std::fs::create_dir(&directory).map_err(|error| match error.kind() {
+        std::io::ErrorKind::AlreadyExists => {
+            format!("{} exists: use a new run ID", directory.display())
+        }
+        _ => format!("{}: {error}", directory.display()),
+    })?;
+    Ok(directory)
+}
+
+/// The plan of a run, and the revision and the files it ran on.
+pub(crate) fn manifest(plan: &str) -> Result<Value, String> {
     let mut sources = BTreeMap::new();
     for file in git(&[
         "ls-files",
@@ -557,35 +601,15 @@ pub fn measure(options: &Options) -> Result<(), String> {
         sources.insert(file.to_string(), digest(&root().join(file))?);
     }
     let status = git(&["status", "--porcelain"])?;
-    let manifest = json!({
-        "plan": "evals/plans/0183-blood-loops-structs.md",
+    Ok(json!({
+        "plan": plan,
         "revision": git(&["rev-parse", "HEAD"])?,
         "dirtyPaths": status.lines().map(|line| line[3..].to_string()).collect::<Vec<_>>(),
-        "seed": format!("{:#x}", options.seed),
-        "sample": SAMPLE,
-        "blood": {
-            "version": blood.version()?,
-            "archiveSha256": ARCHIVE_SHA256,
-            "binarySha256": digest(&options.binary)?,
-        },
         "sources": sources,
-    });
-    if !private.is_empty() {
-        write(&options.private, &json!(private))?;
-        eprintln!(
-            "{} dangerous accepted programs: {}",
-            private.len(),
-            options.private.display()
-        );
-    }
-    std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
-    write(&directory.join("manifest.json"), &manifest)?;
-    write(&directory.join("result.json"), &result)?;
-    println!("{}", directory.display());
-    Ok(())
+    }))
 }
 
-fn write(path: &Path, value: &Value) -> Result<(), String> {
+pub(crate) fn write(path: &Path, value: &Value) -> Result<(), String> {
     let mut text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
     text.push('\n');
     std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))

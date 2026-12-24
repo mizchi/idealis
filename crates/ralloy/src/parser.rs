@@ -94,7 +94,7 @@ struct Loader<'a> {
     /// The instances that order an enum (`enum_ordering`).
     enum_orderings: BTreeSet<String>,
     /// Preds and funs of those instances, which the declaration limit does
-    /// not count: at most 8 enums fit in 16 signatures.
+    /// not count: at most 31 enums fit in 62 signatures.
     synthesized: usize,
     /// A relation of a module beside an enum's of the same name and arity,
     /// to the enum's (`unite`).
