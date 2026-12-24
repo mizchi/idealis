@@ -4,7 +4,7 @@
 
 [0184b: 消した変数に段0の値を与え、Solverの決定と後戻りを変えない](iterations/0184b-ralloy-variable-elimination-fixed-values.md)は、0184の消去から`Solver`の消した変数の印をなくし、消した変数にtrailの外で段0の値を与えた。`Solver::new`・`decide`・`backjump`は基準と同じソースになる。正しさ・人工故障・workは0184と同じ（`upstream_work`の出力はbyte単位で同じ）で、速度は`core`の13ケースすべてで両組の比が1.1以下になり、`adopt`。`buffer` #2は予算100,000,000で16,360,672 workで、#205の5,000,000にはまだ届かない。同じbinaryどうしでも1割近く違うrunがあり、0184・0184aの`hold`が揺れによる可能性は確かめていない。
 
-[0184a: 有界変数消去を、1段目の経路を変えずに入れる](iterations/0184a-ralloy-variable-elimination-first-stage.md)は、0184の消去を、消した変数の印を消したときだけ確保し、何も消していなければ基準と同じ走査で決定する形で測り直した。正しさ・人工故障・workは0184と同じ（`upstream_work`の出力はbyte単位で同じ）。速度は0184で超えた2ケースが1.1以下になったが、`core-dag-closure`の開発組が1.109で`hold`。両計画とも2番目のrunが最も遅く、変更の影響かrunの順かは区別できていない。変更を外し、`Solver`の決定と後戻りを基準と同じにする0184bで測る。
+[0184a: 有界変数消去を、1段目の経路を変えずに入れる](iterations/0184a-ralloy-variable-elimination-first-stage.md)は、0184の消去を、消した変数の印を消したときだけ確保し、何も消していなければ基準と同じ走査で決定する形で測り直した。正しさ・人工故障・workは0184と同じ（`upstream_work`の出力はbyte単位で同じ）。速度は0184で超えた2ケースが1.1以下になったが、`core-dag-closure`の開発組が1.109で`hold`。`core-dense-graph`は両計画とも2番目のrunが最も遅く、変更の影響かrunの順かは区別できていない。変更を外し、`Solver`の決定と後戻りを基準と同じにする0184bで測る。
 
 [0184: SATの2段目で、CNFのゲートの変数を有界変数消去で消す](iterations/0184-ralloy-variable-elimination.md)は、#205の1段目として、ralloyのCDCLに入力でない変数のSatELite式の消去を足し、0144aの2段目だけで使った。予算100,000,000で、`buffer` #2は32,919,270から16,360,672、#4は11,356,557から5,266,826、`addressBook3d` #4は14,378,438から8,165,083 workになった。予算5,000,000で答えの変わったcommandはない。人工故障3件はすべて検出した。速度は`core-iff-implies`（確認組1.271）と`core-preds`（1.117）が閾値1.1を超え、`hold`。消去の動かない1段目でも遅くなったので、変更を外し、1段目の経路を基準と同じに保つ0184aで測り直す。
 

@@ -34,7 +34,7 @@ baselineは0184と同じ凍結したbinary、candidateはd94f11253の木のbinar
 
 0184で超えた`core-iff-implies`と`core-preds`は、両組とも1.1以下になった。代わりに`core-dag-closure`の開発組が1.109で、閾値を超えた。
 
-0184と0184aのどちらでも、`core-dag-closure`と`core-dense-graph`は4 runのうち2番目（candidateの開発組）が最も遅かった。0184aでは、1段目の経路の違いは`decide`の分岐1つと`satisfy`の分岐1つだけである。この遅れが変更によるものか、runの順やbinaryの配置によるものかは、この測定からは区別できない（推測で、確かめていない）。計画の手順では、負荷が上限を超えていないので測り直さない。
+`core-dense-graph`は、0184と0184aのどちらでも、4 runのうち2番目（candidateの開発組）が最も遅かった。`core-dag-closure`は、0184aでは2番目（150.3 µs）が最も遅かったが、0184では4番目（baselineの確認組、148.1 µs）が最も遅く、2番目は140.5 µsだった。0184aでは、1段目の経路の違いは`decide`の分岐1つと`satisfy`の分岐1つだけである。この遅れが変更によるものか、runの順やbinaryの配置によるものかは、この測定からは区別できない（推測で、確かめていない）。計画の手順では、負荷が上限を超えていないので測り直さない。
 
 各runのCriterionの出力とlogは、READMEのとおりcommitせず、消したファイルの数・バイト数・digestを`reduced.json`に残した。
 
