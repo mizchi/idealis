@@ -415,3 +415,115 @@ fn fields_of_and_over_var_sigs_hold_members_of_each_state() {
     solve(FIELDS, 3, Status::Instance);
     solve(FIELDS, 4, Status::NoInstance);
 }
+
+/// An abstract signature is the union of its `extends` children in each
+/// state, and a static signature inside a var one stays a member of it in
+/// every state (#207).
+#[test]
+fn abstract_var_sigs_and_static_sigs_inside_var_sigs_hold_in_each_state() {
+    let abstract_var = "
+abstract var sig A {}
+var sig B, C extends A {}
+check { always A = B + C } for 3 but 0 Int, 4 steps
+run { some C and eventually (some B and no C) } for 3 but 0 Int, 4 steps
+";
+    solve(abstract_var, 0, Status::NoCounterexample);
+    solve(abstract_var, 1, Status::Instance);
+    let var_child = "
+abstract sig A {}
+var sig B extends A {}
+sig C extends A {}
+check { always B = B' } for 3 but 0 Int, 4 steps
+";
+    solve(var_child, 0, Status::NoCounterexample);
+    let static_inside = "
+var sig A {}
+sig S extends A {}
+check { always S in A } for 3 but 0 Int, 4 steps
+run { some S and eventually no A } for 3 but 0 Int, 4 steps
+run { some A and eventually no A } for 3 but 0 Int, 4 steps
+";
+    solve(static_inside, 0, Status::NoCounterexample);
+    solve(static_inside, 1, Status::NoInstance);
+    solve(static_inside, 2, Status::Instance);
+}
+
+/// The evaluator refuses a state where an abstract var signature holds an
+/// atom of none of its children, or a static signature an atom outside its
+/// var parent.
+#[test]
+fn the_evaluator_checks_abstract_and_nested_var_sigs_state_by_state() {
+    let state =
+        |pairs: &[(&str, &[&str])]| -> std::collections::BTreeMap<String, Vec<Vec<String>>> {
+            pairs
+                .iter()
+                .map(|(name, atoms)| {
+                    (
+                        name.to_string(),
+                        atoms.iter().map(|atom| vec![atom.to_string()]).collect(),
+                    )
+                })
+                .collect()
+        };
+    let instance = |signatures: &[(&str, &[&str])], trace| ralloy::Instance {
+        signatures: signatures
+            .iter()
+            .map(|(name, atoms)| {
+                (
+                    name.to_string(),
+                    atoms.iter().map(|a| a.to_string()).collect(),
+                )
+            })
+            .collect(),
+        trace,
+        back: Some(0),
+        ..ralloy::Instance::default()
+    };
+    let abstract_var = Model::parse(
+        "abstract var sig A {} var sig B, C extends A {} run {} for 2 but 0 Int, 2 steps",
+    )
+    .unwrap();
+    let all = [("A", &["a0", "a1"][..]), ("B", &["a0"]), ("C", &["a1"])];
+    let covered = instance(
+        &all,
+        vec![state(&[
+            ("A", &["a0", "a1"]),
+            ("B", &["a0"]),
+            ("C", &["a1"]),
+        ])],
+    );
+    let uncovered = instance(
+        &all,
+        vec![state(&[("A", &["a0", "a1"]), ("B", &["a0"]), ("C", &[])])],
+    );
+    assert_eq!(
+        abstract_var
+            .check_instance(0, &covered, 1_000_000)
+            .unwrap()
+            .status,
+        CheckStatus::Matched
+    );
+    assert_eq!(
+        abstract_var
+            .check_instance(0, &uncovered, 1_000_000)
+            .unwrap()
+            .status,
+        CheckStatus::Invalid
+    );
+    let nested =
+        Model::parse("var sig A {} sig S extends A {} run {} for 2 but 0 Int, 2 steps").unwrap();
+    let signatures = [("A", &["a0", "a1"][..]), ("S", &["a0"])];
+    let inside = instance(&signatures, vec![state(&[("A", &["a0"])])]);
+    let outside = instance(&signatures, vec![state(&[("A", &["a1"])])]);
+    assert_eq!(
+        nested.check_instance(0, &inside, 1_000_000).unwrap().status,
+        CheckStatus::Matched
+    );
+    assert_eq!(
+        nested
+            .check_instance(0, &outside, 1_000_000)
+            .unwrap()
+            .status,
+        CheckStatus::Invalid
+    );
+}
