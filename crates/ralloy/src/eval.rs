@@ -343,6 +343,12 @@ impl Evaluator<'_> {
                     .position(|field| &field.name == name)
                 {
                     let arity = 1 + self.module.fields[index].columns.len();
+                    // A wide field's tuples are copied for each reference.
+                    if let Some(tuples) = self.world.wide.get(&index) {
+                        for _ in 0..tuples.len() {
+                            self.budget.tick()?;
+                        }
+                    }
                     return Ok(Value::Relation(self.world.field(index, arity)));
                 }
                 self.expression(&self.module.predicates[name].body, &Environment::new())

@@ -251,3 +251,47 @@ run { some r } for 5 but exactly 5 X, exactly 5 Y, 0 Int",
     let check = model.check_instance(0, &found, 20_000_000).unwrap();
     assert_eq!((check.status, check.reason), (CheckStatus::Matched, None));
 }
+
+/// Each reference to a wide field copies its tuple set, so the check
+/// charges one work per tuple for it: 25 references to 100 tuples cost at
+/// least 2,500 work, and a smaller budget leaves the check unknown.
+#[test]
+fn references_to_wide_fields_are_charged_per_tuple() {
+    let model = Model::parse(
+        "sig A {} sig B {} one sig C { r: A -> B -> A }
+run { all x, y: A | some r } for 5 but 4 B",
+    )
+    .unwrap();
+    let a: Vec<String> = (0..5).map(|index| format!("A${index}")).collect();
+    let b: Vec<String> = (0..4).map(|index| format!("B${index}")).collect();
+    let mut tuples = Vec::new();
+    for first in &a {
+        for middle in &b {
+            for last in &a {
+                tuples.push(vec![
+                    "C$0".to_string(),
+                    first.clone(),
+                    middle.clone(),
+                    last.clone(),
+                ]);
+            }
+        }
+    }
+    let instance = ralloy::Instance {
+        signatures: std::collections::BTreeMap::from([
+            ("A".into(), a.clone()),
+            ("B".into(), b),
+            ("C".into(), vec!["C$0".into()]),
+        ]),
+        fields: std::collections::BTreeMap::from([("r".into(), tuples)]),
+        ..ralloy::Instance::default()
+    };
+    let check = model.check_instance(0, &instance, 20_000_000).unwrap();
+    assert_eq!((check.status, check.reason), (CheckStatus::Matched, None));
+    assert!(check.stats.work >= 2_500, "{}", check.stats.work);
+    let short = model.check_instance(0, &instance, 2_000).unwrap();
+    assert_eq!(
+        (short.status, short.reason),
+        (CheckStatus::Unknown, Some(CheckReason::Work))
+    );
+}

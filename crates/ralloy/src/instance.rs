@@ -226,6 +226,9 @@ fn evaluate(
                 world.fields.push(first.fields[index].clone());
                 world.spaces.push(first.spaces[index].clone());
                 if let Some(tuples) = first.wide.get(&index) {
+                    for _ in 0..tuples.len() {
+                        budget.tick()?;
+                    }
                     world.wide.insert(index, tuples.clone());
                 }
                 continue;
