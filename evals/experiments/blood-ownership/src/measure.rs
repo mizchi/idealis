@@ -34,7 +34,7 @@ pub const VARIANTS: [&str; 15] = [
 const READINGS: [&str; 3] = ["blood", "bystruct", "fieldwise"];
 
 /// The configurations that never accept a dangerous program.
-const SOUND: [&str; 5] = [
+pub(crate) const SOUND: [&str; 5] = [
     "blood",
     "bystruct",
     "fieldwise",
@@ -213,7 +213,7 @@ fn judge(config: &str, programs: &[Program], full: bool) -> Result<Vec<Verdict>,
 }
 
 /// Runs `work` on every item, as many at a time as there are processors.
-fn parallel<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
+pub(crate) fn parallel<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
     let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
     let next = AtomicUsize::new(0);
     let results = Mutex::new(Vec::with_capacity(items.len()));
@@ -546,29 +546,13 @@ pub fn measure(options: &Options) -> Result<(), String> {
         "sets": sets,
         "seconds": started.elapsed().as_secs_f64(),
     });
-    let mut sources = BTreeMap::new();
-    for file in git(&[
-        "ls-files",
-        "evals/experiments/blood-ownership",
-        "fixtures/blood-ownership",
-    ])?
-    .lines()
-    {
-        sources.insert(file.to_string(), digest(&root().join(file))?);
-    }
-    let status = git(&["status", "--porcelain"])?;
-    let manifest = json!({
-        "plan": "evals/plans/0183-blood-loops-structs.md",
-        "revision": git(&["rev-parse", "HEAD"])?,
-        "dirtyPaths": status.lines().map(|line| line[3..].to_string()).collect::<Vec<_>>(),
-        "seed": format!("{:#x}", options.seed),
-        "sample": SAMPLE,
-        "blood": {
-            "version": blood.version()?,
-            "archiveSha256": ARCHIVE_SHA256,
-            "binarySha256": digest(&options.binary)?,
-        },
-        "sources": sources,
+    let mut manifest = manifest("evals/plans/0183-blood-loops-structs.md")?;
+    manifest["seed"] = json!(format!("{:#x}", options.seed));
+    manifest["sample"] = json!(SAMPLE);
+    manifest["blood"] = json!({
+        "version": blood.version()?,
+        "archiveSha256": ARCHIVE_SHA256,
+        "binarySha256": digest(&options.binary)?,
     });
     if !private.is_empty() {
         write(&options.private, &json!(private))?;
@@ -585,7 +569,28 @@ pub fn measure(options: &Options) -> Result<(), String> {
     Ok(())
 }
 
-fn write(path: &Path, value: &Value) -> Result<(), String> {
+/// The plan of a run, and the revision and the files it ran on.
+pub(crate) fn manifest(plan: &str) -> Result<Value, String> {
+    let mut sources = BTreeMap::new();
+    for file in git(&[
+        "ls-files",
+        "evals/experiments/blood-ownership",
+        "fixtures/blood-ownership",
+    ])?
+    .lines()
+    {
+        sources.insert(file.to_string(), digest(&root().join(file))?);
+    }
+    let status = git(&["status", "--porcelain"])?;
+    Ok(json!({
+        "plan": plan,
+        "revision": git(&["rev-parse", "HEAD"])?,
+        "dirtyPaths": status.lines().map(|line| line[3..].to_string()).collect::<Vec<_>>(),
+        "sources": sources,
+    }))
+}
+
+pub(crate) fn write(path: &Path, value: &Value) -> Result<(), String> {
     let mut text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
     text.push('\n');
     std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))

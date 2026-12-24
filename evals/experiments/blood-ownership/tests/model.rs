@@ -1,7 +1,7 @@
 //! The model against the documented examples and Blood's recorded verdicts.
 //! None of these tests needs the Blood compiler.
 use idealis_blood_ownership::{blood::Real, measure, oracle::Oracle, program, root};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 fn fixture(name: &str) -> Value {
@@ -316,4 +316,28 @@ fn a_single_path_gives_the_same_refusal() {
         let verdict = oracle.judge(&program).unwrap();
         assert_eq!(oracle.refusal(&program).unwrap(), verdict.refused);
     }
+}
+
+/// Only a counterexample that was read back counts as one (plan 0184).
+#[test]
+fn a_path_that_is_not_read_back_is_not_a_counterexample() {
+    let report = |answer: Value| json!([{ "answers": [answer] }]);
+    let read = |answer: Value| idealis_blood_ownership::refute::read_answer(&report(answer));
+    assert_eq!(
+        read(
+            json!({ "verdict": "violated", "depth": 2, "trace": { "commands": [
+            { "kind": "take", "x": "S" }, { "h": "V", "kind": "borrow", "x": "S" }
+        ] } })
+        ),
+        json!({ "verdict": "violated", "depth": 2, "commands": ["take x=S", "borrow h=V x=S"] })
+    );
+    assert_eq!(
+        read(json!({ "verdict": "violated", "trace": { "undecoded": "step 2" } })),
+        json!({ "verdict": "undecoded", "detail": "step 2" })
+    );
+    assert_eq!(
+        read(json!({ "verdict": "error", "detail": "no" })),
+        json!({ "verdict": "error", "detail": "no" })
+    );
+    assert_eq!(read(Value::Null)["verdict"], "no answer");
 }

@@ -1,9 +1,11 @@
 use idealis_blood_ownership::measure::{Options, lint, measure, record};
+use idealis_blood_ownership::refute::refute;
 
 const USAGE: &str = "usage:
   idealis-blood-ownership measure <run-id> --blood <binary> --work <directory> --checker <idealis-check> --seed <hex> --private <file>
   idealis-blood-ownership record --blood <binary> --work <directory>
-  idealis-blood-ownership lint --blood <binary> --work <directory>";
+  idealis-blood-ownership lint --blood <binary> --work <directory>
+  idealis-blood-ownership refute <run-id> --checker <idealis-check>";
 
 fn run() -> Result<(), String> {
     let mut words = Vec::new();
@@ -31,6 +33,7 @@ fn run() -> Result<(), String> {
         }),
         ["record"] => record(path("blood")?, path("work")?),
         ["lint"] => lint(path("blood")?, path("work")?),
+        ["refute", run] => refute(run, &path("checker")?),
         _ => Err(USAGE.into()),
     }
 }

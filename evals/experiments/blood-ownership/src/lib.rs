@@ -3,11 +3,13 @@
 //!
 //! The transitions live in `ownership.ideal` alone. This crate walks them with
 //! the reference evaluator, writes statement sequences as Blood source, and
-//! compares accept or refuse.
+//! compares accept or refuse. Plan 0184 asks `idealis-check` for the
+//! counterexamples of the broken checkers.
 pub mod blood;
 pub mod measure;
 pub mod oracle;
 pub mod program;
+pub mod refute;
 
 use std::path::{Path, PathBuf};
 
