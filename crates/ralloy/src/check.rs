@@ -91,17 +91,6 @@ fn refuse_var_signatures(module: &Module) -> Result<(), Error> {
             ));
         }
     }
-    for field in &module.fields {
-        if var(&field.owner) {
-            return refuse(format!("the field {} of a var signature", field.name));
-        }
-        if field.columns.iter().any(|column| var(column)) {
-            return refuse(format!(
-                "the field {} ranging over a var signature",
-                field.name
-            ));
-        }
-    }
     Ok(())
 }
 

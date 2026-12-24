@@ -493,18 +493,43 @@ impl<'a> Translator<'a> {
         // The lasso closes on exactly one state.
         let loops = self.loops.clone();
         constraints.push(self.circuit.exactly_one(&loops));
-        // Field declarations hold in every state (plan 0090).
+        // Field declarations hold in every state (plan 0090), over the
+        // members of a var signature in that state (#207).
         let states = self.states.len();
-        for (state, field) in (0..states)
-            .flat_map(|state| self.module.fields.iter().map(move |field| (state, field)))
-            .filter(|(state, field)| *state == 0 || field.var)
+        let var = |name: &str| {
+            self.module
+                .signatures
+                .iter()
+                .any(|signature| signature.name == name && signature.var)
+        };
+        let changing: Vec<bool> = self
+            .module
+            .fields
+            .iter()
+            .map(|field| {
+                field.var || var(&field.owner) || field.columns.iter().any(|column| var(column))
+            })
+            .collect();
+        for (state, (_, field)) in (0..states)
+            .flat_map(|state| {
+                self.module
+                    .fields
+                    .iter()
+                    .enumerate()
+                    .map(move |field| (state, field))
+            })
+            .filter(|(state, (index, _))| *state == 0 || changing[*index])
         {
             let relation = self.states[state][&field.name].clone();
-            let owner = self.column(&field.owner);
+            let in_state = |translator: &Self, name: &str| match name {
+                "univ" => translator.column(name),
+                name => translator.members(name, state),
+            };
+            let owner = in_state(self, &field.owner);
             let columns: Vec<Relation> = field
                 .columns
                 .iter()
-                .map(|column| self.column(column))
+                .map(|column| in_state(self, column))
                 .collect();
             for (tuple, &gate) in &relation.tuples {
                 self.budget.tick()?;

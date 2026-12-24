@@ -104,9 +104,7 @@ fn the_outline_marks_var_signatures() {
 fn var_sigs_outside_the_supported_shapes_are_refused() {
     for source in [
         "abstract var sig A {} run {} for 2",
-        "var sig A { f: set A } run {} for 2",
         "var sig A {} sig B extends A {} run {} for 2",
-        "var sig A {} sig B { f: set A } run {} for 2",
         "var sig A {} run {} for exactly 2 A",
     ] {
         let error = Model::parse(source)
@@ -215,4 +213,26 @@ fn the_evaluator_keeps_absent_atoms_out_of_iden() {
             check.reason
         );
     }
+}
+
+/// A field of a var signature, or over one, holds only atoms that are
+/// members in each state: a static field's owner can never leave (#207).
+const FIELDS: &str = "
+sig Key {}
+var sig Room { keys: set Key }
+sig Guest { var holds: set Room }
+check { always (keys.Key in Room) } for 3 but 0 Int, 4 steps
+check { always (Guest.holds in Room) } for 3 but 0 Int, 4 steps
+check { always (some keys implies after (keys.Key in Room)) } for 3 but 0 Int, 4 steps
+run { some Guest.holds and eventually no Room } for 3 but 0 Int, 4 steps
+run { some keys and eventually no Room } for 3 but 0 Int, 4 steps
+";
+
+#[test]
+fn fields_of_and_over_var_sigs_hold_members_of_each_state() {
+    for index in 0..3 {
+        solve(FIELDS, index, Status::NoCounterexample);
+    }
+    solve(FIELDS, 3, Status::Instance);
+    solve(FIELDS, 4, Status::NoInstance);
 }
