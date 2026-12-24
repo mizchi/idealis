@@ -840,7 +840,7 @@ impl IntegerValue {
             Some(&outside) if self.bits == 0 || outside < integers.decode(self.bits) => {
                 Item::Outside(outside)
             }
-            _ => Item::Code(self.bits & self.bits.wrapping_neg()),
+            _ => Item::Code(self.bits.isolate_lowest_one()),
         }
     }
 
