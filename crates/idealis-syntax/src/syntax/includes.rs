@@ -220,6 +220,12 @@ impl Alternative {
             result.value.clone_from(value);
         }
     }
+
+    /// The values that its own update assigns (#413).
+    fn updates(&self) -> impl Iterator<Item = &Expr> {
+        let own = self.update.iter().flat_map(|update| &update.assignments);
+        own.map(|(_, value)| value)
+    }
 }
 
 /// The arguments of an include by the parameter each stands for.
@@ -392,9 +398,10 @@ pub(super) fn results(
         if let Some(result) = &own.result {
             around.read(&result.value);
         }
-        let returns = clauses.alternatives(&name).iter();
-        for value in returns.filter_map(|one| one.returned.as_ref()) {
-            around.read(value);
+        for alternative in clauses.alternatives(&name) {
+            for value in alternative.returned.iter().chain(alternative.updates()) {
+                around.read(value);
+            }
         }
         let included = |includes: &mut dyn Iterator<Item = &Include>| -> BTreeMap<String, Expr> {
             includes
@@ -405,21 +412,20 @@ pub(super) fn results(
                 .collect()
         };
         let shared = included(&mut clauses.in_every_step(&name));
-        // One entry for each alternative that returns a value of its own.
+        // The results that each alternative has, and what it returns itself.
         let mut each = Vec::new();
         for alternative in clauses.alternatives(&name) {
-            let Some(value) = &alternative.returned else {
-                continue;
-            };
             let own = included(&mut clauses.header(&name).iter().chain(&alternative.includes));
-            let value = Rename::of(&own).copy(value);
-            // A value that reads a result twice doubles at each level.
-            super::inspect_expression(&value, &mut 0, 0, &mut BTreeSet::new())
-                .map_err(too_large(&name, Some(alternative.return_offset)))?;
-            each.push(value);
+            let value = (alternative.returned.as_ref()).map(|value| Rename::of(&own).copy(value));
+            if let Some(value) = &value {
+                // A value that reads a result twice doubles at each level.
+                super::inspect_expression(value, &mut 0, 0, &mut BTreeSet::new())
+                    .map_err(too_large(&name, Some(alternative.return_offset)))?;
+            }
+            each.push((own, value));
         }
         if let Some(result) = &mut actions[places[&name]].result {
-            if let Some(first) = each.first() {
+            if let Some((_, Some(first))) = each.first() {
                 result.value.clone_from(first);
             } else {
                 result.value = Rename::of(&shared).copy(&result.value);
@@ -427,11 +433,10 @@ pub(super) fn results(
                     .map_err(too_large(&name, None))?;
             }
         }
-        if !each.is_empty() {
-            let own = alternatives.get_mut(&name).into_iter().flatten();
-            for (alternative, value) in own.zip(each) {
-                alternative.returned = Some(value);
-            }
+        let own = alternatives.get_mut(&name).into_iter().flatten();
+        for (alternative, (results, value)) in own.zip(each) {
+            alternative.results = results;
+            alternative.returned = value;
         }
         results.insert(name, shared);
     }
@@ -814,7 +819,7 @@ impl Expander<'_> {
         let alternatives = self.clauses.alternatives(name);
         if alternatives.is_empty() {
             let offset = (self.clauses.header(name).first()).map(|include| include.offset);
-            let expanded = self.finish(name, own, shared, offset)?;
+            let expanded = self.finish(name, own, None, shared, offset)?;
             self.done.insert(name.to_owned(), expanded);
             return Ok(());
         }
@@ -829,7 +834,8 @@ impl Expander<'_> {
             for include in &alternative.includes {
                 self.include(name, include, &mut expanded)?;
             }
-            let mut expanded = self.finish(name, own, expanded, Some(alternative.offset))?;
+            let offset = Some(alternative.offset);
+            let mut expanded = self.finish(name, own, Some(alternative), expanded, offset)?;
             alternative.return_in(&mut expanded.action);
             self.done.insert(name.to_owned(), expanded);
             return Ok(());
@@ -855,7 +861,8 @@ impl Expander<'_> {
             for include in &alternative.includes {
                 self.include(name, include, &mut expanded)?;
             }
-            let mut expanded = self.finish(name, own, expanded, Some(alternative.offset))?;
+            let offset = Some(alternative.offset);
+            let mut expanded = self.finish(name, own, Some(alternative), expanded, offset)?;
             alternative.return_in(&mut expanded.action);
             // Alternatives that include the same behaviors are numbered in
             // the order written.
@@ -875,55 +882,78 @@ impl Expander<'_> {
         Ok(())
     }
 
-    /// Appends the behavior's own update and branches after the included ones.
+    /// Appends the update and branches of an alternative (#413), and those of
+    /// the behavior, after the included ones.
     fn finish(
         &self,
         name: &str,
         own: &Action,
+        alternative: Option<&Alternative>,
         mut expanded: Expanded,
         offset: Option<usize>,
     ) -> Result<Expanded, Failure> {
         let nothing = BTreeMap::new();
-        let results = self.results.get(name).unwrap_or(&nothing);
         let after: BTreeSet<String> = (expanded.action.assignments.iter())
             .map(|(var, _)| var.clone())
             .collect();
-        for (var, value) in &own.assignments {
-            let mut read = BTreeMap::new();
-            let free = Names::of(value).free;
-            for (result, value) in results.iter().filter(|(result, _)| free.contains(*result)) {
-                let value = result_in_update(value, &after, own).map_err(|state| {
-                    (
-                        Error::kind(format!(
-                            "{name}: {var} reads {result}, which reads {state} after the step, but {name} assigns {state} in the same update"
-                        )),
-                        offset,
-                    )
-                })?;
-                read.insert(result.clone(), value);
+        let apart = alternative.and_then(|one| Some((one.update.as_ref()?, &one.results)));
+        let shared = self.results.get(name).unwrap_or(&nothing);
+        let updates: Vec<(&[(String, Expr)], _, _)> = (apart.iter())
+            .map(|(update, results)| (update.assignments.as_slice(), *results, Some(update.offset)))
+            .chain([(own.assignments.as_slice(), shared, offset)])
+            .collect();
+        let assigned: BTreeSet<&String> = (updates.iter())
+            .flat_map(|(assignments, ..)| assignments.iter().map(|(var, _)| var))
+            .collect();
+        for (assignments, results, offset) in updates {
+            for (var, value) in assignments {
+                let mut read = BTreeMap::new();
+                let free = Names::of(value).free;
+                for (result, value) in results.iter().filter(|(result, _)| free.contains(*result)) {
+                    let value = result_in_update(value, &after, &assigned).map_err(|state| {
+                        (
+                            Error::kind(format!(
+                                "{name}: {var} reads {result}, which reads {state} after the step, but {name} assigns {state} in the same step"
+                            )),
+                            offset,
+                        )
+                    })?;
+                    read.insert(result.clone(), value);
+                }
+                let value = Rename::of(&read).copy(value);
+                let primes = primes(&value);
+                if let Some(read) = primes.difference(&after).next() {
+                    return Err((Error::kind(unassigned(name, read)), offset));
+                }
+                if (expanded.action.assignments.iter()).any(|(other, _)| other == var) {
+                    let (both, offset) = match apart {
+                        Some((update, _)) if !after.contains(var) => (
+                            ", in an alternative and in the update after the alternatives",
+                            Some(update.offset),
+                        ),
+                        _ => ("", offset),
+                    };
+                    let message = format!("{name}: {var} assigned twice{both}");
+                    return Err((Error::kind(message), offset));
+                }
+                if !primes.is_empty() {
+                    expanded.action.named.insert(var.clone(), value.clone());
+                }
+                expanded.action.assignments.push((var.clone(), value));
             }
-            let value = Rename::of(&read).copy(value);
-            let primes = primes(&value);
-            if let Some(read) = primes.difference(&after).next() {
-                return Err((Error::kind(unassigned(name, read)), offset));
-            }
-            if expanded
-                .action
-                .assignments
-                .iter()
-                .any(|(other, _)| other == var)
-            {
-                return Err((Error::kind(format!("{name}: {var} assigned twice")), offset));
-            }
-            if !primes.is_empty() {
-                expanded.action.named.insert(var.clone(), value.clone());
-            }
-            expanded.action.assignments.push((var.clone(), value));
         }
         put_assigned(&mut expanded.action).map_err(|error| (error, offset))?;
-        expanded
-            .branches
-            .extend(self.branches.get(name).into_iter().flatten().cloned());
+        // A conditional in a binding of the guard is one branch, also where
+        // both updates read it.
+        let mut branches: Vec<UpdateBranch> = Vec::new();
+        let alternative = apart.iter().flat_map(|(update, _)| &update.branches);
+        for branch in alternative.chain(self.branches.get(name).into_iter().flatten()) {
+            match (branches.iter_mut()).find(|other| other.offset == branch.offset) {
+                Some(other) => other.sites.extend(branch.sites.iter().cloned()),
+                None => branches.push(branch.clone()),
+            }
+        }
+        expanded.branches.extend(branches);
         expanded.branches.sort_by_key(|branch| branch.offset);
         Ok(expanded)
     }
@@ -1238,15 +1268,19 @@ fn primes(value: &Expr) -> BTreeSet<String> {
 
 /// The value of a result in an update (#404): `x'` in it is what the included
 /// updates assign to `x`, those in `after`, and the value it has where no
-/// update assigns it. The error is a variable that the update of `own`
+/// update assigns it. The error is a variable that the including behavior
 /// assigns itself.
-fn result_in_update(value: &Expr, after: &BTreeSet<String>, own: &Action) -> Result<Expr, String> {
+fn result_in_update(
+    value: &Expr,
+    after: &BTreeSet<String>,
+    assigned: &BTreeSet<&String>,
+) -> Result<Expr, String> {
     let mut values = BTreeMap::new();
     for var in primes(value) {
         let now = Expr::Name(var.clone());
         let read = if after.contains(&var) {
             Expr::At(Phase::After, Box::new(now))
-        } else if own.assignments.iter().any(|(other, _)| *other == var) {
+        } else if assigned.contains(&var) {
             return Err(var);
         } else {
             now

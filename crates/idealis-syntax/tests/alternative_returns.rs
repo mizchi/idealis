@@ -229,15 +229,11 @@ fn all_alternatives_return_or_none_does() {
     );
     rejects(
         &buy("{ }", "{ }", ""),
-        "buy: an alternative with { … } returns a value; write return in it",
+        "buy: an alternative with { … } has an update, a return or both; write one in it, or leave the braces out",
     );
     rejects(
         &buy("{ guard { gold > 0 } return pay.ok }", "", ""),
-        "buy: an alternative has only a return of its own; write its conditions in when { … }",
-    );
-    rejects(
-        &buy("{ update { refused = 0 } return pay.ok }", "", ""),
-        "buy: an alternative has only a return of its own; write one update after the alternatives, or include a behavior with this update",
+        "buy: an alternative has no guard of its own; write its conditions in when { … }",
     );
 }
 
@@ -252,7 +248,7 @@ fn a_return_reads_only_what_its_own_steps_include() {
             "return false }\n",
             "return false }\n    update { refused = if { pay.ok } then 0 else 1 }\n",
         ),
-        "pay.ok: an alternative includes pay, and all alternatives share the update and the return after them; return it in the alternative: includes pay(…) { return pay.ok }",
+        "pay.ok: an alternative includes pay, and all alternatives share the update and the return after them; read it in the update or the return of the alternative: includes pay(…) { return pay.ok }",
     );
     rejects(
         &buy("later", "false")
