@@ -1,0 +1,39 @@
+// Each of `take` and `put` changes one row of `count`. `move` includes both,
+// `trash` changes another row itself, under a condition, and `restock` changes
+// one in an alternative and one in every step (#416). by-hand.ideal writes
+// the rows of each step in one update.
+model Store {
+  enum Place = Shelf | Cart | Bin
+  var count: Place -> one Nat
+  var asked: one Bool
+  init { count = Place -> 1, asked = false }
+  behavior take(from: Place) {
+    guard { from.count > 0 }
+    update { count[from] = from.count - 1 }
+  }
+  behavior put(to: Place) {
+    guard { to.count < 2 }
+    update { count[to] = to.count + 1 }
+  }
+  behavior ask() { guard { asked = false } update { asked = true } }
+  behavior move(from: Place, to: Place) includes take(from), put(to) {
+    guard { from != to }
+  }
+  behavior trash() includes take(Cart) {
+    update { if { Bin.count < 2 } then { count[Bin] = Bin.count + 1 } }
+  }
+  behavior restock() {
+    guard { Cart.count < 2 }
+    when { Bin.count > 0 } includes ask() { update { count[Bin] = Bin.count - 1 } }
+    or when { Bin.count = 0 } includes take(Shelf)
+    update { count[Cart] = Cart.count + 1 }
+  }
+  transition MovesOne on move { from.after(count) = from.count - 1 and to.after(count) = to.count + 1 }
+  transition OthersStay on move { Bin in from + to or Bin.after(count) = Bin.count }
+  transition TakesOne on trash { Cart.after(count) = Cart.count - 1 }
+  transition BinFills expect violated on trash { Bin.after(count) = Bin.count + 1 }
+  transition CartFills on restock { Cart.after(count) = Cart.count + 1 }
+  invariant Few { Shelf.count <= 2 and Bin.count <= 2 }
+  reachable AllInCart { Cart.count = 2 and Shelf.count = 0 and Bin.count = 0 }
+  scope Int = 0..2
+}

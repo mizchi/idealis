@@ -29,7 +29,7 @@
 //! behavior: they run only through `includes`.
 use super::operators::Names;
 use super::{
-    Action, Alternative, Error, Expr, FairnessKind, Formula, Include, Int, Model, Phase, walk,
+    Action, Alternative, Error, Expr, FairnessKind, Formula, Include, Int, Model, Phase, rows, walk,
 };
 use crate::UpdateBranch;
 use std::collections::{BTreeMap, BTreeSet};
@@ -41,8 +41,8 @@ pub(super) struct Expansion {
     /// they are no longer steps.
     pub included: BTreeSet<String>,
     /// For each including behavior, the variables an included update
-    /// assigns and the behavior whose update it is.
-    pub writers: BTreeMap<String, BTreeMap<String, String>>,
+    /// assigns and the behaviors whose updates do.
+    pub writers: BTreeMap<String, BTreeMap<String, BTreeSet<String>>>,
     /// The actions of each behavior with alternatives, in source order.
     pub alternatives: BTreeMap<String, Vec<String>>,
 }
@@ -479,8 +479,10 @@ fn result_of(
 #[derive(Clone)]
 struct Expanded {
     action: Action,
-    writers: BTreeMap<String, String>,
+    writers: BTreeMap<String, BTreeSet<String>>,
     branches: Vec<UpdateBranch>,
+    /// The relations of which it assigns rows and nothing else (#416).
+    rows: BTreeSet<String>,
     /// Every behavior this one includes, directly or through another, with
     /// the arguments it receives in terms of this behavior's parameters
     /// (#311): one entry per include.
@@ -497,6 +499,11 @@ struct Expander<'a> {
     branches: &'a BTreeMap<String, Vec<UpdateBranch>>,
     /// What the bindings of each shared update read as `x'` (#417).
     primed: &'a BTreeMap<String, super::PrimedBindings>,
+    /// The relations of which each shared update changes rows (#416).
+    rows: &'a BTreeMap<String, BTreeSet<String>>,
+    /// Those in which two values for one key break the declaration, so that
+    /// several parts of a step may each change a row.
+    one_per_key: BTreeSet<&'a str>,
     done: BTreeMap<String, Expanded>,
     split: BTreeMap<String, Vec<Expanded>>,
 }
@@ -525,6 +532,7 @@ pub(super) fn expand(
         guard_names,
         update_branches,
         primed,
+        rows,
         named: declared,
         ..
     } = locations;
@@ -564,6 +572,11 @@ pub(super) fn expand(
         guard_names,
         branches: update_branches,
         primed,
+        rows,
+        one_per_key: (snapshot.relations.iter())
+            .filter(|relation| super::one_per_key(&relation.shape))
+            .map(|relation| relation.name.as_str())
+            .collect(),
         done: BTreeMap::new(),
         split: BTreeMap::new(),
     };
@@ -827,6 +840,7 @@ impl Expander<'_> {
             },
             writers: BTreeMap::new(),
             branches: Vec::new(),
+            rows: BTreeSet::new(),
             contains: Vec::new(),
         };
         for include in self.clauses.header(name) {
@@ -921,15 +935,36 @@ impl Expander<'_> {
                 return Err((Error::kind(unassigned(name, var)), Some(*offset)));
             }
         }
-        let shared = self.results.get(name).unwrap_or(&nothing);
-        let updates: Vec<(&[(String, Expr)], _, _)> = (apart.iter())
-            .map(|(update, results)| (update.assignments.as_slice(), *results, Some(update.offset)))
-            .chain([(own.assignments.as_slice(), shared, offset)])
+        let (no_rows, no_branches) = (BTreeSet::new(), Vec::new());
+        let own = Written {
+            assignments: &own.assignments,
+            results: self.results.get(name).unwrap_or(&nothing),
+            branches: self.branches.get(name).unwrap_or(&no_branches),
+            rows: self.rows.get(name).unwrap_or(&no_rows),
+            offset,
+        };
+        let updates: Vec<Written> = (apart.iter())
+            .map(|(update, results)| Written {
+                assignments: &update.assignments,
+                results,
+                branches: &update.branches,
+                rows: &update.rows,
+                offset: Some(update.offset),
+            })
+            .chain([own])
             .collect();
         let assigned: BTreeSet<&String> = (updates.iter())
-            .flat_map(|(assignments, ..)| assignments.iter().map(|(var, _)| var))
+            .flat_map(|update| update.assignments.iter().map(|(var, _)| var))
             .collect();
-        for (assignments, results, offset) in updates {
+        for update in updates {
+            let Written {
+                assignments,
+                results,
+                rows,
+                offset,
+                ..
+            } = update;
+            let mut branches = update.branches.clone();
             for (var, value) in assignments {
                 let mut read = BTreeMap::new();
                 let free = Names::of(value).free;
@@ -949,37 +984,79 @@ impl Expander<'_> {
                 if let Some(read) = primes.difference(&after).next() {
                     return Err((Error::kind(unassigned(name, read)), offset));
                 }
-                if (expanded.action.assignments.iter()).any(|(other, _)| other == var) {
-                    let (both, offset) = match apart {
-                        Some((update, _)) if !after.contains(var) => (
-                            ", in an alternative and in the update after the alternatives",
-                            Some(update.offset),
-                        ),
-                        _ => ("", offset),
-                    };
-                    let message = format!("{name}: {var} assigned twice{both}");
-                    return Err((Error::kind(message), offset));
+                let part = Part {
+                    var,
+                    value,
+                    only_rows: rows.contains(var),
+                };
+                self.assign(part, &mut branches, &mut expanded)
+                    .map_err(|refused| {
+                        let (both, offset) = match apart {
+                            Some((update, _)) if !after.contains(var) => (
+                                ", in an alternative and in the update after the alternatives",
+                                Some(update.offset),
+                            ),
+                            _ => ("", offset),
+                        };
+                        (Error::kind(refused.message(name, var, both)), offset)
+                    })?;
+                // A row beside those of an included behavior.
+                if let Some(writers) = expanded.writers.get_mut(var) {
+                    writers.insert(name.to_owned());
                 }
-                if !primes.is_empty() {
-                    expanded.action.named.insert(var.clone(), value.clone());
-                }
-                expanded.action.assignments.push((var.clone(), value));
             }
+            join_branches(&mut expanded.branches, branches);
         }
         put_assigned(&mut expanded.action).map_err(|error| (error, offset))?;
-        // A conditional in a binding of the guard is one branch, also where
-        // both updates read it.
-        let mut branches: Vec<UpdateBranch> = Vec::new();
-        let alternative = apart.iter().flat_map(|(update, _)| &update.branches);
-        for branch in alternative.chain(self.branches.get(name).into_iter().flatten()) {
-            match (branches.iter_mut()).find(|other| other.offset == branch.offset) {
-                Some(other) => other.sites.extend(branch.sites.iter().cloned()),
-                None => branches.push(branch.clone()),
-            }
-        }
-        expanded.branches.extend(branches);
         expanded.branches.sort_by_key(|branch| branch.offset);
         Ok(expanded)
+    }
+
+    /// Adds an assignment, which may read `x'`, to what a step does so far.
+    /// `branches` are those of the update that made it.
+    fn assign(
+        &self,
+        part: Part,
+        branches: &mut [UpdateBranch],
+        into: &mut Expanded,
+    ) -> Result<(), Refused> {
+        let Part {
+            var,
+            mut value,
+            only_rows,
+        } = part;
+        let action = &mut into.action;
+        match (action.assignments.iter()).position(|(other, _)| other == var) {
+            None => {
+                action.assignments.push((var.clone(), value.clone()));
+                if only_rows {
+                    into.rows.insert(var.clone());
+                }
+            }
+            Some(at) => {
+                let both = [into.rows.contains(var), only_rows];
+                if both != [true, true] || !self.one_per_key.contains(var.as_str()) {
+                    return Err(Refused::Twice(both));
+                }
+                // It holds each `x'` until `finish` puts the values there.
+                let before = std::mem::replace(&mut action.assignments[at].1, Expr::None);
+                let combined = rows::Combined::new(var, [before, value]);
+                super::inspect_expression(&combined.value, &mut 0, 0, &mut BTreeSet::new())
+                    .map_err(|_| Refused::Size)?;
+                for branch in &mut into.branches {
+                    combined.move_branch(0, branch);
+                }
+                for branch in branches {
+                    combined.move_branch(1, branch);
+                }
+                value = combined.value;
+                action.assignments[at].1.clone_from(&value);
+            }
+        }
+        if !primes(&value).is_empty() {
+            action.named.insert(var.clone(), value);
+        }
+        Ok(())
     }
 
     /// Conjoins one included behavior, its arguments in place of its
@@ -1046,31 +1123,23 @@ impl Expander<'_> {
             super::inspect_formula(&guard, &mut nodes, 0, &mut names).map_err(limit)?;
             into.action.guards.push(guard);
         }
+        let mut branches = included.branches.clone();
         for (var, value) in &included.action.assignments {
             let mut value = written(var, value).clone();
             rename.expr(&mut value).map_err(bound)?;
             super::inspect_expression(&value, &mut nodes, 0, &mut names).map_err(limit)?;
-            if into
-                .action
-                .assignments
-                .iter()
-                .any(|(other, _)| other == var)
-            {
-                return Err(at(format!("{name}: {var} assigned twice")));
-            }
-            // `finish` puts what the step assigns in the place of `x'`.
-            if included.action.named.contains_key(var) {
-                into.action.named.insert(var.clone(), value.clone());
-            }
-            into.action.assignments.push((var.clone(), value));
-            let writer = included
-                .writers
-                .get(var)
-                .cloned()
-                .unwrap_or_else(|| target.to_owned());
-            into.writers.insert(var.clone(), writer);
+            let part = Part {
+                var,
+                value,
+                only_rows: included.rows.contains(var),
+            };
+            self.assign(part, &mut branches, into)
+                .map_err(|refused| at(refused.message(name, var, "")))?;
+            let writers = (included.writers.get(var).cloned())
+                .unwrap_or_else(|| BTreeSet::from([target.to_owned()]));
+            (into.writers.entry(var.clone()).or_default()).extend(writers);
         }
-        into.branches.extend(included.branches.iter().cloned());
+        join_branches(&mut into.branches, branches);
         let compose = Rename::of(&substitution);
         let mut contains = vec![(target.to_owned(), substitution.clone())];
         for (behavior, arguments) in &included.contains {
@@ -1082,6 +1151,63 @@ impl Expander<'_> {
         }
         into.contains.extend(contains);
         Ok(())
+    }
+}
+
+/// An update of a behavior, its own or that of one alternative, as the parts
+/// of the source it comes from hold it.
+struct Written<'a> {
+    assignments: &'a [(String, Expr)],
+    /// The results of included behaviors that it may read.
+    results: &'a BTreeMap<String, Expr>,
+    branches: &'a Vec<UpdateBranch>,
+    /// The relations of which it changes rows.
+    rows: &'a BTreeSet<String>,
+    /// Where its errors are.
+    offset: Option<usize>,
+}
+
+/// One assignment of an update that joins a step.
+struct Part<'a> {
+    var: &'a String,
+    value: Expr,
+    /// Whether it changes rows of `var` and nothing else.
+    only_rows: bool,
+}
+
+/// Why an assignment cannot join the one a step already has.
+enum Refused {
+    /// Whether the one there and the other are of rows.
+    Twice([bool; 2]),
+    Size,
+}
+
+impl Refused {
+    /// `both` says where the two are.
+    fn message(&self, name: &str, var: &str, both: &str) -> String {
+        match self {
+            Self::Twice(rows) => {
+                format!(
+                    "{name}: {var} assigned twice{both}{}",
+                    rows::uncombined(*rows)
+                )
+            }
+            Self::Size => format!(
+                "{name}: the rows of {var} that the step changes exceed the declaration size limit"
+            ),
+        }
+    }
+}
+
+/// Adds the branches of an update to those of a step. One conditional of the
+/// source is one branch: a binding of the guard that two updates read, or an
+/// update that the step includes twice (#416).
+fn join_branches(branches: &mut Vec<UpdateBranch>, others: Vec<UpdateBranch>) {
+    for branch in others {
+        match (branches.iter_mut()).find(|other| other.offset == branch.offset) {
+            Some(other) => other.sites.extend(branch.sites),
+            None => branches.push(branch),
+        }
     }
 }
 
@@ -1396,8 +1522,10 @@ pub(super) fn put_assigned(action: &mut Action) -> Result<(), Error> {
         let Some(var) = ready else {
             let left: Vec<&str> = waiting.keys().map(|var| var.as_str()).collect();
             let reads = match left.as_slice() {
-                [_] => "reads its own value after the step",
-                _ => "read each other's value after the step",
+                [var] => format!(
+                    "reads its own value after the step; {var} without ' is the value before it"
+                ),
+                _ => "read each other's value after the step".into(),
             };
             return Err(Error::kind(format!(
                 "{name}: {} {reads}",

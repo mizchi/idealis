@@ -203,7 +203,8 @@ pub enum Expr {
     /// `r[k] = e` in an update as parsed (#318), removed by type checking:
     /// the relation and each key with its new row, which become
     /// `withoutKeys(r, k) + k -> e`. Rows of one block are one assignment
-    /// (plan 0172): `withoutKeys(r, k1 + k2) + k1 -> e1 + k2 -> e2`.
+    /// (plan 0172): `withoutKeys(r, k1 + k2) + k1 -> e1 + k2 -> e2`. No rows
+    /// are the arm of a conditional that leaves the relation as it is.
     #[doc(hidden)]
     Row(String, Vec<(Expr, Expr)>),
     /// `match e { A | B => v, C(x) => w }` as parsed (#396), removed by type
@@ -1615,6 +1616,8 @@ struct Locations {
     binding_branches: BTreeMap<String, BTreeMap<String, Vec<BindingBranch>>>,
     /// What the bindings of each behavior's update read as `x'`.
     primed: BTreeMap<String, PrimedBindings>,
+    /// The relations of which each behavior's update changes rows (#416).
+    rows: BTreeMap<String, BTreeSet<String>>,
     /// Conditionals in guard bindings (#282), branches of the update that
     /// reads them.
     guard_binding_branches: BTreeMap<String, BTreeMap<String, Vec<BindingBranch>>>,
@@ -1758,6 +1761,8 @@ struct Update {
     branches: Vec<crate::UpdateBranch>,
     /// What its bindings read as `x'`, once it is checked.
     primed: PrimedBindings,
+    /// The relations of which it changes rows, once it is checked.
+    rows: BTreeSet<String>,
     /// The size its expansion may take.
     remaining: usize,
     offset: usize,
@@ -1790,7 +1795,7 @@ fn record_binding_sites<'a>(
     checked: &Expr,
     definitions: &BTreeMap<&str, &'a Expr>,
     bindings: &mut BTreeMap<String, Vec<BindingBranch>>,
-    assignment: &str,
+    assignment: (&str, Option<(&rows::Combined, usize)>),
     path: &mut Vec<usize>,
 ) {
     // A source binding may be an alias of an earlier binding. Resolve
@@ -1803,7 +1808,11 @@ fn record_binding_sites<'a>(
             for entry in branches {
                 let mut site = path.clone();
                 site.extend(&entry.path);
-                entry.branch.sites.push((assignment.to_owned(), site));
+                let (var, part) = assignment;
+                if let Some((combined, part)) = part {
+                    site = combined.place(part, &site);
+                }
+                entry.branch.sites.push((var.to_owned(), site));
             }
         }
         source = value;
@@ -1863,6 +1872,41 @@ fn record_binding_sites<'a>(
         record_binding_sites(source, checked, definitions, bindings, assignment, path);
         path.pop();
     }
+}
+
+/// What a conditional assigns, from what each of its arms does: each variable
+/// with its value in every arm, the present one where an arm gives none. A
+/// relation whose rows an arm changes in several parts is there for each part.
+fn assigned_in_arms(
+    arms: impl IntoIterator<Item = Vec<(String, Expr)>>,
+) -> Result<Vec<(String, Vec<Expr>)>, Error> {
+    let mut targets = BTreeMap::<String, Vec<Vec<Expr>>>::new();
+    let mut count = 0;
+    for arm in arms {
+        for (target, value) in arm {
+            let values = targets.entry(target.clone()).or_default();
+            values.resize(count + 1, Vec::new());
+            let own = &mut values[count];
+            own.push(value);
+            if own.len() > 1 && !own.iter().all(rows::only) {
+                return Err(Error::kind(format!("duplicate update of {target}")));
+            }
+        }
+        count += 1;
+    }
+    let mut assigned = Vec::new();
+    for (target, mut arms) in targets {
+        arms.resize(count, Vec::new());
+        for part in 0..arms.iter().map(Vec::len).max().unwrap_or(0) {
+            let values: Vec<Option<&Expr>> = arms.iter().map(|arm| arm.get(part)).collect();
+            let unchanged = rows::unchanged(&target, values.iter().copied());
+            let values = (values.into_iter())
+                .map(|value| value.unwrap_or(&unchanged).clone())
+                .collect();
+            assigned.push((target.clone(), values));
+        }
+    }
+    Ok(assigned)
 }
 
 struct ValueBranches<'a> {
@@ -1955,6 +1999,7 @@ impl Locations {
 mod constants;
 mod includes;
 mod operators;
+mod rows;
 pub(crate) mod specification;
 pub(crate) mod vocabulary;
 pub mod walk;
@@ -3739,6 +3784,7 @@ impl Parser {
             assignments,
             branches,
             primed: Vec::new(),
+            rows: BTreeSet::new(),
             remaining: MAX_NODES - self.nodes,
             offset,
         })
@@ -3848,35 +3894,46 @@ impl Parser {
         branches: &mut Vec<crate::UpdateBranch>,
     ) -> Result<Vec<(String, Expr)>, Error> {
         let mut assignments: Vec<(String, Expr)> = Vec::new();
-        // The row assignments of this block, by relation.
-        let mut rows: BTreeMap<String, usize> = BTreeMap::new();
+        // The row assignments of this block that stand in no conditional, by
+        // relation, and which part each is of those the block assigns it.
+        let mut rows: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+        let block = branches.len();
         while !self.take("}") {
-            if self.peek() == "if" && self.peek_at(1) == "{" {
+            let first_branch = branches.len();
+            let part = |var: &str| assignments.iter().filter(|(other, _)| other == var).count();
+            let conditional = self.peek() == "if" && self.peek_at(1) == "{";
+            if conditional || self.starts_match() {
                 self.enter()?;
-                let group = self.conditional_updates(ancestors, branches);
+                let group = if conditional {
+                    self.conditional_updates(ancestors, branches)
+                } else {
+                    self.matched_updates(ancestors, branches)
+                };
                 self.depth -= 1;
-                assignments.extend(group?);
-            } else if self.starts_match() {
-                self.enter()?;
-                let group = self.matched_updates(ancestors, branches);
-                self.depth -= 1;
-                assignments.extend(group?);
+                let group = group?;
+                for branch in &mut branches[first_branch..] {
+                    branch.part += part(&branch.assignee);
+                }
+                assignments.extend(group);
             } else {
-                let first_branch = branches.len();
                 let (var, value) = self.assignment(false, ancestors, branches)?;
                 let earlier = rows.get(&var).copied();
+                let part = earlier.map_or_else(|| part(&var), |(_, part)| part);
+                for branch in &mut branches[first_branch..] {
+                    branch.part = part;
+                }
                 match (value, earlier) {
                     // A second row of the relation in this block joins the
                     // first assignment (plan 0172). Its rows move one left
                     // operand down, so their conditionals' paths gain a 0.
-                    (Expr::Row(_, mut new), Some(index)) => {
+                    (Expr::Row(_, mut new), Some((index, _))) => {
                         let Expr::Row(_, rows) = &mut assignments[index].1 else {
                             unreachable!("rows index a row assignment")
                         };
                         let depth = ancestors.len();
-                        for branch in &mut branches[..first_branch] {
-                            for (assignee, path) in &mut branch.sites {
-                                if *assignee == var && path.len() > depth {
+                        for branch in &mut branches[block..first_branch] {
+                            if branch.assignee == var && branch.part == part {
+                                for (_, path) in &mut branch.sites {
                                     path.insert(depth, 0);
                                 }
                             }
@@ -3885,7 +3942,7 @@ impl Parser {
                     }
                     (value, _) => {
                         if matches!(value, Expr::Row(..)) {
-                            rows.insert(var.clone(), assignments.len());
+                            rows.insert(var.clone(), (assignments.len(), part));
                         }
                         assignments.push((var, value));
                     }
@@ -3940,16 +3997,8 @@ impl Parser {
             } else {
                 (Vec::new(), None)
             };
-        let mut pairs = BTreeMap::<String, [Option<Expr>; 2]>::new();
-        for (index, branch) in [yes, no].into_iter().enumerate() {
-            for (target, value) in branch {
-                let field = &mut pairs.entry(target.clone()).or_default()[index];
-                if field.replace(value).is_some() {
-                    return Err(Error::kind(format!("duplicate update of {target}")));
-                }
-            }
-        }
-        let Some(assignee) = pairs.keys().next() else {
+        let pairs = assigned_in_arms([yes, no])?;
+        let Some((assignee, _)) = pairs.first() else {
             return Err(Error::syntax("conditional update needs an assignment"));
         };
         if self.track_locations {
@@ -3957,6 +4006,7 @@ impl Parser {
                 offset,
                 assignee: assignee.clone(),
                 ancestors: ancestors.clone(),
+                part: 0,
                 sites: Vec::new(),
                 binding: false,
                 value_conditional: false,
@@ -3968,13 +4018,9 @@ impl Parser {
         self.charge_nodes((condition_nodes + 3).saturating_mul(pairs.len()))?;
         Ok(pairs
             .into_iter()
-            .map(|(target, [yes, no])| {
-                let prior = || Expr::Name(target.clone());
-                let value = Expr::If(
-                    Box::new(condition.clone()),
-                    Box::new(yes.unwrap_or_else(prior)),
-                    Box::new(no.unwrap_or_else(prior)),
-                );
+            .map(|(target, values)| {
+                let [yes, no] = <[Expr; 2]>::try_from(values).expect("a value for each arm");
+                let value = Expr::If(Box::new(condition.clone()), Box::new(yes), Box::new(no));
                 (target, value)
             })
             .collect())
@@ -4126,6 +4172,7 @@ impl Parser {
                     offset: arms[index].0,
                     assignee: assignee.to_owned(),
                     ancestors,
+                    part: 0,
                     sites: Vec::new(),
                     binding: false,
                     value_conditional: false,
@@ -4148,7 +4195,7 @@ impl Parser {
         let subject_nodes = self.nodes - start;
         let mut arms = Vec::new();
         let mut heads = Vec::new();
-        let mut targets = BTreeMap::<String, Vec<Option<Expr>>>::new();
+        let mut updates = Vec::new();
         let depth = ancestors.len();
         while !self.take("}") {
             let first = self.locations.binders.len();
@@ -4162,19 +4209,14 @@ impl Parser {
             }
             let values = self.update_assignments(ancestors, branches);
             ancestors.truncate(depth);
-            for (target, value) in values? {
-                let values = targets.entry(target.clone()).or_default();
-                values.resize(index + 1, None);
-                if values[index].replace(value).is_some() {
-                    return Err(Error::kind(format!("duplicate update of {target}")));
-                }
-            }
+            updates.push(values?);
             self.close_scopes(first);
             arms.push((cases, payload));
             heads.push((offset, reason));
             self.take(",");
         }
-        let Some(assignee) = targets.keys().next() else {
+        let targets = assigned_in_arms(updates)?;
+        let Some((assignee, _)) = targets.first() else {
             return Err(Error::syntax("match in an update needs an assignment"));
         };
         let recorded = Self::match_branches(assignee, ancestors, heads)?;
@@ -4188,15 +4230,14 @@ impl Parser {
         )?;
         Ok(targets
             .into_iter()
-            .map(|(target, mut values)| {
-                values.resize(arms.len(), None);
+            .map(|(target, values)| {
                 let arms = arms
                     .iter()
                     .zip(values)
                     .map(|((cases, payload), value)| MatchArm {
                         cases: cases.clone(),
                         payload: payload.clone(),
-                        value: value.unwrap_or_else(|| Expr::Name(target.clone())),
+                        value,
                     })
                     .collect();
                 (target, Expr::Match(Box::new(subject.clone()), arms))
@@ -5801,24 +5842,7 @@ impl Checker<'_> {
         let relation = relation.clone();
         let rows = std::mem::take(rows);
         let count = rows.len();
-        let keys = rows
-            .iter()
-            .map(|(key, _)| key.clone())
-            .reduce(|left, right| Expr::Binary(SetOp::Union, Box::new(left), Box::new(right)))
-            .expect("a row assignment has a row");
-        let mut lowered = Expr::Binary(
-            SetOp::WithoutKeys,
-            Box::new(Expr::Name(relation.clone())),
-            Box::new(keys),
-        );
-        for (key, value) in rows {
-            lowered = Expr::Binary(
-                SetOp::Union,
-                Box::new(lowered),
-                Box::new(Expr::Binary(SetOp::Product, Box::new(key), Box::new(value))),
-            );
-        }
-        *expression = lowered;
+        *expression = rows::lowered(&relation, rows);
         let ty = self.expecting(expression, &expected, bound, vars)?;
         let mut union = &*expression;
         for _ in 0..count {
@@ -11087,15 +11111,14 @@ fn check_in(
                 let mut bindings = guard_branches.clone().unwrap_or_default();
                 bindings.append(&mut update.binding_branches);
                 locations.current.set(Some(update.offset));
-                let (branches, primed) = guard.update(
+                (update.primed, update.rows) = guard.update(
                     &checker,
                     &mut own,
                     own_definitions.clone(),
                     bindings,
+                    &mut update.branches,
                     &locations.current,
                 )?;
-                update.branches.extend(branches);
-                update.primed = primed;
                 update.assignments = own.assignments;
             }
             if let (Some(value), Some(result)) = (&mut alternative.returned, &written.result) {
@@ -11145,18 +11168,23 @@ fn check_in(
                 .remove(&action.name)
                 .unwrap_or_default(),
         );
-        let (branches, primed) =
-            guard.update(&checker, written, definitions, bindings, &locations.current)?;
+        let mut branches = (locations.update_branches.remove(&action.name)).unwrap_or_default();
+        let (primed, rows) = guard.update(
+            &checker,
+            written,
+            definitions,
+            bindings,
+            &mut branches,
+            &locations.current,
+        )?;
         if !primed.is_empty() {
             locations.primed.insert(action.name.clone(), primed);
         }
+        if !rows.is_empty() {
+            locations.rows.insert(action.name.clone(), rows);
+        }
         if !branches.is_empty() {
-            let all = locations
-                .update_branches
-                .entry(action.name.clone())
-                .or_default();
-            all.extend(branches);
-            all.sort_by_key(|branch| branch.offset);
+            (locations.update_branches).insert(action.name.clone(), branches);
         }
     }
     alternatives_agree(&target.actions)?;
@@ -11473,16 +11501,18 @@ impl Guarded<'_> {
     /// does or that of one alternative (#413). `bindings` holds the
     /// conditionals in its bindings and in those of the guard: each is a
     /// branch of the update that reads it, and aliases may cross from the
-    /// update's bindings to the guard's. Gives those branches, and what the
-    /// update's bindings read as `x'`.
+    /// update's bindings to the guard's. Those join `branches`, the ones in
+    /// the assignments. Gives what the update's bindings read as `x'`, and
+    /// the relations of which it changes rows.
     fn update(
         &self,
         checker: &Checker,
         written: &mut Action,
         definitions: Option<LocalDefinitions>,
         mut bindings: BTreeMap<String, Vec<BindingBranch>>,
+        branches: &mut Vec<crate::UpdateBranch>,
         current: &Cell<Option<usize>>,
-    ) -> Result<(Vec<crate::UpdateBranch>, PrimedBindings), Error> {
+    ) -> Result<(PrimedBindings, BTreeSet<String>), Error> {
         let (model, bound) = (checker.model, self.bound);
         let source = if bindings.is_empty() {
             Vec::new()
@@ -11514,7 +11544,8 @@ impl Guarded<'_> {
         if !locals.is_empty() {
             checker.local_bindings = Some(((&locals, &remaining), BindingSite::Update));
         }
-        let mut assigned = BTreeSet::new();
+        // How often each is assigned, and whether only its rows are.
+        let mut assigned: BTreeMap<String, (usize, bool)> = BTreeMap::new();
         for (var, value) in written.assignments.iter_mut() {
             let var = &*var;
             let named = written.named.get_mut(var);
@@ -11524,21 +11555,21 @@ impl Guarded<'_> {
                 .relation(var)
                 .filter(|relation| relation.var)
                 .ok_or_else(|| Error::kind(format!("{}: {var} is not a var", written.name)))?;
+            let entry = assigned.entry(var.clone()).or_insert((0, true));
+            entry.0 += 1;
+            entry.1 &= rows::only(value);
+            let (times, only_rows) = *entry;
             // Keys that meet with different values leave two rows, which only
             // a `one` or `lone` right side reports; a `set` would merge them
             // without notice (plan 0172, the user's decision).
-            let merged_rows = matches!(value, Expr::Row(_, rows) if rows.len() > 1)
-                && !matches!(
-                    relation.shape,
-                    Shape::Binary {
-                        mult: Mult::One | Mult::Lone,
-                        ..
-                    }
-                );
-            if !assigned.insert(var) || merged_rows {
+            let combined = only_rows && one_per_key(&relation.shape);
+            if times > 1 && !combined || rows::several(value) && !one_per_key(&relation.shape) {
                 // Readers wrote `r[k1] = …` and `r[k2] = …` for two rows
                 // (plan 0172, round 3); one assignment can change both.
                 let hint = match relation.shape {
+                    Shape::Binary { .. } if one_per_key(&relation.shape) => format!(
+                        ": assign it once, or assign only rows of it, {var}[k1] = new1  {var}[k2] = new2"
+                    ),
                     Shape::Binary { .. } => format!(
                         ": assign it once; to change two rows, write {var} = {var} - (k1 -> old1 + k2 -> old2) + (k1 -> new1 + k2 -> new2)"
                     ),
@@ -11579,29 +11610,74 @@ impl Guarded<'_> {
                 binding_value_nodes(value, "update expression")?;
             }
         }
+        // The relations assigned in several parts, all of them rows.
+        let combined: BTreeMap<String, rows::Combined> = (assigned.iter())
+            .filter(|(_, (times, _))| *times > 1)
+            .map(|(var, _)| {
+                let parts = written.assignments.iter().filter(|(other, _)| other == var);
+                let parts = parts.map(|(_, value)| value.clone());
+                (var.clone(), rows::Combined::new(var, parts))
+            })
+            .collect();
+        for branch in &mut *branches {
+            if let Some(combined) = combined.get(&branch.assignee) {
+                combined.move_branch(branch.part, branch);
+            }
+        }
         if !bindings.is_empty() {
             let definitions = source_definitions
                 .iter()
                 .map(|(name, expression)| (name.as_str(), expression))
                 .collect();
+            let mut parts: BTreeMap<&String, usize> = BTreeMap::new();
             for ((name, source), (_, checked)) in source.iter().zip(&written.assignments) {
+                let part = parts.entry(name).or_default();
+                let place = combined.get(name).map(|combined| (combined, *part));
+                *part += 1;
                 record_binding_sites(
                     source,
                     checked,
                     &definitions,
                     &mut bindings,
-                    name,
+                    (name, place),
                     &mut Vec::new(),
                 );
             }
         }
-        let mut branches: Vec<crate::UpdateBranch> = (bindings.into_values().flatten())
-            .map(|entry| entry.branch)
-            .filter(|branch| !branch.sites.is_empty())
-            .collect();
+        for (var, combined) in combined {
+            binding_value_nodes(&combined.value, "update expression")?;
+            let mut values = Some(combined.value);
+            written.assignments.retain_mut(|(other, value)| {
+                if *other != var {
+                    return true;
+                }
+                // The first of them is there for all.
+                values.take().map(|combined| *value = combined).is_some()
+            });
+        }
+        branches.extend(
+            (bindings.into_values().flatten())
+                .map(|entry| entry.branch)
+                .filter(|branch| !branch.sites.is_empty()),
+        );
         branches.sort_by_key(|branch| branch.offset);
-        Ok((branches, primed))
+        let rows = (assigned.into_iter())
+            .filter(|(_, (_, only_rows))| *only_rows)
+            .map(|(var, _)| var)
+            .collect();
+        Ok((primed, rows))
     }
+}
+
+/// Whether two values for one key of the relation break its declaration.
+fn one_per_key(shape: &Shape) -> bool {
+    matches!(
+        shape,
+        Shape::Binary {
+            mult: Mult::One | Mult::Lone,
+            ..
+        }
+    )
 }
 
 /// Adds the parts of a guard that `Checker::assume` learns from.
