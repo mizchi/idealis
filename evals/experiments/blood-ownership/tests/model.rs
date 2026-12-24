@@ -154,3 +154,20 @@ fn the_model_agrees_with_the_recorded_verdicts() {
     }
     assert!(refused > 0 && accepted > 0);
 }
+
+/// Three kinds of safe programs that both checkers refuse: rule 9 above, a
+/// condition the checker does not follow, and a copy of a stale view.
+#[test]
+fn a_safe_program_can_be_refused() {
+    let mut oracle = Oracle::new("blood").unwrap();
+    let mut memory = Oracle::new("memory").unwrap();
+    for (program, rule) in [
+        (["takeMaybe S", "writeMaybe S", "read S"], "UseAfterMove"),
+        (["borrow V S", "write S", "rebind V W"], "LiveView"),
+    ] {
+        let program = program.map(String::from);
+        assert!(!memory.judge(&program).unwrap().hazard);
+        let refused = oracle.judge(&program).unwrap().refused;
+        assert_eq!(refused.as_deref(), Some(rule));
+    }
+}

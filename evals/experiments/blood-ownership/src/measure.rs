@@ -137,11 +137,8 @@ fn judge_all(
 /// What `idealis-check` says of every configuration, with its own checker and
 /// not the evaluator the programs are judged with.
 fn check_model(checker: &Path) -> Result<Vec<Value>, String> {
-    let configs: Vec<&str> = ["blood"]
-        .into_iter()
-        .chain(VARIANTS)
-        .chain(["memory"])
-        .collect();
+    // The slowest first, so that none of them is left running alone.
+    let configs: Vec<&str> = ["memory", "blood"].into_iter().chain(VARIANTS).collect();
     let answers = parallel(&configs, |config| {
         let started = Instant::now();
         let output = Command::new(checker)
@@ -184,6 +181,8 @@ fn compare(blood: &Blood, programs: &[Program], private: &mut Vec<Value>) -> Res
     let mut mismatches: BTreeMap<(bool, String, String), Vec<&Program>> = BTreeMap::new();
     let mut other = Vec::new();
     let mut dangerous_accepted = 0;
+    let (mut codes_differ, mut second_cause) = (0, 0);
+    let mut safely_refused: BTreeMap<(String, bool), Vec<&Program>> = BTreeMap::new();
     let (model, memory) = (&judged["blood"].0, &judged["memory"].0);
     for (index, program) in programs.iter().enumerate() {
         let hazard = memory[index].hazard;
@@ -213,6 +212,24 @@ fn compare(blood: &Blood, programs: &[Program], private: &mut Vec<Value>) -> Res
             let group = (hazard, rule.unwrap_or("accepted".into()), found.clone());
             mismatches.entry(group).or_default().push(program);
         }
+        if let Some(rule) = &model[index].refused {
+            if refused && expected != found {
+                codes_differ += 1;
+                // Without the rule the model named, is the program refused
+                // for the reason Blood named?
+                let rest = &judged[&*format!("without{rule}")].0[index].refused;
+                second_cause += usize::from(rest.as_deref().map(code) == Some(found.as_str()));
+            }
+            if !hazard {
+                let conditional = program
+                    .iter()
+                    .any(|s| s.contains("Maybe") || s.contains("Either") || s.contains("Inner"));
+                safely_refused
+                    .entry((rule.clone(), conditional))
+                    .or_default()
+                    .push(program);
+            }
+        }
         *names.entry((expected, found)).or_default() += 1;
     }
     let mismatches: Vec<Value> = mismatches
@@ -226,6 +243,16 @@ fn compare(blood: &Blood, programs: &[Program], private: &mut Vec<Value>) -> Res
                 "dangerous": hazard, "model": model, "blood": blood,
                 "count": programs.len(), "withheld": withheld,
                 "shortest": shown.collect::<Vec<_>>(),
+            })
+        })
+        .collect();
+    let safely_refused: Vec<Value> = safely_refused
+        .into_iter()
+        .map(|((rule, conditional), mut programs)| {
+            programs.sort_by_key(|program| program.len());
+            json!({
+                "rule": rule, "conditional": conditional, "count": programs.len(),
+                "shortest": programs.iter().take(EXAMPLES).collect::<Vec<_>>(),
             })
         })
         .collect();
@@ -246,6 +273,8 @@ fn compare(blood: &Blood, programs: &[Program], private: &mut Vec<Value>) -> Res
         "codes": names.into_iter().map(|((model, blood), count)| json!({
             "model": model, "blood": blood, "count": count,
         })).collect::<Vec<_>>(),
+        "codesDiffer": { "count": codes_differ, "explainedBySecondCause": second_cause },
+        "safelyRefused": safely_refused,
         "mismatches": mismatches,
         "dangerousAccepted": dangerous_accepted,
         "programsThatSeparate": sensitivity,
@@ -300,9 +329,13 @@ pub fn measure(options: &Options) -> Result<(), String> {
         binary: options.binary.clone(),
         work: options.work.clone(),
     };
-    let model = check_model(&options.checker)?;
+    let (model, reachable) = std::thread::scope(|scope| {
+        let model = scope.spawn(|| check_model(&options.checker));
+        let reachable = Oracle::new("blood").and_then(|mut oracle| oracle.reachable());
+        (model.join().unwrap(), reachable)
+    });
+    let (model, (states, unrefused)) = (model?, reachable?);
     let mut oracle = Oracle::new("blood")?;
-    let (states, unrefused) = oracle.reachable()?;
     let alphabet = oracle.alphabet();
     let cover = oracle.state_cover()?;
     let (covered, total) = covering(&cover, &alphabet, options.seed, SAMPLE);
