@@ -1,6 +1,6 @@
 {
   "source": "https://github.com/anomalyco/blood/blob/596b6a099e03ec0f515056eff2895df9dcd4253c/docs/features/ownership-spec.md",
-  "note": "期待は文書の記述で決めた。例題の Vec の要素や数のフィールドは、モデルの場所 s・g.a・g.b に写した。",
+  "note": "期待は文書の記述で決めた。例題の Vec の要素や数のフィールドは、モデルの場所 s・g.a・g.b に写した。plan 0183 の例（rule13 以降）は、規則の文から期待を先に決めた。",
   "examples": [
     { "id": "r2.once", "program": ["read S", "take S"], "refused": null },
     { "id": "r2.twice", "program": ["take S", "read S"], "refused": "UseAfterMove" },
@@ -17,6 +17,30 @@
     { "id": "r11.use_head", "program": ["pick V", "useView V", "write S", "read S"], "refused": null },
     { "id": "r11.use_late", "program": ["pick V", "write S", "useView V", "read S"], "refused": "LiveView" },
     { "id": "rule16.unread", "program": ["borrowInner V"], "refused": null },
-    { "id": "rule16.read", "program": ["borrowInner V", "useView V"], "refused": "ViewEscapes" }
+    { "id": "rule16.read", "program": ["borrowInner V", "useView V"], "refused": "ViewEscapes" },
+    { "id": "rule13.k_field_view.hold", "program": ["borrow One S", "seeKeep"], "refused": null },
+    { "id": "rule13.locked", "program": ["borrow One S", "write S", "seeKeep"], "refused": "LiveView" },
+    { "id": "rule13.unlocked_after_last_use", "program": ["borrow One S", "seeKeep", "write S"], "refused": null },
+    { "id": "rule13.locked_after_move", "program": ["borrow One S", "passKeep", "write S", "seeKeep"], "refused": "LiveView" },
+    { "id": "rule13.locked_after_copy", "program": ["borrow One S", "copyKeep", "write S", "seeKeep"], "refused": "LiveView" },
+    { "id": "rule13.locked_through_local", "program": ["borrow V S", "makeKeep V W", "write S", "seeKeep"], "refused": "LiveView" },
+    { "id": "rule13.read_back", "program": ["borrow One S", "rebind One V", "write S", "useView V"], "refused": "LiveView" },
+    { "id": "rule2.keep_twice", "program": ["takeKeep", "seeKeep"], "refused": "UseAfterMove" },
+    { "id": "rule2.keep_unlocks", "program": ["borrow One S", "takeKeep", "write S", "read S"], "refused": null },
+    { "id": "rule9.keep_refill", "program": ["takeKeep", "makeKeep V W", "seeKeep"], "refused": null },
+    { "id": "rule9.keep_field", "program": ["takeKeep", "borrow One S"], "refused": "WholeMove" },
+    { "id": "rule11.first_of", "program": ["borrow One S", "firstOfKeep V", "write S", "useView V"], "refused": "LiveView" },
+    { "id": "rule16.keep", "program": ["borrowInner One", "seeKeep"], "refused": "ViewEscapes" },
+    { "id": "loop.move", "program": ["loop", "take S", "end"], "refused": "UseAfterMove" },
+    { "id": "loop.move_refill", "program": ["loop", "take S", "write S", "end", "read S"], "refused": null },
+    { "id": "loop.move_then_read_after", "program": ["loop", "write S", "take S", "end", "read S"], "refused": "UseAfterMove" },
+    { "id": "loop.view_of_last_turn", "program": ["loop", "useView V", "borrow V S", "write S", "end"], "refused": "LiveView" },
+    { "id": "loop.view_in_turn", "program": ["loop", "borrow V S", "useView V", "write S", "end"], "refused": null },
+    { "id": "loop.local_in_turn", "program": ["loop", "borrowTurn V", "useView V", "end"], "refused": null },
+    { "id": "loop.local_next_turn", "program": ["loop", "useView V", "borrowTurn V", "end"], "refused": "ViewEscapes" },
+    { "id": "loop.local_after", "program": ["loop", "borrowTurn V", "end", "useView V"], "refused": "ViewEscapes" },
+    { "id": "loop.zero_turns", "program": ["take S", "loop", "write S", "end", "read S"], "refused": "UseAfterMove" },
+    { "id": "loop.keep_chain", "program": ["loop", "seeKeep", "rebind One Two", "borrow One S", "write S", "end"], "refused": "LiveView" },
+    { "id": "loop.exit_empty", "program": ["loop", "take A", "write A", "end"], "refused": null }
   ]
 }

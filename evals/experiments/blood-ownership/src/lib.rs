@@ -1,4 +1,4 @@
-//! Plan 0182: Blood's ownership rules as an `.ideal` model, and the programs
+//! Plans 0182 and 0183: Blood's ownership rules as an `.ideal` model, and the programs
 //! drawn from it judged by Blood's own checker.
 //!
 //! The transitions live in `ownership.ideal` alone. This crate walks them with

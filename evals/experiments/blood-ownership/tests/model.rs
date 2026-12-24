@@ -1,6 +1,6 @@
 //! The model against the documented examples and Blood's recorded verdicts.
 //! None of these tests needs the Blood compiler.
-use idealis_blood_ownership::{oracle::Oracle, program, root};
+use idealis_blood_ownership::{measure, oracle::Oracle, program, root};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
@@ -31,17 +31,18 @@ fn the_documented_examples_get_the_documented_verdict() {
     }
 }
 
-/// The memory side alone calls the documented refusals dangerous, except rule
-/// 9's: the other field is still empty at the exit there.
+/// The memory side alone calls the documented refusals dangerous, except the
+/// one of rule 9 on `k`: nothing reads the field that stays empty.
 #[test]
 fn the_memory_side_agrees_that_the_refused_examples_are_dangerous() {
     let mut memory = Oracle::new("memory").unwrap();
     for example in fixture("examples.json")["examples"].as_array().unwrap() {
         let verdict = memory.judge(&statements(example)).unwrap();
         assert_eq!(verdict.refused, None);
+        let harmless = example["id"] == "rule9.keep_field";
         assert_eq!(
             verdict.hazard,
-            !example["refused"].is_null(),
+            !example["refused"].is_null() && !harmless,
             "{}",
             example["id"]
         );
@@ -76,20 +77,21 @@ fn an_unknown_statement_is_an_error_and_not_a_verdict() {
 
 #[test]
 fn every_statement_of_the_model_has_a_rendering() {
-    let oracle = Oracle::new("blood").unwrap();
-    let alphabet = oracle.alphabet();
-    assert_eq!(alphabet.len(), 41);
-    let rendered: BTreeSet<String> = alphabet
+    let mut oracle = Oracle::new("blood").unwrap();
+    let (outside, inside) = (oracle.alphabet().unwrap(), oracle.body_alphabet().unwrap());
+    assert_eq!((outside.len(), inside.len()), (86, 90));
+    let rendered: BTreeSet<String> = inside
         .iter()
-        .map(|s| program::render_statement(s).unwrap())
+        .map(|s| program::render_statement(s, 0).unwrap())
         .collect();
-    assert_eq!(rendered.len(), alphabet.len());
-    assert!(program::render_statement("borrow V Inner").is_err());
+    assert_eq!(rendered.len(), inside.len());
+    assert!(outside.iter().all(|s| inside.contains(s)));
+    assert!(program::render_statement("borrow V Inner", 0).is_err());
 }
 
 #[test]
 fn enumeration_keeps_one_of_each_pair_of_holder_swaps() {
-    let alphabet = Oracle::new("blood").unwrap().alphabet();
+    let alphabet = Oracle::new("straight").unwrap().alphabet().unwrap();
     let programs = program::exhaustive(&alphabet, 2);
     let set: BTreeSet<_> = programs.iter().cloned().collect();
     assert_eq!(set.len(), programs.len());
@@ -117,14 +119,22 @@ fn a_diagnostic_names_its_code_and_function() {
     use idealis_blood_ownership::blood::{Real, parse_diagnostic, verdicts};
     let text = "[access] rejected use_after_move: use of moved value `g` (moved at expr 2) (ownership:p7) at programs.blood:49:68 (expr 4)\n --> …";
     let parsed = parse_diagnostic(text).unwrap();
-    assert_eq!(parsed, ("use_after_move".into(), "p7".into()));
+    assert_eq!(parsed, (Some("use_after_move".into()), "p7".into()));
     let names = ["p6", "p7", "p8"].map(String::from);
-    let mistyped = "[typecheck] rejected type_mismatch: … (ownership:p8) at programs.blood:9:1";
+    let mistyped = "[access] unsupported ownership: a value … (ownership:p8) at programs.blood:9:1";
     let answer = serde_json::json!({ "stage": "check", "diagnostics": [text, mistyped] });
     let found = verdicts(&answer.to_string(), &names).unwrap();
     assert_eq!(found[0], Real::Accepted);
     assert_eq!(found[1], Real::Refused("use_after_move".into()));
     assert!(matches!(found[2], Real::Other(_)));
+    // The stage after the checker is not a refusal, and does not hide one.
+    let lower = "[lower] unsupported ownership: BIR ownership rule LenderKilled: lender … (ownership:p7) at programs.blood:9:1";
+    let answer = serde_json::json!({ "stage": "check", "diagnostics": [lower] });
+    let found = verdicts(&answer.to_string(), &names).unwrap();
+    assert!(matches!(found[1], Real::Unsupported(_)));
+    let answer = serde_json::json!({ "stage": "check", "diagnostics": [lower, text, lower] });
+    let found = verdicts(&answer.to_string(), &names).unwrap();
+    assert_eq!(found[1], Real::Refused("use_after_move".into()));
     // Neither a checker that did not run nor an unreadable line is a pass.
     let load = serde_json::json!({ "stage": "load", "diagnostics": [] });
     assert!(verdicts(&load.to_string(), &names).is_err());
@@ -139,7 +149,8 @@ fn the_model_agrees_with_the_recorded_verdicts() {
     let recorded = fixture("verdicts.json");
     let recorded = recorded["verdicts"].as_object().unwrap();
     let mut oracle = Oracle::new("blood").unwrap();
-    let programs = program::exhaustive(&oracle.alphabet(), 2);
+    let alphabet = Oracle::new("straight").unwrap().alphabet().unwrap();
+    let programs = program::exhaustive(&alphabet, 2);
     assert_eq!(programs.len(), recorded.len());
     let (mut refused, mut accepted) = (0, 0);
     for program in programs {
@@ -153,6 +164,22 @@ fn the_model_agrees_with_the_recorded_verdicts() {
         }) += 1;
     }
     assert!(refused > 0 && accepted > 0);
+}
+
+/// Blood's verdicts on what a function does to the origins of `k`. The stage
+/// after the checker gives up on programs that the checker did not refuse.
+#[test]
+fn the_model_agrees_on_structs_passed_through_functions() {
+    let recorded = fixture("keep-verdicts.json");
+    let mut oracle = Oracle::new("blood").unwrap();
+    let mut wrong = Vec::new();
+    for (text, real) in recorded["verdicts"].as_object().unwrap() {
+        let verdict = oracle.judge(&program::parse(text)).unwrap();
+        if verdict.refused.is_some() != !(real.is_null() || real == "unsupported") {
+            wrong.push((text, verdict.refused, real));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// Three kinds of safe programs that both checkers refuse: rule 9 above, a
@@ -169,5 +196,82 @@ fn a_safe_program_can_be_refused() {
         assert!(!memory.judge(&program).unwrap().hazard);
         let refused = oracle.judge(&program).unwrap().refused;
         assert_eq!(refused.as_deref(), Some(rule));
+    }
+}
+
+/// The loop's join against the rules without it: a loop is refused when some
+/// number of turns, written out, is refused.
+#[test]
+fn a_loop_is_refused_when_some_number_of_turns_is() {
+    let mut oracle = Oracle::new("blood").unwrap();
+    let body = oracle.body_alphabet().unwrap();
+    let after = oracle.alphabet().unwrap();
+    let (mut refused, mut accepted) = (0, 0);
+    for first in body.iter().filter(|s| !s.starts_with("borrowTurn")) {
+        for second in &after {
+            let body = std::slice::from_ref(first);
+            let program = program::with_loop(&[], body, std::slice::from_ref(second));
+            let verdict = oracle.judge(&program).unwrap().refused.is_some();
+            let turns = (0..=4).any(|turns| {
+                let flat = program::unrolled(&program, turns);
+                oracle.judge(&flat).unwrap().refused.is_some()
+            });
+            assert_eq!(verdict, turns, "{program:?}");
+            *(if verdict { &mut refused } else { &mut accepted }) += 1;
+        }
+    }
+    assert!(refused > 0 && accepted > 0);
+}
+
+/// Where the readings of rule 13 part: a struct with one stale field, and a
+/// struct that came back whole from a function.
+#[test]
+fn the_readings_of_rule_thirteen_part() {
+    let stale_field = "borrow One S; write S; useView Two";
+    let passed = "borrow One S; passKeep; write S; useView Two";
+    for (config, field, whole) in [
+        ("bystruct", Some("LiveView"), Some("LiveView")),
+        ("fieldwise", None, None),
+        ("blood", None, Some("LiveView")),
+    ] {
+        let mut oracle = Oracle::new(config).unwrap();
+        for (program, expected) in [(stale_field, field), (passed, whole)] {
+            let verdict = oracle.judge(&program::parse(program)).unwrap();
+            assert_eq!(verdict.refused.as_deref(), expected, "{config}: {program}");
+            assert!(!verdict.hazard);
+        }
+    }
+}
+
+/// A counterexample to each checker with a rule removed or a mistake added:
+/// it accepts a dangerous program that the whole checker refuses.
+#[test]
+fn every_faulty_checker_accepts_a_dangerous_program() {
+    let witnesses = fixture("witnesses.json");
+    let witnesses = witnesses["witnesses"].as_object().unwrap();
+    // Rule 9 is not needed for safety: `inductive` proves the model without it.
+    let faulty = measure::VARIANTS
+        .iter()
+        .filter(|v| **v != "withoutWholeMove");
+    let mut whole = Oracle::new("blood").unwrap();
+    let mut seen = 0;
+    for config in faulty {
+        let program = program::parse(witnesses[*config].as_str().unwrap());
+        let verdict = Oracle::new(config).unwrap().judge(&program).unwrap();
+        assert_eq!((verdict.refused, verdict.hazard), (None, true), "{config}");
+        assert!(whole.judge(&program).unwrap().refused.is_some(), "{config}");
+        seen += 1;
+    }
+    assert_eq!(seen, witnesses.len());
+}
+
+/// One real path is enough to know whether the checker refuses.
+#[test]
+fn a_single_path_gives_the_same_refusal() {
+    let mut oracle = Oracle::new("blood").unwrap();
+    for example in fixture("examples.json")["examples"].as_array().unwrap() {
+        let program = statements(example);
+        let verdict = oracle.judge(&program).unwrap();
+        assert_eq!(oracle.refusal(&program).unwrap(), verdict.refused);
     }
 }
