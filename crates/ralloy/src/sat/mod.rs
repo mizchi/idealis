@@ -159,6 +159,49 @@ struct Translator<'a> {
     /// Signatures whose total order is fixed to the chain of their atoms
     /// (plan 0183); breaking their symmetry again would contradict it.
     chained: BTreeSet<String>,
+    /// The atoms of each top-level or placed signature that no signature
+    /// placed inside it holds: any permutation of them maps solutions to
+    /// solutions.
+    unplaced: BTreeMap<String, Vec<u8>>,
+}
+
+/// How many atoms a signature holds in every instance: its exact scope, or
+/// for an abstract signature the counts of its `extends` children. `None`
+/// where that can differ, and for var and subset signatures.
+///
+/// Permuting the atoms of a top-level signature maps solutions to
+/// solutions, so its children of a known count can hold its first atoms in
+/// declaration order, and theirs the first of those, as the enumerator
+/// places them. An enum's members are then constants.
+fn exact_counts(module: &Module, command: &Command) -> Vec<Option<usize>> {
+    let mut counts = vec![None; module.signatures.len()];
+    // Children first.
+    for &index in module.hierarchy.iter().rev() {
+        let signature = &module.signatures[index];
+        let scope = &command.scope.signatures[index];
+        if signature.var || matches!(signature.parent, Some((Parent::In, _))) {
+            continue;
+        }
+        let children: Vec<Option<usize>> = module
+            .signatures
+            .iter()
+            .zip(&counts)
+            .filter(|(child, _)| {
+                child.parent.as_ref().is_some_and(|(kind, parent)| {
+                    *kind == Parent::Extends && *parent == signature.name
+                })
+            })
+            .map(|(_, count)| *count)
+            .collect();
+        counts[index] = if scope.exact {
+            Some(scope.maximum)
+        } else if signature.abstract_ && !children.is_empty() {
+            children.into_iter().sum()
+        } else {
+            None
+        };
+    }
+    counts
 }
 
 pub(crate) fn analyze(module: &Module, command: &Command, body: &Expr, max_work: u64) -> Analysis {
@@ -387,15 +430,18 @@ impl<'a> Translator<'a> {
         ints.tuples = universe.tuples.clone();
         signatures.insert("Int".to_owned(), ints);
         signatures.insert("String".to_owned(), Relation::new(1));
-        // Top-level signatures own blocks of atoms; the others choose among
-        // their parent's atoms (plan 0086).
+        // Top-level signatures own blocks of atoms; the others are placed on
+        // their parent's atoms, or choose among them (plan 0086).
+        let counts = exact_counts(module, command);
+        let mut unplaced: BTreeMap<String, Vec<u8>> = BTreeMap::new();
         for &index in &module.hierarchy {
             let signature = &module.signatures[index];
             let scope = &command.scope.signatures[index];
             let mut relation = Relation::new(1);
             match &signature.parent {
                 None => {
-                    for position in 0..scope.maximum {
+                    let first = names.len() as u8;
+                    for position in 0..counts[index].unwrap_or(scope.maximum) {
                         let atom = names.len() as u8;
                         names.push(format!("{}${position}", signature.name));
                         // A var signature's atoms are members state by
@@ -404,18 +450,33 @@ impl<'a> Translator<'a> {
                             relation.tuples.insert(vec![atom], TRUE);
                             continue;
                         }
-                        let gate = if scope.exact { TRUE } else { circuit.input() };
+                        let gate = match counts[index] {
+                            Some(_) => TRUE,
+                            None => circuit.input(),
+                        };
                         relation.tuples.insert(vec![atom], gate);
                         universe.tuples.insert(vec![atom], gate);
                     }
+                    let atoms = (first..names.len() as u8).collect();
+                    unplaced.insert(signature.name.clone(), atoms);
                 }
-                Some((_, parent)) => {
-                    let atoms: Vec<Vec<u8>> = signatures[parent].tuples.keys().cloned().collect();
-                    for atom in atoms {
-                        let gate = if signature.var { TRUE } else { circuit.input() };
-                        relation.tuples.insert(atom, gate);
+                Some((_, parent)) => match (counts[index], unplaced.get_mut(parent)) {
+                    (Some(count), Some(rest)) if count <= rest.len() => {
+                        let block: Vec<u8> = rest.drain(..count).collect();
+                        for atom in &block {
+                            relation.tuples.insert(vec![*atom], TRUE);
+                        }
+                        unplaced.insert(signature.name.clone(), block);
                     }
-                }
+                    _ => {
+                        let atoms: Vec<Vec<u8>> =
+                            signatures[parent].tuples.keys().cloned().collect();
+                        for atom in atoms {
+                            let gate = if signature.var { TRUE } else { circuit.input() };
+                            relation.tuples.insert(atom, gate);
+                        }
+                    }
+                },
             }
             signatures.insert(signature.name.clone(), relation);
         }
@@ -444,6 +505,7 @@ impl<'a> Translator<'a> {
             bitwidth: command.scope.integer_bitwidth,
             symmetry: false,
             chained: BTreeSet::new(),
+            unplaced,
         };
         // The members of each var signature in each state.
         for &index in &module.hierarchy {
@@ -756,7 +818,8 @@ impl<'a> Translator<'a> {
     }
     /// Lex-leader symmetry breaking (plan 0144). Formulas see atoms only
     /// through signatures and fields, so swapping two atoms of one top-level
-    /// signature maps solutions to solutions. For each adjacent pair the
+    /// signature that the same placed signatures hold maps solutions to
+    /// solutions (`unplaced`). For each adjacent pair the
     /// variables, in one fixed order, are at most their image under the
     /// swap; the lex-least solution of every orbit stays. Each comparison
     /// stops after `SYMMETRY_LENGTH` positions, which only weakens it.
@@ -778,19 +841,10 @@ impl<'a> Translator<'a> {
             }
         }
         let blocks: Vec<Vec<u8>> = self
-            .module
-            .signatures
+            .unplaced
             .iter()
-            .filter(|signature| {
-                signature.parent.is_none() && !self.chained.contains(&signature.name)
-            })
-            .map(|signature| {
-                self.signatures[&signature.name]
-                    .tuples
-                    .keys()
-                    .map(|tuple| tuple[0])
-                    .collect()
-            })
+            .filter(|(signature, _)| !self.chained.contains(*signature))
+            .map(|(_, atoms)| atoms.clone())
             .collect();
         let mut constraints = Vec::new();
         for block in blocks {
@@ -1658,12 +1712,36 @@ impl<'a> Translator<'a> {
 #[cfg(test)]
 mod tests {
     use super::{Translator, analyze, supported_for};
-    use crate::{CheckReason, CheckStatus, Kind, Status, search::enumerate};
+    use crate::{CheckReason, CheckStatus, Kind, Model, Status, search::enumerate};
+
+    /// SAT's answer to a command, whose instance passes the instance check;
+    /// `symmetric` breaks symmetry from the start instead of after the plain
+    /// slice. Returns whether there was an instance.
+    fn solve(model: &Model, index: usize, label: &str, symmetric: bool) -> (Status, bool) {
+        let (command, body, _) = model.get_command(index).unwrap();
+        let (status, instance) = if symmetric {
+            let mut translator = Translator::new(&model.syntax, command, 50_000_000);
+            translator.symmetry = true;
+            translator.solve(command, body).expect(label)
+        } else {
+            let solved = analyze(&model.syntax, command, body, 50_000_000);
+            (solved.status, solved.instance)
+        };
+        assert_ne!(status, Status::Unknown, "{label}");
+        if let Some(instance) = &instance {
+            let check = model.check_instance(index, instance, 50_000_000).unwrap();
+            let expected = match command.kind {
+                Kind::Run => (CheckStatus::Matched, None),
+                Kind::Check => (CheckStatus::Mismatch, Some(CheckReason::Property)),
+            };
+            assert_eq!((check.status, check.reason), expected, "{label}");
+        }
+        (status, instance.is_some())
+    }
 
     /// Compares SAT with the enumerator on every corpus command the backend
-    /// covers, and checks SAT's instances; `symmetric` breaks symmetry from
-    /// the start instead of after the plain slice. Returns the commands
-    /// compared, the instances checked and those beyond the enumerator.
+    /// covers. Returns the commands compared, the instances checked and
+    /// those beyond the enumerator.
     fn differential(symmetric: bool) -> (usize, usize, usize) {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/alloy");
         let (mut compared, mut instances, mut beyond) = (0, 0, 0);
@@ -1688,24 +1766,8 @@ mod tests {
                     continue;
                 }
                 let label = format!("{} {}", path.display(), command.label);
-                let (status, instance) = if symmetric {
-                    let mut translator = Translator::new(&model.syntax, command, 50_000_000);
-                    translator.symmetry = true;
-                    translator.solve(command, body).expect(&label)
-                } else {
-                    let solved = analyze(&model.syntax, command, body, 50_000_000);
-                    (solved.status, solved.instance)
-                };
-                assert_ne!(status, Status::Unknown, "{label}");
-                if let Some(instance) = &instance {
-                    let check = model.check_instance(index, instance, 50_000_000).unwrap();
-                    let expected = match command.kind {
-                        Kind::Run => (CheckStatus::Matched, None),
-                        Kind::Check => (CheckStatus::Mismatch, Some(CheckReason::Property)),
-                    };
-                    assert_eq!((check.status, check.reason), expected, "{label}");
-                    instances += 1;
-                }
+                let (status, instance) = solve(&model, index, &label, symmetric);
+                instances += usize::from(instance);
                 let enumerated = enumerate(&model.syntax, command, body, 5_000_000);
                 if enumerated.status == Status::Unknown {
                     beyond += 1;
@@ -1742,6 +1804,113 @@ mod tests {
         assert!(
             compared > 150 && instances > 90,
             "{compared} {instances} {beyond}"
+        );
+    }
+
+    /// Signatures of a known count hold fixed atoms (plan 0184). Every shape
+    /// of hierarchy keeps the answers of the enumerator, with and without
+    /// the lex-leader, which may swap only the atoms left over. Each command
+    /// with a name `yes` has an instance or a counterexample.
+    #[test]
+    fn placed_signatures_keep_every_answer() {
+        let models = [
+            // Members of an enum, each picked alone by a field.
+            "abstract sig E {} one sig E1, E2, E3 extends E {}
+             one sig W { s: set E, n: E -> lone E }
+             yes1: run { W.s = E1 and no W.n } for exactly 3 E, 0 Int
+             yes2: run { W.s = E2 and W.n = E2 -> E3 } for exactly 3 E, 0 Int
+             yes3: run { W.s = E3 and W.n = E3 -> E1 } for 0 Int
+             yes4: run { W.s = E1 + E3 and W.n = E1 -> E2 + E2 -> E1 } for 0 Int
+             no1: run { some E - E1 - E2 - E3 } for 3 but 0 Int
+             no2: run { some E1 & E2 or E1 = E3 } for 3 but 0 Int
+             no3: check { E1 + E2 + E3 = E and #E = 3 } for 3 but 3 Int",
+            // Members beside atoms of their own signature.
+            "sig S {} one sig M, N extends S {}
+             one sig W { s: set S }
+             yes1: run { S = M + N } for 3 but 0 Int
+             yes2: run { some S - M - N and W.s = S - M - N } for 3 but 0 Int
+             yes3: run { W.s = N + (S - M - N) and #S = 4 } for 4 but 4 Int
+             yes4: check { S = M + N } for 3 but 0 Int
+             no1: check { M != N and M + N in S } for 4 but 0 Int
+             no2: run { some S - M - N } for exactly 2 S, 0 Int",
+            // Children of an exact, a bounded and an unknown count.
+            "abstract sig A {} sig B, C extends A {} one sig D extends A {}
+             lone sig L extends A {}
+             one sig W { s: set A }
+             yes1: run { #B = 2 and no C and no L } for 4 but exactly 2 B, 4 Int
+             yes2: run { some C and some L and W.s = C + L } for 4 but exactly 1 B, 4 Int
+             yes3: run { no L and #C = 2 } for 4 but exactly 1 B, 2 C, 4 Int
+             yes4: run { no B and some C } for 4 but 2 B, 2 C, 0 Int
+             yes5: run { A = D } for 4 but 2 B, 2 C, 0 Int
+             no1: run { #B = 1 } for 4 but exactly 2 B, 1 C, 4 Int
+             no2: run { some B & (C + D + L) } for 4 but exactly 1 B, 2 C, 0 Int",
+            // Two levels: a sum of an enum and a signature with a member.
+            "abstract sig Any {} abstract sig E extends Any {}
+             one sig E1, E2 extends E {} sig P extends Any {}
+             one sig P1 extends P {}
+             one sig W { f: Any -> lone Any, s: set Any }
+             yes1: run { W.f = E1 -> P1 and W.s = P - P1 and some W.s }
+               for exactly 5 Any, exactly 3 P, 0 Int
+             yes2: run { E2.(W.f) = E1 and P1.(W.f) in P - P1 and some P1.(W.f) }
+               for exactly 5 Any, exactly 3 P, 0 Int
+             yes3: run { W.s = E2 + P1 and no W.f and P = P1 } for 5 but 3 P, 0 Int
+             no1: run { E != E1 + E2 or some E & P or P1 not in P } for 5 but 3 P, 0 Int
+             no2: run { Any != E + P } for exactly 5 Any, exactly 3 P, 0 Int",
+            // Subset signatures overlap, also when they hold one atom.
+            "sig S {} one sig M extends S {} one sig B, C in S {} some sig T in S {}
+             yes1: run { B = C and B = M } for 3 but 0 Int
+             yes2: run { B != C and B != M and C != M } for 3 but 0 Int
+             yes3: run { T = S - M and no T & (B + C) } for 3 but 0 Int
+             yes4: check { B = C or B = M or C = M } for exactly 3 S, 0 Int
+             no1: run { #S = 1 and B != C } for 3 but 4 Int",
+            // A child of a member is the member's atom.
+            "abstract sig A {} one sig B, D extends A {} one sig C extends B {}
+             one sig W { s: set A }
+             yes1: run { B = C and W.s = D } for 3 but 0 Int
+             yes2: run { W.s = C } for 3 but 0 Int
+             no1: run { B != C or some C & D } for 3 but 0 Int",
+        ];
+        let mut answered = (0, 0);
+        for source in models {
+            let model = Model::parse(source).unwrap();
+            for index in 0..model.commands().len() {
+                let (command, body, _) = model.get_command(index).unwrap();
+                let label = format!("{}: {source}", command.label);
+                let enumerated = enumerate(&model.syntax, command, body, 50_000_000).status;
+                for symmetric in [false, true] {
+                    let (status, instance) = solve(&model, index, &label, symmetric);
+                    assert_eq!(status, enumerated, "symmetric={symmetric} {label}");
+                    assert_eq!(instance, command.label.starts_with("yes"), "{label}");
+                }
+                match command.label.starts_with("yes") {
+                    true => answered.0 += 1,
+                    false => answered.1 += 1,
+                }
+            }
+        }
+        assert_eq!(answered, (22, 11));
+    }
+
+    /// The members of an enum are constants: no input chooses their atoms.
+    #[test]
+    fn a_member_of_an_enum_is_a_constant() {
+        let source = "abstract sig E {} one sig E1, E2, E3 extends E {} sig S {}
+             one sig W { s: set E }
+             run { W.s = E2 } for 2 S, 0 Int";
+        let model = Model::parse(source).unwrap();
+        let (command, _, _) = model.get_command(0).unwrap();
+        let translator = Translator::new(&model.syntax, command, 1_000_000);
+        for name in ["E", "E1", "E2", "E3", "W"] {
+            let members = &translator.signatures[name].tuples;
+            let count = if name == "E" { 3 } else { 1 };
+            assert_eq!(members.len(), count, "{name}");
+            assert!(members.values().all(|gate| *gate == super::TRUE), "{name}");
+        }
+        assert!(
+            translator.signatures["S"]
+                .tuples
+                .values()
+                .all(|gate| *gate != super::TRUE)
         );
     }
 }

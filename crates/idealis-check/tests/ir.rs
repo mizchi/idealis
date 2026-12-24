@@ -72,7 +72,7 @@ fn a_selection_preserves_its_binding_and_prestate_through_ir() {
         idealis_check::Budget::default(),
     )
     .unwrap();
-    assert_eq!(report.answers.len(), 3);
+    assert_eq!(report.answers.len(), 4);
     for answer in report.answers {
         assert_eq!(
             answer.verdict,
@@ -85,7 +85,7 @@ fn a_selection_preserves_its_binding_and_prestate_through_ir() {
 }
 
 #[test]
-fn sat_reports_selection_as_unsupported_and_other_checkers_answer() {
+fn every_checker_answers_a_selection_of_atoms() {
     let model = idealis_model::parse(
         r#"model SelectAtoms {
   enum Item = Left | Right
@@ -105,16 +105,13 @@ fn sat_reports_selection_as_unsupported_and_other_checkers_answer() {
         idealis_check::Budget::default(),
     )
     .unwrap();
-    assert_eq!(report.answers.len(), 3);
+    assert_eq!(report.answers.len(), 4);
     assert!(
         report
             .answers
             .iter()
             .all(|answer| answer.verdict == idealis_check::Verdict::Reachable)
     );
-    assert_eq!(report.unsupported.len(), 1);
-    assert_eq!(report.unsupported[0].checker, "sat");
-    assert!(report.unsupported[0].reason.contains("comprehension"));
 }
 
 #[test]
@@ -1043,7 +1040,7 @@ fn expanded_bindings_keep_their_own_selection_and_quantifier_variables() {
     ] {
         let report =
             idealis_check::check(&model, question, &Selection::All, Budget::default()).unwrap();
-        assert_eq!(report.answers.len(), 3);
+        assert_eq!(report.answers.len(), 4);
         assert!(
             report
                 .answers

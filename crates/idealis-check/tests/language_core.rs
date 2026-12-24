@@ -51,16 +51,11 @@ const REFUSALS: &[(&str, &str, &str)] = &[
     ),
     (
         "sat",
-        "select",
-        "set selection requires Alloy comprehension",
-    ),
-    (
-        "sat",
         "choose-may-be-empty",
         "choose from a set not shown nonempty",
     ),
     ("sat", "choose-may-be-empty", "has no Alloy lowering"),
-    ("sat", "size", "Alloy declaration limit"),
+    ("sat", "size", "atoms exceed Alloy's universe"),
     ("sat", "size", "maximum of 15 atoms or tuples"),
     ("sat", "size", "-bit Alloy integers"),
     ("sat", "size", "may leave Alloy's widest integers"),

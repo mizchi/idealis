@@ -40,7 +40,7 @@ fn main() -> Result<(), ralloy::Error> {
 
 `Model::outline()`は、構文木から宣言（sig・field・pred/fun・assert・fact・command）と、それぞれが参照するsig・field・pred/funを返す。量化した名前・引数・signature factの`this`は参照に数えない。`check A`と`run P`は`target`に対象の名前を持つ。commandを解析しないので、work予算を使わない。
 
-`Model::read_outline(source, modules)`（JSONLの`outline` request）は、解析のための検査を通さずにoutlineを返す。型検査もscopeの上限もなく、宣言は種類ごとに1024個まで、commandが無いmoduleも読める。sigが16個を超えるモデルや、`sig S in A + B`（2つ目以降の親は`parent.others`）のように解析できないモデルの依存を描くためのもの。`Model::parse`はこれまでどおり解析の上限で拒否する。
+`Model::read_outline(source, modules)`（JSONLの`outline` request）は、解析のための検査を通さずにoutlineを返す。型検査もscopeの上限もなく、宣言は種類ごとに1024個まで、commandが無いmoduleも読める。sigが62個を超えるモデルや、`sig S in A + B`（2つ目以降の親は`parent.others`）のように解析できないモデルの依存を描くためのもの。`Model::parse`はこれまでどおり解析の上限で拒否する。
 
 `Model::lint(max_work)`は次を返す。
 
@@ -73,7 +73,7 @@ fn main() -> Result<(), ralloy::Error> {
   - var sigの中の静的なsigは、各状態で親の所属の中にある。fieldの宣言は、var sigのfieldでもvar sigを列に持つfieldでも、範囲が式でも、各状態でその状態の所属について成り立つ。runの`some r: V -> T`のskolemは最初の状態の関係になる。
   - `univ`・`iden`はその状態にあるatomだけを含む。var sigのexactなscope、および他のsigの中のvar sigへのscopeは、Alloyと同じくscope errorにする。`util/ordering`のvar sigは未対応として拒否する。
 
-signatureは最大16個、fieldは最大32個、predとassertは合わせて128個、signatureのscopeは最大8、Intは0-5 bit、全体は64 atomまで。2列以上のfieldで、ownerのatomごとのtuple空間が64を超えるcommandは、列挙を飛ばしてSATだけで解く。SATで解けない（`div`・`rem`を含む）commandはresource errorにする。instanceの検査は、実際のtuple空間が64を超えるfieldを、64 bitの行ではなくtupleの集合として持ち、宣言と多重度をそのtupleで確かめる（列の積は作らない）。scopeの上限8は、upstreamで8を超えるモデル（hotel2、ringElection2など）の残りのcommandが上限を16にしても1億workで決まらなかったので、変えていない。sourceは1 MiB、10万token、tokenは256 bytes、parserの入れ子（括弧や前置演算子での再帰）は48段、構文木の高さは64段まで。高さは根を1段とし、呼び出し解決（`r[a, b]`のbox join）と`let`の置換の後に、呼ぶpred・funの本体を呼び出し位置に足して測る。両方のbackendは呼び出し位置で本体を展開するからである。parser・型検査・評価器・SATの符号化はどれも木を1段ごとに再帰でたどり、Wasmの既定と同じ1 MiBのstackではSATの符号化が87段で溢れたので、どの段も同じ64段を上限にして`expression height exceeds 64`で拒否する（#307）。`let`の置換は1 sourceで1048576ノードまで。`and`・`or`・`+`・`&`の連なりは、16項を超えると高さが対数になるよう組み直すので、項の数に上限はない。`-`などの結合的でない演算子の連なりは高さの上限に従う。超える入力はresource errorにする。
+signatureは最大62個（型のマスクの64 bitから`Int`と`String`を除いた数）、fieldは最大32個、predとassertは合わせて128個、signatureのscopeは最大8、Intは0-5 bit、全体は64 atomまで。2列以上のfieldで、ownerのatomごとのtuple空間が64を超えるcommandは、列挙を飛ばしてSATだけで解く。SATで解けない（`div`・`rem`を含む）commandはresource errorにする。instanceの検査は、実際のtuple空間が64を超えるfieldを、64 bitの行ではなくtupleの集合として持ち、宣言と多重度をそのtupleで確かめる（列の積は作らない）。scopeの上限8は、upstreamで8を超えるモデル（hotel2、ringElection2など）の残りのcommandが上限を16にしても1億workで決まらなかったので、変えていない。sourceは1 MiB、10万token、tokenは256 bytes、parserの入れ子（括弧や前置演算子での再帰）は48段、構文木の高さは64段まで。高さは根を1段とし、呼び出し解決（`r[a, b]`のbox join）と`let`の置換の後に、呼ぶpred・funの本体を呼び出し位置に足して測る。両方のbackendは呼び出し位置で本体を展開するからである。parser・型検査・評価器・SATの符号化はどれも木を1段ごとに再帰でたどり、Wasmの既定と同じ1 MiBのstackではSATの符号化が87段で溢れたので、どの段も同じ64段を上限にして`expression height exceeds 64`で拒否する（#307）。`let`の置換は1 sourceで1048576ノードまで。`and`・`or`・`+`・`&`の連なりは、16項を超えると高さが対数になるよう組み直すので、項の数に上限はない。`-`などの結合的でない演算子の連なりは高さの上限に従う。超える入力はresource errorにする。
 
 `open path [as alias]`は、hostが渡したmodule（pathからsourceへの対応。`Model::parse_with_modules`、JSONLの`modules`）か、組み込みの`util/boolean`を読み込む。読み込んだmoduleの宣言は1つの名前空間へ合わせ、`alias/Name`・`path/Name`・`this/Name`は`Name`を指す。同じmoduleを何度`open`しても1回だけ読み、そのmoduleのcommandは使わない。引数のない2つのmoduleが同じ名前を宣言するとエラーにする。
 

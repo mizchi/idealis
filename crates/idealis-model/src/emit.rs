@@ -71,6 +71,12 @@ fn alloy_bitwidth(model: &Model, features: CollectionFeatures<'_>) -> usize {
 /// ralloy's limit on the tuples of a field per owner atom.
 const ALLOY_FIELD_TUPLES: usize = 64;
 
+/// ralloy's limit on the scope a command gives a signature.
+const ALLOY_SIGNATURE_ATOMS: usize = 8;
+
+/// ralloy's limit on the atoms of a command, its integers among them.
+const ALLOY_ATOMS: usize = 64;
+
 /// The widest Alloy integers, of 5 bits: ralloy takes no more.
 const ALLOY_INTEGERS: std::ops::RangeInclusive<i64> = -16..=15;
 
@@ -376,32 +382,18 @@ pub fn to_alloy(model: &Model) -> String {
             steps.last().expect("stutter")
         )),
     }
+    // The signature of an enum or a sum is abstract, and the sizes of its
+    // children give its own: past the scope ralloy takes, it is left to them.
+    // An entity has at most 7 atoms.
     let scope: Vec<String> = model
         .scope
         .sizes
-        .iter()
-        .map(|(sig, size)| format!("exactly {size} s_{sig}"))
-        .chain(
-            model
-                .enums
-                .iter()
-                .map(|(name, members)| format!("exactly {} s_{name}", members.len())),
-        )
-        .chain(model.sums.iter().map(|(name, children)| {
-            let size: usize = children
-                .iter()
-                .map(|child| {
-                    model.scope.sizes.get(child).copied().unwrap_or_else(|| {
-                        model
-                            .enums
-                            .iter()
-                            .find(|(e, _)| e == child)
-                            .map_or(0, |(_, members)| members.len())
-                    })
-                })
-                .sum();
-            format!("exactly {size} s_{name}")
-        }))
+        .keys()
+        .chain(model.enums.iter().map(|(name, _)| name))
+        .chain(model.sums.iter().map(|(name, _)| name))
+        .map(|sort| (sort, alloy_sort_size(model, sort)))
+        .filter(|(_, size)| *size <= ALLOY_SIGNATURE_ATOMS)
+        .map(|(sort, size)| format!("exactly {size} s_{sort}"))
         .chain([
             format!("{bitwidth} Int"),
             format!("{} steps", alloy_trace_states(model)),
@@ -793,7 +785,7 @@ pub fn alloy_supports(model: &Model) -> Result<(), String> {
     if let Some(reason) = idealis_semantics::parameter_domain_outside_scope(model) {
         return Err(reason);
     }
-    alloy_fields_fit(model, false)?;
+    alloy_sizes_fit(model, false)?;
     if !model.ranges.is_empty() {
         return Err("range sorts have no Alloy lowering".into());
     }
@@ -810,9 +802,6 @@ pub fn alloy_supports(model: &Model) -> Result<(), String> {
         return Err(format!("choose over {sort} has no Alloy lowering"));
     }
     let features = collection_features(model, false);
-    if features.selection {
-        return Err("set selection requires Alloy comprehension, unsupported by ralloy".into());
-    }
     if features.sum {
         return Err(SUM_UNSUPPORTED.into());
     }
@@ -838,12 +827,27 @@ pub fn alloy_supports(model: &Model) -> Result<(), String> {
     Ok(())
 }
 
-/// Whether every relation to integers fits a ralloy field at the bit width
-/// the lowering emits: ralloy holds at most 64 tuples of a field per owner
-/// atom, every field is World's, and such a relation can hold one tuple per
-/// key and Alloy integer.
-fn alloy_fields_fit(model: &Model, transitions: bool) -> Result<(), String> {
+/// Whether the universe and every relation to integers fit ralloy's limits
+/// at the bit width the lowering emits: ralloy holds at most 64 tuples of a
+/// field per owner atom, every field is World's, and such a relation can
+/// hold one tuple per key and Alloy integer.
+fn alloy_sizes_fit(model: &Model, transitions: bool) -> Result<(), String> {
     let bits = alloy_bitwidth(model, collection_features(model, transitions));
+    // World and the integers beside the atoms of the sorts.
+    let atoms = model.scope.sizes.values().sum::<usize>()
+        + model
+            .enums
+            .iter()
+            .map(|(_, members)| members.len())
+            .sum::<usize>()
+        + 1
+        + (1 << bits);
+    if atoms > ALLOY_ATOMS {
+        return Err(format!(
+            "{atoms} atoms exceed Alloy's universe of {ALLOY_ATOMS}, World and {} integers among them",
+            1 << bits
+        ));
+    }
     for relation in &model.relations {
         let tuples = match &relation.shape {
             Shape::Binary { from, to, .. } if matches!(to.as_str(), INT | NAT) => {
@@ -983,11 +987,6 @@ pub fn alloy_temporal_supports(model: &Model, check: &TemporalCheck) -> Result<(
 pub fn alloy_transition_supports(model: &Model) -> Result<(), String> {
     alloy_supports(model)?;
     let features = collection_features(model, true);
-    if features.selection {
-        return Err(
-            "transition selection requires Alloy comprehension, unsupported by ralloy".into(),
-        );
-    }
     if features.sum {
         return Err(SUM_UNSUPPORTED.into());
     }
@@ -1010,7 +1009,7 @@ pub fn alloy_transition_supports(model: &Model) -> Result<(), String> {
             "transition counts exceed Alloy's maximum of 15 atoms or tuples: capacity {count}"
         ));
     }
-    alloy_fields_fit(model, true)
+    alloy_sizes_fit(model, true)
 }
 
 fn alloy_assignment(
@@ -1173,6 +1172,15 @@ fn alloy_as(model: &Model, expression: &Expr, scope: &AlloyScope, pair: bool) ->
     }
 }
 
+/// The set a bound variable ranges over: its domain, or its whole sort. An
+/// integer sort ranges over the scope, as in the TLA+ lowering.
+fn alloy_domain(model: &Model, sort: &str, domain: Option<&Expr>, scope: &AlloyScope) -> String {
+    match domain {
+        Some(domain) => alloy_as(model, domain, scope, false),
+        None => alloy_scope_set(model, sort).unwrap_or_else(|| format!("s_{sort}")),
+    }
+}
+
 fn alloy_expression(model: &Model, expression: &Expr, scope: &AlloyScope) -> String {
     match expression {
         Expr::SetLiteral(_) => unreachable!("set literals are removed by type checking"),
@@ -1181,10 +1189,7 @@ fn alloy_expression(model: &Model, expression: &Expr, scope: &AlloyScope) -> Str
         Expr::Match(..) => unreachable!("match is removed by type checking"),
         Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
         Expr::Select(variable, sort, domain, predicate) => {
-            let domain = domain.as_deref().map_or_else(
-                || format!("s_{sort}"),
-                |domain| alloy_as(model, domain, scope, false),
-            );
+            let domain = alloy_domain(model, sort, domain.as_deref(), scope);
             let mut inner = scope.clone();
             inner
                 .names
@@ -1350,11 +1355,7 @@ fn alloy_formula(model: &Model, formula: &Formula, scope: &AlloyScope) -> String
             alloy_formula(model, right, scope)
         ),
         Formula::Quantified(quantifier, variable, sig, domain, body) => {
-            // An integer sort ranges over the scope, as in the TLA+ lowering.
-            let domain = domain.as_deref().map_or_else(
-                || alloy_scope_set(model, sig).unwrap_or_else(|| format!("s_{sig}")),
-                |domain| alloy_as(model, domain, scope, false),
-            );
+            let domain = alloy_domain(model, sig, domain.as_deref(), scope);
             let mut inner = scope.clone();
             inner
                 .names
@@ -4062,7 +4063,6 @@ fn tests_one(formula: &Formula) -> bool {
 struct CollectionFeatures<'a> {
     pub counts: Vec<&'a Expr>,
     pub literals: Vec<i64>,
-    pub selection: bool,
     pub sum: bool,
     pub map: bool,
     pub division: bool,
@@ -4122,7 +4122,6 @@ fn collection_features(model: &Model, transitions_only: bool) -> CollectionFeatu
                 expression(no, features);
             }
             Expr::Select(_, _, domain, predicate) => {
-                features.selection = true;
                 if let Some(domain) = domain {
                     expression(domain, features);
                 }
@@ -4143,14 +4142,38 @@ fn collection_features(model: &Model, transitions_only: bool) -> CollectionFeatu
                 expression(low, features);
                 expression(high, features);
             }
-            Expr::At(_, inner) | Expr::Keys(inner) | Expr::Closure(inner) => {
-                expression(inner, features)
-            }
+            Expr::At(_, inner)
+            | Expr::Keys(inner)
+            | Expr::Closure(inner)
+            | Expr::Choose(_, _, inner) => expression(inner, features),
             Expr::Binary(_, left, right) | Expr::ReachableFrom(left, right) => {
                 expression(left, features);
                 expression(right, features);
             }
-            _ => {}
+            Expr::Name(_) | Expr::None => {}
+            // Every other expression is listed, so that one the lowering
+            // writes is not passed over: a number it holds would wrap.
+            // `alloy_supports` refuses these.
+            Expr::Extremum(..)
+            | Expr::Fold(..)
+            | Expr::Record(..)
+            | Expr::Field(..)
+            | Expr::Sequence(..)
+            | Expr::Append(..)
+            | Expr::Tail(_)
+            | Expr::Take(..)
+            | Expr::RemoveAt(..)
+            | Expr::RemoveAll(..)
+            | Expr::Length(_)
+            | Expr::Elements(_)
+            | Expr::Index(..)
+            | Expr::Variant(..)
+            | Expr::Payload(..) => {}
+            Expr::SetLiteral(_)
+            | Expr::Call(..)
+            | Expr::With(..)
+            | Expr::Match(..)
+            | Expr::Row(..) => unreachable!("removed by type checking"),
         }
     }
     let mut features = CollectionFeatures::default();
