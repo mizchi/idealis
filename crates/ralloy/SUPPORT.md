@@ -46,7 +46,7 @@
 
 ## 制約と根拠
 
-- [x] sig 16・field 32・pred/assert 128、sig scope各8、Int 0〜5 bit、全体64 atom、work予算を検査する。fieldのtuple空間が64を超えるcommandは列挙せずSATで解き（hotel3）、SATで解けなければ拒否する。[テスト](tests/ranges.rs)
+- [x] sig 16・field 32・pred/assert 128、sig scope各8、Int 0〜5 bit、全体64 atom、work予算を検査する。fieldのtuple空間が64を超えるcommandは列挙せずSATで解き（hotel3）、SATで解けなければ拒否する。instanceの検査は、そのようなfieldをtupleの集合として読む。[テスト](tests/ranges.rs)
 - [x] 同じ`and`・`or`・`+`・`&`の連なりは、16項までは今までどおり左結合の木にし、それより長いものは左から右の順を保って半分ずつに分けた木にする。値は結合の仕方に依らないので答えは変わらず、各passの再帰は項の数の対数で済む。短い連なりも組み直すとSATの回路の形が変わり、コーパスの1モデルでCPU時間が1.5倍になったので、短いものは変えない。2000項の連なりを列挙とSATの両方が1 MiBのstackで答える。以前の「1つの式は512 tokenまで」は、11の振る舞いと12の変数を持つモデルの遷移を拒否していた（#303）。それ以外の演算子の連なり（`a - b - c …`）は高さの上限64に従う。[テスト](tests/wide_expressions.rs)
 - [x] 高さの上限は、構文解析の後に木を高くする変換にも掛ける。`name[a, b, …]`は引数1つごとにbox joinが1段増えるので、引数をその段に数える。`let`の束縛は前の束縛を置換で含むので、置換ごとに高さを測り、同じ束縛を2回使って木が倍々に増える置換は1 sourceで1048576ノードを超えると`let substitution exceeds 1048576 nodes`で拒否する。呼び出し解決の後、fact・pred・fun・assert・commandの木の高さを、呼ぶpred・funの本体を呼び出し位置に足して64までに抑える。型検査も検査済みのpredの深さを呼び出し位置に足すので、名前順に検査されたpredの連なりも高さ64を超えれば拒否する（以前は1 MiBのstackで列挙とSATが溢れた）。
 - [x] 高さの上限は構文解析・型検査・評価器・SATの符号化で同じ64段（根を1段とし、呼ぶ本体を呼び出し位置に足す）。parserが受け付けた木は型検査と両方のbackendが1 MiBのstackで答え、超える木はどの段でも`expression height exceeds 64`で拒否する。以前はparserが128、型検査が64で、64〜128の木は型検査の`type checking limit`で拒否していた。SATの符号化が1 MiBのstackで87段で溢れるので、再帰をなくさない限り上限は外さない（#307）。[テスト](tests/wide_expressions.rs)[テスト](tests/wide_expressions.rs)

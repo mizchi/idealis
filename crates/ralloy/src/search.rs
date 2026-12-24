@@ -361,6 +361,7 @@ impl Search<'_> {
             bitwidth: self.command.scope.integer_bitwidth,
             fields: vec![vec![0; names.len()]; self.module.fields.len()],
             spaces: Vec::new(),
+            wide: BTreeMap::new(),
             names,
             sets,
         };
