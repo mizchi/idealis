@@ -5642,6 +5642,14 @@ type Bound = BTreeMap<String, String>;
 /// Parameters and their sorts, in order.
 type Params = Vec<(String, String)>;
 
+/// What the keys of a relation's rows have to do with a range sort (#435).
+struct RowKeys {
+    /// Every row has a key of the sort.
+    inside: bool,
+    /// A relation in it that gives rows is keyed by the sort.
+    named: bool,
+}
+
 /// What is known of the values a relation holds for a key (#387).
 struct Rows {
     /// Every key of this sort has a value.
@@ -6587,6 +6595,9 @@ impl Checker<'_> {
                 self.inside(left, sort, bound) || self.inside(right, sort, bound)
             }
             Expr::Literal(_) => self.fixed_inside(set, sort),
+            Expr::Keys(relation) if self.model.range(sort).is_some() => {
+                self.row_keys(relation, sort, bound).inside
+            }
             _ => false,
         };
         part || self.singletons.iter().any(|known| {
@@ -6595,14 +6606,100 @@ impl Checker<'_> {
                     && self.inside(domain, sort, bound))
         })
     }
-    /// Refuses a key written as a number outside its range sort (#433): the
-    /// row it reads or removes is never there. A number that a call puts in
-    /// a derive is not written as a key. Nor is a key looked at again with
-    /// the ends that a config pins: another config may have its row.
-    fn written_keys(&self, key: &Expr, sort: &str) -> Result<(), Error> {
+    /// What the keys of a relation's rows have to do with a range sort
+    /// (#435). A pair `1 -> e` has an integer for its key, so the type of a
+    /// relation built with one does not say that its keys are in the range.
+    fn row_keys(&self, relation: &Expr, sort: &str, bound: &Bound) -> RowKeys {
+        let of_sort = |yes| RowKeys {
+            inside: yes,
+            named: yes,
+        };
+        match relation {
+            Expr::None => RowKeys {
+                inside: true,
+                named: false,
+            },
+            Expr::Name(name)
+                if let Some(Shape::Binary { from, .. }) = (self.relation_params)
+                    .and_then(|params| params.get(name))
+                    .or_else(|| self.declared_shape(name)) =>
+            {
+                of_sort(from == sort)
+            }
+            Expr::At(phase, inner) => self.state_checker(*phase).row_keys(inner, sort, bound),
+            Expr::Closure(edges) => self.row_keys(edges, sort, bound),
+            // These keep some rows of the left relation. A join that is a
+            // relation has one on its left.
+            Expr::Binary(
+                SetOp::Difference | SetOp::SetDifference | SetOp::WithoutKeys | SetOp::Join,
+                left,
+                _,
+            ) => self.row_keys(left, sort, bound),
+            Expr::Binary(SetOp::Intersection, left, right) => {
+                let (left, right) = (
+                    self.row_keys(left, sort, bound),
+                    self.row_keys(right, sort, bound),
+                );
+                RowKeys {
+                    inside: left.inside || right.inside,
+                    named: left.named || right.named,
+                }
+            }
+            Expr::Binary(SetOp::Union | SetOp::SetUnion | SetOp::Override, left, right)
+            | Expr::If(_, left, right) => {
+                let (left, right) = (
+                    self.row_keys(left, sort, bound),
+                    self.row_keys(right, sort, bound),
+                );
+                RowKeys {
+                    inside: left.inside && right.inside,
+                    named: left.named || right.named,
+                }
+            }
+            Expr::Binary(SetOp::Product, keys, _) | Expr::Map(_, _, keys, _) => RowKeys {
+                inside: self.inside(keys, sort, bound),
+                named: self.sort_of(keys, bound).as_deref() == Some(sort),
+            },
+            _ => of_sort(matches!(
+                self.type_of(relation, bound),
+                Some(Type::Pair(from, _)) if from == sort
+            )),
+        }
+    }
+    /// Refuses a key written as a number outside the range sort that the
+    /// keys of `relation` have by their type `from` (#433) or by how the
+    /// relation is built (#435): the row it reads or removes is never there.
+    /// A number that a call puts in a derive is not written as a key. Nor is
+    /// a key looked at again with the ends that a config pins: another
+    /// config may have its row.
+    fn check_written_keys(
+        &self,
+        key: &Expr,
+        relation: &Expr,
+        from: &str,
+        bound: &Bound,
+    ) -> Result<(), Error> {
         if !self.written || self.expanded_binders.is_some() {
             return Ok(());
         }
+        self.written_keys(key, from)?;
+        if !numeric_sort(from) {
+            return Ok(());
+        }
+        // Only a range that refuses the key is looked for in the relation.
+        for range in &self.model.ranges {
+            let refused = self.written_keys(key, &range.name);
+            if refused.is_err() {
+                let keys = self.row_keys(relation, &range.name, bound);
+                if keys.inside && keys.named {
+                    return refused;
+                }
+            }
+        }
+        Ok(())
+    }
+    /// Refuses the numbers written in a key that are outside a range sort.
+    fn written_keys(&self, key: &Expr, sort: &str) -> Result<(), Error> {
         match key {
             Expr::Literal(value) => match self.model.range_bounds(sort) {
                 Some((low, high)) if !(low..=high).contains(value) => Err(Error::kind(format!(
@@ -6665,6 +6762,13 @@ impl Checker<'_> {
             }
             _ => {}
         }
+        match self.type_of(expression, bound) {
+            Some(Type::Set(sort)) => Some(sort),
+            _ => None,
+        }
+    }
+    /// The type of a checked expression, with every name in it resolved.
+    fn type_of(&self, expression: &Expr, bound: &Bound) -> Option<Type> {
         let resolved = Checker {
             local_bindings: None,
             guard_bindings: None,
@@ -6674,10 +6778,7 @@ impl Checker<'_> {
             expanded_binders: Some(BTreeMap::new()),
             ..self.clone()
         };
-        match resolved.expression(&mut expression.clone(), bound, true) {
-            Ok(Type::Set(sort)) => Some(sort),
-            _ => None,
-        }
+        (resolved.expression(&mut expression.clone(), bound, true)).ok()
     }
     /// Records that one value lies in a set, as the one value of their
     /// intersection.
@@ -8213,7 +8314,12 @@ impl Checker<'_> {
                     SetOp::WithoutKeys => match left {
                         Type::Pair(from, to) => {
                             self.same(Type::Set(from.clone()), right, "withoutKeys")?;
-                            self.written_keys(right_expression, &from)?;
+                            self.check_written_keys(
+                                right_expression,
+                                left_expression,
+                                &from,
+                                bound,
+                            )?;
                             Type::Pair(from, to)
                         }
                         Type::Any if matches!(right, Type::Set(_) | Type::Any) => Type::Any,
@@ -8247,7 +8353,12 @@ impl Checker<'_> {
                                 if !self.compatible(&a, &b) {
                                     return mismatch(&a, &b);
                                 }
-                                self.written_keys(left_expression, &b)?;
+                                self.check_written_keys(
+                                    left_expression,
+                                    right_expression,
+                                    &b,
+                                    bound,
+                                )?;
                                 Type::Set(c)
                             }
                             (Type::Pair(a, b), Type::Set(c)) => {

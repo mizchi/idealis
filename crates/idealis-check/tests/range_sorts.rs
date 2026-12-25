@@ -741,7 +741,7 @@ fn a_comparison_may_start_with_a_key_written_as_a_number() {
 /// formula asks with `some`, and the IR of each config is read again.
 #[test]
 fn a_config_may_leave_out_the_row_of_a_number() {
-    let model = |counted: &str, held: &str| {
+    let model = |counted: &str, held: &str, rest: &str| {
         format!(
             "model Shelf {{
   rel last: one Nat
@@ -753,23 +753,29 @@ fn a_config_may_leave_out_the_row_of_a_number() {
   behavior put(to: Slot) {{ update {{ held[to] = Rice count[to] = 1 }} }}
   invariant Counted {{ {counted} }}
   invariant Held {{ {held} }}
+  invariant Rest {{ {rest} }}
   config two {{ last = 2 }}
   config three {{ last = 3 }}
   scope Int = 0..3
 }}\n"
         )
     };
-    let numbered = model("some 3.count implies 3.count = 0", "3.held != Tea");
+    let numbered = model(
+        "some 3.count implies 3.count = 0",
+        "3.held != Tea",
+        "3.(held - 1 -> Tea) != Tea",
+    );
     let written = report(&write("number-config", &numbered));
     let quantified = report(&write(
         "number-config-quantified",
         &model(
             "all s: Slot | s = 3 implies s.count = 0",
             "all s: Slot | s = 3 implies s.held != Tea",
+            "all s: Slot | s = 3 implies s.(held - 1 -> Tea) != Tea",
         ),
     ));
     for config in ["two", "three"] {
-        for question in ["Counted", "Held"] {
+        for question in ["Counted", "Held", "Rest"] {
             let lines = outcomes(&written, config, question);
             assert_eq!(
                 lines,
@@ -790,6 +796,74 @@ fn a_config_may_leave_out_the_row_of_a_number() {
         let read = idealis_check::ir::from_ir(&ir).unwrap();
         assert_eq!(idealis_check::ir::to_ir(&read).unwrap(), ir, "{config}");
     }
+}
+
+/// The keys of a relation built with pairs of integers are in the range when
+/// those of its parts are (#435): a comparison of integers reads their rows,
+/// as it does when each value of the sort is asked first.
+#[test]
+fn the_keys_of_a_relation_built_with_pairs_have_rows() {
+    let model = |formula: &str| {
+        format!(
+            "model Shelf {{
+  entity Slot = 1..3
+  enum Item = Tea | Rice
+  var spare: Slot -> lone Item
+  var count: Slot -> one Nat
+  init {{ no spare, count = Slot -> 0 }}
+  behavior put(to: Slot) {{
+    guard {{ no to.spare }}
+    update {{ spare[to] = Tea count[to] = 1 }}
+  }}
+  invariant Counted {{ {formula} }}
+  scope Int = 0..3, steps = 3
+}}\n"
+        )
+    };
+    let mut verdicts = Vec::new();
+    for (index, (relation, formula)) in [
+        ("spare - 1 -> Tea", "s.count = 1 and s.count < 2"),
+        ("spare - 1 -> Tea", "s.count < 1"),
+        ("spare & {1, 2} -> Tea", "s.count > 0"),
+        ("spare + 1 -> Tea", "s.count > 0"),
+        ("spare ++ {2, 3} -> Rice", "s.count < 1"),
+        ("withoutKeys(spare + 1 -> Tea, 1)", "s.count > 0"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let bound = model(&format!("all s: keys({relation}) | {formula}"));
+        let asked = model(&format!(
+            "all s: Slot | some s.({relation}) implies ({formula})"
+        ));
+        let lines = answers(&write(&format!("pair-keys-{index}"), &bound), "Counted");
+        assert_eq!(
+            lines,
+            answers(
+                &write(&format!("pair-keys-asked-{index}"), &asked),
+                "Counted"
+            ),
+            "{relation} | {formula}"
+        );
+        let reference = verdict(&lines, "reference");
+        let explicit = verdict(&lines, "explicit");
+        assert_eq!(
+            reference.split(' ').nth(1),
+            explicit.split(' ').nth(1),
+            "{relation} | {formula}"
+        );
+        verdicts.push(reference.split(' ').nth(1).unwrap().to_owned());
+
+        let ir = idealis_check::ir::to_ir(&idealis_model::parse(&bound).unwrap()).unwrap();
+        let read = idealis_check::ir::from_ir(&ir).unwrap();
+        assert_eq!(idealis_check::ir::to_ir(&read).unwrap(), ir, "{relation}");
+    }
+    assert_eq!(
+        verdicts,
+        [
+            "holds", "violated", "holds", "violated", "violated", "holds"
+        ]
+    );
 }
 
 /// Ends written with arithmetic are known where a key is checked, as

@@ -243,3 +243,126 @@ fn ends_that_a_config_pins_are_left_to_the_config() {
     )
     .unwrap();
 }
+
+/// Taking pairs of integers from a relation, or replacing its rows by them,
+/// adds no row outside its range (#435).
+#[test]
+fn a_relation_built_with_pairs_of_integers_keeps_its_range() {
+    for relation in [
+        "held - 1 -> Tea",
+        "held - {1, 2} -> Tea",
+        "held - (1..2) -> Tea",
+        "held - 4 -> Tea",
+        "held - 1 -> Tea - 2 -> Tea",
+        "held - n -> Tea",
+        "held & 1 -> Tea",
+        "1 -> Tea & held",
+        "4 -> Tea & held",
+        "held + 1 -> Tea",
+        "1 -> Tea + held",
+        "1 -> Tea + 2 -> Rice + held",
+        "held + {1, 3} -> Tea",
+        "held ++ 1 -> Tea",
+        "held ++ 1 -> Tea ++ 2 -> Rice",
+        "(held + 4 -> Tea) & spare",
+        // Between `Int` and `Nat`, `&` takes `Nat`.
+        "(held + 1 -> Tea) & 3 -> Rice",
+        "withoutKeys(held + 1 -> Tea, 1)",
+        "Slot -> Tea - 1 -> Tea",
+        "if { n = 0 } then held else held - 1 -> Tea",
+        "if { n = 0 } then 1 -> Tea else held",
+        "(near - 1 -> 2).held",
+    ] {
+        for formula in [
+            format!("4.({relation}) != Tea"),
+            format!("{{1, 4}}.({relation}) != {{Tea}}"),
+            format!("no withoutKeys({relation}, 4)"),
+        ] {
+            refused(
+                &format!("invariant I {{ {formula} }}"),
+                "4 is outside entity Slot = 1..3, so no row has this key",
+            );
+        }
+        accepted(&format!("invariant I {{ no 3.({relation}) or true }}"));
+    }
+    // A row of both relations has a key in both ranges.
+    refused(
+        "invariant I { 2.(held & edge) != Tea }",
+        "2 is outside entity Edge = -1..1",
+    );
+    refused(
+        "invariant I { 0.(held & edge) != Tea }",
+        "0 is outside entity Slot = 1..3",
+    );
+    accepted("invariant I { 0.(held + edge) = Tea }");
+    for rest in [
+        "derive rest = held - 1 -> Tea invariant I { 4.rest != Tea }",
+        "derive rest(k: Int) = held - k -> Tea invariant I { 4.(rest(1)) != Tea }",
+        "behavior b() { guard { let rest = held - 1 -> Tea 4.rest != Tea } update { n = 1 } }",
+        "behavior b(k: Nat) { guard { k in Slot, 4.(held + k -> Tea) != Tea } update { n = 1 } }",
+        "transition T on b { 4.(after(held) - 1 -> Tea) != Tea } behavior b() { update { n = 1 } }",
+        "behavior b() { update { spare[1] = 4.(spare - 1 -> Tea) } }",
+        "behavior b() { update { spare = withoutKeys(spare - 1 -> Tea, 4) } }",
+    ] {
+        refused(rest, "4 is outside entity Slot = 1..3");
+    }
+}
+
+/// A pair written with a number outside the range, or with a computed key,
+/// adds a row that such a key reads.
+#[test]
+fn a_row_added_outside_the_range_is_read() {
+    for relation in [
+        "held + 4 -> Tea",
+        "4 -> Tea + held",
+        "held ++ 4 -> Tea",
+        "held + {1, 4} -> Tea",
+        "held + (1..4) -> Tea",
+        "held + 1 -> Tea + 4 -> Tea",
+        "(held + 4 -> Tea) - 1 -> Tea",
+        "held + n -> Tea",
+        "held ++ (n + 1) -> Tea",
+        "if { n = 0 } then held else 4 -> Tea",
+        "4 -> Tea - held",
+        // No relation with the keys of a range sort is read.
+        "1 -> Tea",
+        "1 -> Tea + (-1) -> Tea",
+    ] {
+        accepted(&format!("invariant I {{ 4.({relation}) = Tea or true }}"));
+        accepted(&format!(
+            "invariant I {{ no withoutKeys({relation}, 4) or true }}"
+        ));
+    }
+    // The ends of the range are not known before a config is chosen.
+    parse_with(
+        "rel k: one Nat entity Slot = 1..k",
+        "invariant I { 4.(held - 1 -> Tea) != Tea } config small { k = 2 } config big { k = 4 }",
+    )
+    .unwrap();
+}
+
+/// The keys of such a relation are values of the range sort, which a
+/// comparison of integers needs (#387).
+#[test]
+fn a_key_of_a_relation_built_with_pairs_has_a_row() {
+    for relation in [
+        "spare - 1 -> Tea",
+        "spare & 1 -> Tea",
+        "spare + 1 -> Tea",
+        "spare ++ {1, 2} -> Tea",
+        "withoutKeys(spare + 1 -> Tea, 2)",
+    ] {
+        accepted(&format!(
+            "invariant I {{ all s: keys({relation}) | s.r < 9 }}"
+        ));
+        accepted(&format!(
+            "invariant I {{ sum(s: keys({relation}) | s.r) < 9 }}"
+        ));
+    }
+    for relation in ["spare + 4 -> Tea", "spare + n -> Tea", "4 -> Tea - spare"] {
+        refused(
+            &format!("invariant I {{ all s: keys({relation}) | s.r < 9 }}"),
+            "the key may be outside Slot",
+        );
+    }
+}
