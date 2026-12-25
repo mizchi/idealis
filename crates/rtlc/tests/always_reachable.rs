@@ -154,3 +154,79 @@ fn a_goal_that_fails_to_evaluate_hides_no_trap() {
         ("goal-violation".to_owned(), 1, vec![0, 1])
     );
 }
+
+/// The program with a second invariant, which holds in the states the
+/// question leaves out (#442).
+fn leaving_out(edges: &[(i64, i64)], goal: Json, left_out: Json) -> SafetyProgram {
+    let mut program = serde_json::to_value(program(edges, goal)).unwrap();
+    program["invariants"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"name":"LeftOut","expression":left_out}));
+    serde_json::from_value(program).unwrap()
+}
+
+#[test]
+fn a_state_left_out_is_neither_counted_nor_reported() {
+    let edges = [(0, 1), (1, 2), (2, 0), (1, 3), (3, 4), (4, 3), (4, 5)];
+    // The trace may pass a state left out.
+    assert_eq!(
+        answer(&leaving_out(&edges, is(2), is(3))),
+        ("goal-violation".to_owned(), 2, vec![0, 1, 3, 4])
+    );
+    let beyond = json!({"op":"lt","left":int(2),"right":x()});
+    assert_eq!(
+        answer(&leaving_out(&edges, is(2), beyond)),
+        ("complete".to_owned(), 0, vec![])
+    );
+    // A path may pass one too: 1 leads to 2 through 3 alone.
+    assert_eq!(
+        answer(&leaving_out(&[(0, 1), (1, 3), (3, 2)], is(2), is(3))),
+        ("complete".to_owned(), 0, vec![])
+    );
+    let literal = |value: bool| json!({"op":"literal","value":{"type":"bool","value":value}});
+    assert_eq!(
+        answer(&leaving_out(&edges, literal(false), literal(true))),
+        ("complete".to_owned(), 0, vec![])
+    );
+    assert_eq!(
+        answer(&leaving_out(&edges, is(2), literal(false))),
+        answer(&program(&edges, is(2)))
+    );
+}
+
+/// It is read only where there is no path to the goal, and a state where it
+/// fails is not one the question is known to ask about.
+#[test]
+fn a_state_whose_exemption_fails_is_not_reported() {
+    let fails_at = |state: i64, otherwise: bool| {
+        json!({"op":"if","condition":is(state),
+            "consequent":{"op":"eq","left":{"op":"div","left":int(1),"right":int(0)},"right":int(1)},
+            "alternative":{"op":"literal","value":{"type":"bool","value":otherwise}}})
+    };
+    let edges = [(0, 2), (0, 1), (2, 3)];
+    // 1 is the only state without a path to 3.
+    assert_eq!(
+        answer(&leaving_out(&edges, is(3), fails_at(2, true))),
+        ("complete".to_owned(), 0, vec![])
+    );
+    assert!(
+        leaving_out(&edges, is(3), fails_at(1, false))
+            .check_always_reachable(BOUNDS)
+            .is_err()
+    );
+    // 2 and 3 have no path to 1.
+    assert_eq!(
+        answer(&leaving_out(&edges, is(1), fails_at(2, false))),
+        ("goal-violation".to_owned(), 1, vec![0, 2, 3])
+    );
+}
+
+#[test]
+fn no_more_than_two_invariants_are_read() {
+    let mut three = serde_json::to_value(leaving_out(&[(0, 1)], is(1), is(0))).unwrap();
+    let again = three["invariants"][1].clone();
+    three["invariants"].as_array_mut().unwrap().push(again);
+    let three: SafetyProgram = serde_json::from_value(three).unwrap();
+    assert!(three.check_always_reachable(BOUNDS).is_err());
+}

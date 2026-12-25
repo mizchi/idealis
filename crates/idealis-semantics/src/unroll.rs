@@ -30,7 +30,12 @@ pub fn written_out(model: &Model) -> Result<Cow<'_, Model>, String> {
     };
     let formulas = (unrolled.facts.iter_mut())
         .chain(&mut unrolled.init)
-        .chain(unrolled.checks.iter_mut().map(|check| &mut check.formula))
+        .chain(
+            unrolled
+                .checks
+                .iter_mut()
+                .flat_map(|check| check.formulas_mut()),
+        )
         .chain(unrolled.temporal.iter_mut().flat_map(|check| {
             std::iter::once(&mut check.formula)
                 .chain(&mut check.trigger)

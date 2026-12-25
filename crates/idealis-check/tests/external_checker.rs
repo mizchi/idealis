@@ -503,7 +503,7 @@ fn an_external_trap_is_searched_for_a_way_out() {
     let root = std::env::temp_dir().join(format!("idealis-external-trap-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
     let model = root.join("counter.ideal");
-    let write = |scope: &str| {
+    let write_unless = |scope: &str, unless: &str| {
         std::fs::write(
             &model,
             format!(
@@ -511,11 +511,12 @@ fn an_external_trap_is_searched_for_a_way_out() {
                  behavior down() {{ guard {{ n > 0 }} update {{ n = n - 1 }} }}\n  \
                  behavior up() {{ guard {{ n > 0 }} update {{ n = n + 1 }} }}\n  \
                  behavior top() {{ guard {{ n = 3 }} update {{ n = 1 }} }}\n  \
-                 always reachable Three {{ n = 3 }}\n  scope Int = {scope}\n}}\n"
+                 always reachable Three {{ n = 3 }}{unless}\n  scope Int = {scope}\n}}\n"
             ),
         )
         .unwrap();
     };
+    let write = |scope: &str| write_unless(scope, "");
     let path = model.to_str().unwrap();
     let request = root.join("request.json");
     let reply = root.join("reply.json");
@@ -559,5 +560,21 @@ fn an_external_trap_is_searched_for_a_way_out() {
             .contains("leaves the scope"),
         "{report}"
     );
+    // A state left out is no counterexample, whatever lies beyond (#442).
+    for (scope, commands, end) in [
+        ("0..4", json!([{"kind":"down"}]), 0),
+        ("0..2", json!([]), 1),
+    ] {
+        write_unless(scope, &format!(" unless {{ n = {end} }}"));
+        assert!(
+            String::from_utf8_lossy(&verify(commands.clone(), end, 2).stderr)
+                .contains("witness does not establish Three"),
+            "{scope}"
+        );
+    }
+    write_unless("0..4", " unless { n = 4 }");
+    let report: Value =
+        serde_json::from_slice(&verify(json!([{"kind":"down"}]), 0, 0).stdout).unwrap();
+    assert_eq!(report["status"], "verified");
     std::fs::remove_dir_all(root).unwrap();
 }

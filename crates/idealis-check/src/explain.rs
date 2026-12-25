@@ -405,7 +405,7 @@ fn header_grammar(block: &str, line: &str) -> Option<(&'static str, &'static str
             "`reachable Name [expect reachable|unreachable] { … }`: `expect` comes right after the name, before the body."
         }
         "always" => {
-            "`always reachable Name [expect holds|violated] { … }`: `expect` comes right after the name, before the body."
+            "`always reachable Name [expect holds|violated] { … } [unless { … }]`: `expect` comes right after the name, before the body, and `unless` after it."
         }
         "transition" => {
             "`transition Name [expect holds|violated] [on behavior] { … }`: `expect` comes right after the name, then `on`, then the body."

@@ -71,7 +71,7 @@ struct Analysis<'a> {
     summaries: Vec<Summary>,
 }
 
-fn children(expression: &Expression) -> Vec<&Expression> {
+pub(crate) fn children(expression: &Expression) -> Vec<&Expression> {
     let mut pending = analysis_children(Node::Source(expression));
     let mut result = vec![];
     while let Some(edge) = pending.pop() {

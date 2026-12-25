@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 mod local;
 mod nested;
 
-const STANDARD: &[&str] = &[
+pub(crate) const STANDARD: &[&str] = &[
     "Naturals",
     "Integers",
     "Sequences",

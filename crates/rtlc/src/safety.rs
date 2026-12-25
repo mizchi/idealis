@@ -13,8 +13,8 @@ mod reuse;
 mod schedule;
 use crate::expansions::Successor;
 use crate::ir::{
-    Branch, SafetyBounds, SafetyCoverageReport, SafetyOptions, SafetyProgram, SafetyResult,
-    SafetyTraceStep, SafetyViolation, Scalar,
+    Branch, Predicate, SafetyBounds, SafetyCoverageReport, SafetyOptions, SafetyProgram,
+    SafetyResult, SafetyTraceStep, SafetyViolation, Scalar,
 };
 use crate::safety_partial_order::PartialOrder;
 use crate::safety_prepared::PreparedProgram;
@@ -111,7 +111,8 @@ struct Search<'a, 'cache, R: Recording = NoCoverage> {
     store: StateStore,
     result: SafetyResult,
     graph: Option<Vec<Vec<GraphEdge>>>,
-    /// The program's invariant is a goal to reach, judged after the search.
+    /// The program's invariants are a goal to reach and the states left out,
+    /// judged after the search.
     seeks_goal: bool,
     roots: Vec<usize>,
     coverage: R,
@@ -169,15 +170,16 @@ pub struct AlwaysReachable {
     /// The violation is a shortest trace to a state without a path to the
     /// goal.
     pub result: SafetyResult,
-    /// How many of the reachable states have no such path.
+    /// How many of the reachable states have no such path and are not left
+    /// out.
     pub trapped: usize,
 }
 
 /// What a complete search does with the state graph it kept.
 enum GraphUse<'a> {
     Export(&'a mut SafetyGraph),
-    /// Judge every state by its paths to the program's invariant, and count
-    /// those without one.
+    /// Judge every state by its paths to the program's first invariant, and
+    /// count those without one.
     Goal(&'a mut usize),
 }
 
@@ -369,16 +371,18 @@ impl SafetyProgram {
         )
     }
     /// Whether every reachable state has a path of zero or more Next steps to
-    /// a state where the program's only invariant holds. The invariant is the
+    /// a state where the program's first invariant holds. The invariant is the
     /// goal here, not a condition of every state, and no fairness is assumed.
-    /// Only a complete search answers.
+    /// A second invariant, if there is one, holds in the states left out: they
+    /// need no path, though a path may pass them. It is evaluated only in a
+    /// state without a path. Only a complete search answers.
     pub fn check_always_reachable(
         &self,
         bounds: SafetyBounds,
     ) -> Result<AlwaysReachable, CoreError> {
-        if self.invariants.len() != 1 || self.symmetry.is_some() {
+        if !matches!(self.invariants.len(), 1 | 2) || self.symmetry.is_some() {
             return Err(CoreError::protocol(
-                "A goal check requires one invariant and unreduced states",
+                "A goal check requires one or two invariants and unreduced states",
             ));
         }
         let mut trapped = 0;
@@ -1204,8 +1208,8 @@ impl<'program, R: Recording> Search<'program, '_, R> {
         Ok(())
     }
     /// Judges every stored state by its paths to the goal and counts those
-    /// without one. States are numbered in breadth-first order, so the first
-    /// of them ends a shortest trace.
+    /// without one that are not left out. States are numbered in breadth-first
+    /// order, so the first of them ends a shortest trace.
     fn judge_goal(&mut self, arena: &mut Arena<'program>) -> Result<usize, CoreError> {
         let program = self.program;
         let goal = &program.invariants[0];
@@ -1216,27 +1220,28 @@ impl<'program, R: Recording> Search<'program, '_, R> {
                 before[edge.target].push(source);
             }
         }
-        let mut pending = Vec::new();
         let mut fault = None;
-        for index in 0..self.nodes.len() {
-            let context = EvalContext::new(self.store.state(index), &[]);
-            let holds = goal
+        // A state whose value here fails counts as one where it holds: only a
+        // state that is a violation whatever that value is one all the same.
+        let mut may_hold = |predicate: &'program Predicate, state: &[Scalar]| {
+            let holds = predicate
                 .expression
-                .eval(context, arena)
+                .eval(EvalContext::new(state, &[]), arena)
                 .and_then(|value| value.boolean());
             match holds {
-                Ok(false) => continue,
-                Ok(true) => {}
-                Err(error) if matches!(error.code, "budget" | "evaluation-budget") => {
-                    return Err(error);
-                }
-                // A state that cannot reach the goal whatever its value here
-                // is a violation all the same.
+                Err(error) if matches!(error.code, "budget" | "evaluation-budget") => Err(error),
                 Err(error) => {
                     fault.get_or_insert(error);
+                    Ok(true)
                 }
+                holds => holds,
             }
-            pending.push(index);
+        };
+        let mut pending = Vec::new();
+        for index in 0..self.nodes.len() {
+            if may_hold(goal, self.store.state(index))? {
+                pending.push(index);
+            }
         }
         let mut reaches = vec![false; before.len()];
         while let Some(index) = pending.pop() {
@@ -1244,13 +1249,22 @@ impl<'program, R: Recording> Search<'program, '_, R> {
                 pending.extend(&before[index]);
             }
         }
-        let trapped = reaches.iter().filter(|reaches| !**reaches).count();
-        if let Some(first) = reaches.iter().position(|reaches| !reaches) {
+        let mut trapped = Vec::new();
+        for index in (0..reaches.len()).filter(|&index| !reaches[index]) {
+            let left_out = match program.invariants.get(1) {
+                Some(unless) => may_hold(unless, self.store.state(index))?,
+                None => false,
+            };
+            if !left_out {
+                trapped.push(index);
+            }
+        }
+        if let Some(&first) = trapped.first() {
             self.violate("goal-violation", &goal.name, first, arena)?;
         } else if let Some(error) = fault {
             return Err(error);
         }
-        Ok(trapped)
+        Ok(trapped.len())
     }
     fn violate(
         &mut self,

@@ -343,6 +343,9 @@ pub struct CheckIr {
     pub name: String,
     pub kind: CheckKind,
     pub formula: F,
+    /// The states an `always_reachable` check does not ask about (#442).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unless: Option<F>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1458,6 +1461,7 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
                         idealis_model::CheckKind::AlwaysReachable => CheckKind::AlwaysReachable,
                     },
                     formula: formula(&c.formula)?,
+                    unless: c.unless.as_ref().map(formula).transpose()?,
                 })
             })
             .collect::<Result<_, String>>()?,
@@ -1790,6 +1794,7 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
                     CheckKind::AlwaysReachable => idealis_model::CheckKind::AlwaysReachable,
                 },
                 formula: formula_back(&c.formula),
+                unless: c.unless.as_ref().map(formula_back),
             })
             .collect(),
         temporal: ir

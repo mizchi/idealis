@@ -463,3 +463,258 @@ fn the_formatter_starts_a_line_with_it() {
     );
     std::fs::remove_file(path).unwrap();
 }
+
+/// The states `unless { … }` holds in are not asked about (#442).
+#[test]
+fn a_state_left_out_is_no_trap() {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/always-reachable/defeat.ideal");
+    let (code, stdout, stderr) = run(&[path.to_str().unwrap(), "--checker", "all"]);
+    assert_eq!(code, Some(0), "{stderr}\n{stdout}");
+    let report: Value = serde_json::from_str(&stdout).unwrap();
+    let without = |count: usize| {
+        json!(format!(
+            "{count} of the states found have no path to the condition"
+        ))
+    };
+    for (config, question, verdict, depth, detail) in [
+        (
+            "trap",
+            "Winnable",
+            "violated",
+            json!(1),
+            json!(
+                "2 of the states found have no path to the condition, not counting those `unless` leaves out"
+            ),
+        ),
+        ("trap", "WinnableEvenLost", "violated", json!(1), without(5)),
+        ("trap", "Ends", "holds", Value::Null, Value::Null),
+        ("fixed", "Winnable", "holds", Value::Null, Value::Null),
+        (
+            "fixed",
+            "WinnableEvenLost",
+            "violated",
+            json!(1),
+            without(3),
+        ),
+        ("fixed", "Ends", "holds", Value::Null, Value::Null),
+    ] {
+        let row = report
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["config"] == config && row["question"] == question)
+            .unwrap_or_else(|| panic!("{config} {question}: {stdout}"));
+        let answers = row["answers"].as_array().unwrap();
+        assert_eq!(answers.len(), 2, "{row}");
+        for answer in answers {
+            assert_eq!(answer["verdict"], verdict, "{row}");
+            assert_eq!(answer["depth"], depth, "{row}");
+            assert_eq!(answer["detail"], detail, "{row}");
+        }
+    }
+    let (code, stdout, stderr) = run(&[
+        "witness",
+        path.to_str().unwrap(),
+        "Winnable",
+        "--config",
+        "trap",
+    ]);
+    assert_eq!(code, Some(0), "{stderr}\n{stdout}");
+    let report: Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(report["trace"]["commands"], json!([{"kind": "spend"}]));
+}
+
+/// Only which states are asked about changes: a path to the condition, and
+/// the trace to a trap, may pass a state left out.
+#[test]
+fn a_state_left_out_can_still_be_passed() {
+    let step = |from: i64, to: i64| {
+        format!("behavior s{from}{to}() {{ guard {{ n = {from} }} update {{ n = {to} }} }}\n  ")
+    };
+    // 0 -> 1 -> 2: the way to 2 leads through 1. From 3 there is none.
+    let through = step(0, 1) + &step(1, 2);
+    let past = through.clone() + &step(1, 3);
+    for (name, behaviors, goal, verdict, depth) in [
+        ("through", &through, "n = 2 } unless { n = 1", "holds", None),
+        // 0 and 1 reach 2, and 3 is asked about.
+        ("past", &past, "n = 2 } unless { n = 1", "violated", Some(2)),
+        ("left", &past, "n = 2 } unless { n = 3", "holds", None),
+        // Every state is left out.
+        ("all", &past, "n = 7 } unless { n >= 0", "holds", None),
+        // The initial state is left out, the next one is not.
+        (
+            "first",
+            &past,
+            "n = 7 } unless { n = 0",
+            "violated",
+            Some(1),
+        ),
+    ] {
+        let path = counter(name, behaviors, goal);
+        for checker in BOTH {
+            let answer = answer(&path, "Goal", checker, &[]);
+            assert_eq!(answer["verdict"], verdict, "{name}: {answer}");
+            assert_eq!(answer["depth"].as_u64(), depth, "{name}: {answer}");
+        }
+        std::fs::remove_file(path).unwrap();
+    }
+}
+
+/// `unless` is read only in a state without a path to the condition, as a
+/// deadlock's is only in a stuck one. Where it fails to evaluate, whether
+/// the state is asked about is not known (#320).
+#[test]
+fn an_unless_condition_that_fails_to_evaluate_is_an_error_only_where_it_is_read() {
+    let source = |behaviors: &str| {
+        format!(
+            "model Fails {{\n  enum Item = A | B\n  var n: one Nat\n  var items: set Item\n  \
+             init {{ n = 0, items = Item }}\n  {behaviors}\n  \
+             always reachable Goal {{ n = 3 }} unless {{ choose(i: items) = A }}\n  \
+             scope Int = 0..3\n}}\n"
+        )
+    };
+    let empties = "behavior take() { guard { n = 0 } update { n = 1, items = none } }";
+    let path = write("unless-fails", "ideal", &source(empties));
+    for checker in BOTH {
+        let answer = answer(&path, "Goal", checker, &[]);
+        assert_eq!(answer["verdict"], "error", "{answer}");
+        assert_eq!(
+            answer["diagnostics"][0]["kind"], "evaluation_error",
+            "{answer}"
+        );
+    }
+    // The state with no items has a path to the condition.
+    let reaches = format!("{empties}\n  behavior end() {{ guard {{ n = 1 }} update {{ n = 3 }} }}");
+    std::fs::write(&path, source(&reaches)).unwrap();
+    for checker in BOTH {
+        assert_eq!(answer(&path, "Goal", checker, &[])["verdict"], "holds");
+    }
+    // A trap where it is false is one, whatever it is elsewhere.
+    let other = format!(
+        "{empties}\n  behavior stop() {{ guard {{ n = 0 }} update {{ n = 2, items = B }} }}"
+    );
+    std::fs::write(&path, source(&other)).unwrap();
+    for checker in BOTH {
+        let answer = answer(&path, "Goal", checker, &[]);
+        assert_eq!(
+            (&answer["verdict"], &answer["depth"]),
+            (&json!("violated"), &json!(1)),
+            "{answer}"
+        );
+    }
+    std::fs::remove_file(path).unwrap();
+}
+
+/// A search that is not complete still answers only what it saw.
+#[test]
+fn a_state_left_out_does_not_complete_a_search() {
+    let up = "behavior up() { update { n = n + 1 } }";
+    let path = counter("unless-exit", up, "n = 7 } unless { n = 3");
+    for checker in BOTH {
+        let answer = answer(&path, "Goal", checker, &[]);
+        assert_eq!(answer["verdict"], "unknown", "{answer}");
+        assert_eq!(answer["diagnostics"][0]["kind"], "scope_exit", "{answer}");
+    }
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn the_ir_keeps_the_states_left_out() {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/always-reachable/defeat.ideal");
+    let (code, ir, stderr) = run(&["generate", path.to_str().unwrap(), "ir", "--config", "trap"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let mut parsed: Value = serde_json::from_str(&ir).unwrap();
+    let has_unless = |name: &str| {
+        let checks = parsed["checks"].as_array().unwrap();
+        let check = checks.iter().find(|check| check["name"] == name).unwrap();
+        check.get("unless").is_some()
+    };
+    assert!(has_unless("Winnable"));
+    assert!(!has_unless("WinnableEvenLost"));
+    let file = write("ir-unless", "json", &ir);
+    for checker in BOTH {
+        assert_eq!(
+            answer(&file, "Winnable", checker, &[]),
+            answer(&path, "Winnable", checker, &["--config", "trap"]),
+        );
+    }
+    // No other kind of check has the field.
+    for check in parsed["checks"].as_array_mut().unwrap() {
+        if check["name"] == "Winnable" {
+            check["kind"] = json!("invariant");
+        }
+    }
+    std::fs::write(&file, parsed.to_string()).unwrap();
+    let (code, _, stderr) = run(&[file.to_str().unwrap()]);
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(
+        stderr.contains("Winnable: only an always reachable property has unless"),
+        "{stderr}"
+    );
+    std::fs::remove_file(file).unwrap();
+}
+
+/// The names in `unless` are the instance's own.
+#[test]
+fn a_part_exports_it_with_the_states_left_out() {
+    let directory =
+        std::env::temp_dir().join(format!("always-reachable-unless-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(
+        directory.join("door.ideal"),
+        "export model Door {\n  var open: one Bool\n  var jammed: one Bool\n  \
+         init { not open, not jammed }\n\n  \
+         export behavior swing() {\n    guard { not jammed }\n    \
+         update { open = if { open } then false else true }\n  }\n\n  \
+         export behavior jam() {\n    guard { not open }\n    \
+         update { jammed = true }\n  }\n\n  \
+         export always reachable CanOpen { open } unless { jammed }\n  \
+         export always reachable Either { open }\n    unless { jammed }\n}\n",
+    )
+    .unwrap();
+    let path = directory.join("house.ideal");
+    std::fs::write(
+        &path,
+        "model House {\n  import { Door } from \"./door.ideal\"\n}\n\
+         instance front = Door\ninstance back = Door\nscope Int = 0..1\n",
+    )
+    .unwrap();
+    let (code, stdout, stderr) = run(&[path.to_str().unwrap(), "--checker", "all"]);
+    assert_eq!(code, Some(0), "{stderr}\n{stdout}");
+    let report: Value = serde_json::from_str(&stdout).unwrap();
+    for question in ["front_CanOpen", "back_CanOpen", "back_Either"] {
+        let row = report
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["question"] == question)
+            .unwrap_or_else(|| panic!("{question}: {stdout}"));
+        for answer in row["answers"].as_array().unwrap() {
+            assert_eq!(answer["verdict"], "holds", "{row}");
+        }
+    }
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn the_formatter_keeps_unless_with_its_property() {
+    let source = "model M {\n  var n: one Nat\n  init { n = 0 }\n  \
+                  behavior up() { guard { n < 1 } update { n = n + 1 } }\n  \
+                  always reachable Near { n = 1 } unless { n = 0 }\n  \
+                  always reachable Far { n = 1 }\n  unless { n = 0 }\n  \
+                  deadlock Stuck expect violated\n  unless Low { n = 0 } { n < 1 } { n = 1 }\n  \
+                  scope Int = 0..1\n}\n";
+    let path = write("format-unless", "ideal", source);
+    let (code, _, stderr) = run(&["fmt", path.to_str().unwrap()]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let formatted = std::fs::read_to_string(&path).unwrap();
+    assert!(
+        formatted.contains("\n  always reachable Near { n = 1 } unless { n = 0 }\n"),
+        "{formatted}"
+    );
+    let (code, stdout, stderr) = run(&[path.to_str().unwrap()]);
+    assert_eq!(code, Some(0), "{stderr}\n{stdout}");
+    std::fs::remove_file(path).unwrap();
+}

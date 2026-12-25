@@ -523,8 +523,9 @@ pub enum CheckKind {
     /// either enables some behavior, under the guards alone, or satisfies
     /// the check's formula, the `unless` condition (`false` without one).
     Deadlock,
-    /// `always reachable Name { … }` (#441): from every reachable state, a
-    /// path of zero or more steps leads to a state where the formula holds.
+    /// `always reachable Name { … } unless { … }` (#441): from every
+    /// reachable state, a path of zero or more steps leads to a state where
+    /// the formula holds. A state where `unless` holds needs none (#442).
     AlwaysReachable,
 }
 /// The verdict a property is expected to have: `invariant X expect violated`
@@ -561,7 +562,21 @@ pub struct Check {
     pub name: String,
     pub kind: CheckKind,
     pub formula: Formula,
+    /// The states an `always reachable` check does not ask about (#442);
+    /// `None` for every other kind, a deadlock's condition being `formula`.
+    pub unless: Option<Formula>,
 }
+
+impl Check {
+    /// Every condition the check reads.
+    pub fn formulas(&self) -> impl Iterator<Item = &Formula> {
+        std::iter::once(&self.formula).chain(&self.unless)
+    }
+    pub fn formulas_mut(&mut self) -> impl Iterator<Item = &mut Formula> {
+        std::iter::once(&mut self.formula).chain(&mut self.unless)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct TransitionCheck {
     pub name: String,
@@ -2877,6 +2892,12 @@ impl Parser {
                         }
                     }
                 }
+                "unless" if self.peek_at(1) == "{" => {
+                    return Err(Error::syntax(
+                        "unless { … } follows deadlock Name or always reachable Name { … }; \
+                         a property of its own is unless Name { … } { … } { … }",
+                    ));
+                }
                 "eventually" | "leads_to" | "until" | "unless" => {
                     // `until` and `unless` take a trigger like `leads_to`,
                     // then the condition that lasts (#323).
@@ -3011,26 +3032,34 @@ impl Parser {
                     }
                     let reachable = kind == CheckKind::Reachable;
                     self.expectation(&name, reachable, &mut model.expectations)?;
+                    if kind == CheckKind::AlwaysReachable && self.peek() == "unless" {
+                        return Err(Error::syntax(format!(
+                            "unless comes after the condition: always reachable {name} {{ … }} unless {{ … }}"
+                        )));
+                    }
                     let formula = Formula::And(self.block()?);
+                    let unless = if kind == CheckKind::AlwaysReachable {
+                        self.unless_condition()?
+                    } else {
+                        None
+                    };
                     model.checks.push(Check {
                         name,
                         kind,
                         formula,
+                        unless,
                     });
                 }
                 "deadlock" => {
                     self.position += 1;
                     let name = self.symbol_name()?;
                     self.expectation(&name, false, &mut model.expectations)?;
-                    let formula = if self.take("unless") {
-                        Formula::And(self.block()?)
-                    } else {
-                        Formula::falsum()
-                    };
+                    let formula = self.unless_condition()?.unwrap_or_else(Formula::falsum);
                     model.checks.push(Check {
                         name,
                         kind: CheckKind::Deadlock,
                         formula,
+                        unless: None,
                     });
                 }
                 "scope" => {
@@ -3087,6 +3116,16 @@ impl Parser {
             }
         }
         Ok(model)
+    }
+
+    /// The `unless { … }` that ends a property, when it is here. `unless`
+    /// before a name starts a temporal property (#323).
+    fn unless_condition(&mut self) -> Result<Option<Formula>, Error> {
+        if self.peek() != "unless" || self.peek_at(1) != "{" {
+            return Ok(None);
+        }
+        self.position += 1;
+        Ok(Some(Formula::And(self.block()?)))
     }
 
     /// One `scope` entry: `Sig = n`, `Int = lo..hi` or `steps = n`.
@@ -11002,7 +11041,7 @@ fn inspect_tree(model: &Model) -> Result<BTreeSet<String>, Error> {
         .facts
         .iter()
         .chain(&model.init)
-        .chain(model.checks.iter().map(|c| &c.formula))
+        .chain(model.checks.iter().flat_map(Check::formulas))
         .chain(model.temporal.iter().flat_map(|c| {
             std::iter::once(&c.formula)
                 .chain(&c.trigger)
@@ -11735,7 +11774,15 @@ fn check_in(
     }
     for check in &mut target.checks {
         locations.enter(&check.name);
-        checker.formula(&mut check.formula, &none, true)?;
+        if check.unless.is_some() && check.kind != CheckKind::AlwaysReachable {
+            return Err(Error::kind(format!(
+                "{}: only an always reachable property has unless; a deadlock's is its formula",
+                check.name
+            )));
+        }
+        for formula in check.formulas_mut() {
+            checker.formula(formula, &none, true)?;
+        }
     }
     for variant in &model.variants {
         locations.enter(&variant.name);

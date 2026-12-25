@@ -820,7 +820,9 @@ remain but none of them leads to completion, declare
 `always reachable NAME { condition }`: it holds when every reachable state has
 a path to the condition. The reference and explicit checkers answer it; SAT and
 rprob report it unsupported. `witness MODEL NAME` returns the shortest path to
-a state without one.
+a state without one. `always reachable NAME { condition } unless { other }`
+leaves out the states where `other` holds, such as those after a defeat: they
+need no path, though a path may pass them.
 
 ## Check whether a data type has values
 

@@ -49,10 +49,10 @@ impl Checker for Reference {
         within_steps(
             model,
             question,
-            finite_answer(self.name(), question, report),
+            finite_answer(self.name(), model, question, report),
             |steps| {
                 let report = idealis_model::reference::analyze_actions_within(model, budget, steps);
-                finite_answer(self.name(), question, report)
+                finite_answer(self.name(), model, question, report)
             },
         )
     }
@@ -96,13 +96,21 @@ fn within_steps(
 
 /// How far a violated `always reachable` property (#441) reaches beyond the
 /// first state its trace ends in.
-fn trapped_states(count: usize) -> String {
+fn trapped_states(model: &idealis_model::Model, question: &Question, count: usize) -> String {
     let have = if count == 1 { "has" } else { "have" };
-    format!("{count} of the states found {have} no path to the condition")
+    let leaves_out =
+        (model.checks.iter()).any(|check| check.name == question.name && check.unless.is_some());
+    let but = if leaves_out {
+        ", not counting those `unless` leaves out"
+    } else {
+        ""
+    };
+    format!("{count} of the states found {have} no path to the condition{but}")
 }
 
 fn finite_answer(
     checker: &'static str,
+    model: &idealis_model::Model,
     question: &Question,
     report: idealis_model::reference::Report,
 ) -> Answer {
@@ -167,7 +175,7 @@ fn finite_answer(
             .trapped
             .get(&question.name)
             .filter(|_| verdict == Verdict::Violated)
-            .map(|count| trapped_states(*count)),
+            .map(|count| trapped_states(model, question, *count)),
         diagnostics,
         ..answer(checker, question, Coverage::Complete, verdict)
     }
@@ -205,27 +213,27 @@ impl Checker for Rprob {
     }
 
     fn answer(&self, model: &idealis_model::Model, question: &Question, budget: Budget) -> Answer {
-        let result = if question.kind == Kind::Temporal {
-            crate::conform::rprob_temporal_answer(model, question, budget)
-        } else {
-            rprob::analyze_safety(model, budget.states)
-                .map(|analysis| {
-                    let full = finite_answer(self.name(), question, analysis.report);
-                    within_steps(
-                        model,
-                        question,
-                        full,
-                        |steps| match rprob::analyze_safety_within(model, budget.states, steps) {
-                            Ok(analysis) => finite_answer(self.name(), question, analysis.report),
-                            Err(error) => Answer {
-                                detail: Some(error.to_string()),
-                                ..answer(self.name(), question, Coverage::None, Verdict::Error)
-                            },
-                        },
-                    )
-                })
-                .map_err(|error| error.to_string())
-        };
+        let result =
+            if question.kind == Kind::Temporal {
+                crate::conform::rprob_temporal_answer(model, question, budget)
+            } else {
+                rprob::analyze_safety(model, budget.states)
+                    .map(|analysis| {
+                        let full = finite_answer(self.name(), model, question, analysis.report);
+                        within_steps(model, question, full, |steps| {
+                            match rprob::analyze_safety_within(model, budget.states, steps) {
+                                Ok(analysis) => {
+                                    finite_answer(self.name(), model, question, analysis.report)
+                                }
+                                Err(error) => Answer {
+                                    detail: Some(error.to_string()),
+                                    ..answer(self.name(), question, Coverage::None, Verdict::Error)
+                                },
+                            }
+                        })
+                    })
+                    .map_err(|error| error.to_string())
+            };
         result.unwrap_or_else(|detail| Answer {
             detail: Some(detail),
             ..answer(self.name(), question, Coverage::None, Verdict::Error)
@@ -469,7 +477,7 @@ impl Explicit {
         };
         let mut detail = match verdict {
             Verdict::Unknown => Some(result.status.clone()),
-            Verdict::Violated if trapped > 0 => Some(trapped_states(trapped)),
+            Verdict::Violated if trapped > 0 => Some(trapped_states(model, question, trapped)),
             _ => None,
         };
         let mut diagnostics = Vec::new();

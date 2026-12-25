@@ -174,7 +174,8 @@ fn a_deadlock_or_always_reachable_property_depends_on_every_action_that_uses_the
          behavior serve() { guard { open, served < 1 } update { served = served + 1 } }\n\
          behavior close() { guard { open } update { open = false } }\n\
          deadlock Stops unless { served = 1 }\n\
-         always reachable Serves { served = 1 }\nscope Int = 0..2\n}\n",
+         always reachable Serves { served = 1 }\n\
+         always reachable Ends { served = 1 } unless { not open }\nscope Int = 0..2\n}\n",
     )
     .unwrap();
     let output = impact(&[model.to_str().unwrap(), "open"]);
@@ -194,6 +195,12 @@ fn a_deadlock_or_always_reachable_property_depends_on_every_action_that_uses_the
             "name": "Serves",
             "location": format!("{}:8:1", model.display()),
             "reads": false,
+            "viaActions": ["close", "serve"],
+        }, {
+            // The states left out count as read (#442).
+            "name": "Ends",
+            "location": format!("{}:9:1", model.display()),
+            "reads": true,
             "viaActions": ["close", "serve"],
         }])
     );

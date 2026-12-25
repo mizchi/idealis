@@ -189,3 +189,37 @@ fn named_shipment_clauses_cover_the_aggregate_in_the_fixed_model() {
         );
     }
 }
+
+/// Changing the states an `always reachable` property leaves out changes
+/// what a reviewed clause is linked to (#442).
+#[test]
+fn a_review_follows_the_states_an_always_reachable_check_leaves_out() {
+    use idealis_spec::ReviewStatus;
+    use serde_json::json;
+
+    let directory = std::env::temp_dir().join(format!("rspec-unless-{}", std::process::id()));
+    let path = directory.join(MODEL);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let original = std::fs::read_to_string(Path::new(ROOT).join(MODEL)).unwrap();
+    let write = |property: &str| {
+        let end = original.trim_end().strip_suffix('}').unwrap();
+        std::fs::write(&path, format!("{end}  {property}\n}}\n")).unwrap();
+    };
+    let mut source: Value = serde_json::from_str(SPEC).unwrap();
+    shipment(&mut source)["clauses"][1]["claim"]["check"] = json!("Ships");
+    let review = |source: &Value| {
+        let clause = report(source, &directory, 100).clauses.remove(1);
+        assert!(clause.diagnostic.is_none(), "{:?}", clause.diagnostic);
+        assert_eq!(clause.check.unwrap().outcome, "holds");
+        (clause.review, clause.revision.unwrap())
+    };
+    write("always reachable Ships { true } unless { is(status, Shipped) }");
+    let (_, revision) = review(&source);
+    shipment(&mut source)["clauses"][1]["reviewed"] = json!(revision);
+    assert_eq!(review(&source).0, ReviewStatus::Reviewed);
+    for changed in ["unless { not is(status, Shipped) }", ""] {
+        write(&format!("always reachable Ships {{ true }} {changed}"));
+        assert_eq!(review(&source).0, ReviewStatus::NeedsReview, "{changed}");
+    }
+    std::fs::remove_dir_all(directory).unwrap();
+}

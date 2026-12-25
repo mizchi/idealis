@@ -1413,7 +1413,8 @@ pub struct Report {
     /// error. Their outcome is `Unknown`: an error is never a verdict.
     pub errors: BTreeMap<String, String>,
     /// How many of the states found have no path to the condition of each
-    /// violated `always reachable` check (#441).
+    /// violated `always reachable` check (#441), without those its `unless`
+    /// leaves out.
     pub trapped: BTreeMap<String, usize>,
 }
 
@@ -1581,7 +1582,11 @@ fn large_quantifier(model: &Model, universe: &Universe<'_>) -> Option<(String, u
     let mut formulas: Vec<(String, &Formula)> = Vec::new();
     formulas.extend(model.facts.iter().map(|f| ("fact".to_owned(), f)));
     formulas.extend(model.init.iter().map(|f| ("init".to_owned(), f)));
-    formulas.extend(model.checks.iter().map(|c| (c.name.clone(), &c.formula)));
+    formulas.extend((model.checks.iter()).flat_map(|check| {
+        check
+            .formulas()
+            .map(|formula| (check.name.clone(), formula))
+    }));
     formulas.extend(
         (model.transitions.iter())
             .flat_map(|t| t.formulas.iter().map(|formula| (t.name.clone(), formula))),
@@ -2493,6 +2498,7 @@ pub fn deadlock_witness_with_mode(
         name: name.clone(),
         kind: CheckKind::Deadlock,
         formula: unless.unwrap_or_else(Formula::falsum),
+        unless: None,
     });
     let target = match mode {
         DeadlockMode::Guards => WitnessTarget::Question(&name),
@@ -2687,6 +2693,15 @@ impl Graph {
             }
         }
         (0..reaches.len()).filter(|&id| !reaches[id]).collect()
+    }
+
+    /// Every state by its number.
+    fn states(&self) -> Vec<&[Value]> {
+        let mut states: Vec<&[Value]> = vec![&[]; self.ids.len()];
+        for (state, &id) in &self.ids {
+            states[id] = state;
+        }
+        states
     }
 }
 
@@ -3276,7 +3291,33 @@ fn explore_within<'model>(
         // Every state of the configuration is known now.
         if let Some(graph) = &graph {
             for &index in graph.goals.keys() {
-                let states = graph.trapped(index);
+                let mut states = graph.trapped(index);
+                if states.is_empty() {
+                    continue;
+                }
+                let known = graph.states();
+                // Read only here, as a deadlock's is only in a stuck state
+                // (#442). Where it fails, the state may be left out.
+                if let Some(unless) = &model.checks[index].unless {
+                    states.retain(|&id| {
+                        for (r, value) in vars.iter().zip(known[id]) {
+                            relations.insert(r.name.as_str(), value.clone());
+                        }
+                        let scene = Scene {
+                            relations: &relations,
+                            after: None,
+                            bound: &none,
+                            carried: None,
+                        };
+                        let left_out = universe.formula(unless, &scene);
+                        let fault = universe.take_fault();
+                        let asked = !left_out && fault.is_none();
+                        if let Some(message) = fault {
+                            failed[index].get_or_insert((graph.depths[id], message));
+                        }
+                        asked
+                    });
+                }
                 let Some(&first) = states.first() else {
                     continue;
                 };
@@ -3290,12 +3331,7 @@ fn explore_within<'model>(
                 if let Some(search) = search.as_deref_mut()
                     && search.targets_question(name)
                 {
-                    let (state, _) = graph
-                        .ids
-                        .iter()
-                        .find(|(_, id)| **id == first)
-                        .expect("a state of the graph");
-                    search.record(&configuration, state, None);
+                    search.record(&configuration, known[first], None);
                 }
             }
         }
@@ -3926,12 +3962,13 @@ impl<'a> Runtime<'a> {
             .map(|check| check.name.as_str()))
     }
 
-    /// Whether a path of zero or more steps leads from a valid state to one
-    /// where the condition of an `always reachable` check holds (#441). Each
-    /// argument binding tried costs one unit of `work`. Running out is an
-    /// error, and so is finding no such path past a step out of the scope or
-    /// an update that breaks a declaration: what follows it is not known.
-    pub fn leads_to_condition(
+    /// Whether a valid state is a counterexample of an `always reachable`
+    /// check (#441): its `unless` does not hold there, and no path of zero or
+    /// more steps leads to a state where its condition does. Each argument
+    /// binding tried costs one unit of `work`. Running out is an error, and
+    /// so is finding no such path past a step out of the scope or an update
+    /// that breaks a declaration: what follows it is not known.
+    pub fn is_trapped(
         &self,
         configuration: &Snapshot,
         state: &Snapshot,
@@ -3944,6 +3981,18 @@ impl<'a> Runtime<'a> {
             .iter()
             .find(|known| known.name == check && known.kind == CheckKind::AlwaysReachable)
             .ok_or_else(|| format!("no always reachable property named {check}"))?;
+        if let Some(unless) = &check.unless {
+            let relations = self.relations(&configuration.0, &state.0);
+            let scene = Scene {
+                relations: &relations,
+                after: None,
+                bound: &BTreeMap::new(),
+                carried: None,
+            };
+            if self.universe.formula(unless, &scene) {
+                return Ok(false);
+            }
+        }
         let mut seen = BTreeSet::from([state.clone()]);
         let mut pending = vec![state.clone()];
         let mut left = false;
@@ -3956,7 +4005,7 @@ impl<'a> Runtime<'a> {
                 carried: None,
             };
             if self.universe.formula(&check.formula, &scene) {
-                return Ok(true);
+                return Ok(false);
             }
             for action in &self.model.actions {
                 let plan = GuardPlan::new(action);
@@ -3996,7 +4045,7 @@ impl<'a> Runtime<'a> {
                 check.name
             ));
         }
-        Ok(false)
+        Ok(true)
     }
 
     /// The first false unscoped property of an accepted, well-formed step.

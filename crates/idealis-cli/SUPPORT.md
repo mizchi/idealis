@@ -4,6 +4,7 @@
 - [x] モデルの許容値と各実装の観測を渡し、応答から対象ごとの照合結果を取得できる。
 - [x] `idealis tlc` は .tla と .cfg を読み、有限検査を実行する。`-workers` は使ってよい worker 数の上限で、並列にする得のない層は逐次で展開する。`-workers auto` と明示の `-modelcheck`、反例の変数差分表示 `-difftrace`、`-h` を扱う。探索完了は0、違反は種類別に10〜13。定数 FALSE の invariant / property は設定エラー151。予算切れと空の初期状態はそれぞれ bounded / empty と出力して255で終了する。--fulltrace は変数名と値を全状態について表示する。--expect-violation は通常完了を1、デッドロックと invariant/property 違反を0にする。
 - [x] `idealis tla` は構文解析と限定した名前・level の検査を行う。検出した式の level 違反を診断し、`-s`、`-l` と v1.7.4 の `-stat` を受け、未対応オプションを拒否する。
+- [x] `idealis tlc` と `idealis tla` は、宣言より前で使った名前を `Unknown operator` として診断する。TLC v1.7.4 と同じく `tlc` は探索せずに150、`tla` は診断を出して0で終了する。[テスト](tests/tla_cli.rs)、[順序の規則](../rtla-compiler/SUPPORT.md)。
 - [ ] TLC/SANY の全オプション・全意味解析・出力形式との完全互換、Java へのフォールバック。
 - [x] `idealis drive` は有限モデルと、標準入出力の Driver プロセス ([プロトコル](../../docs/stdio-driver.md)) を照合する。全遷移被覆 (`--edge-cover`)、idealis-connect の生成と縮小 (`--property`。生成時の最短長を外して縮め直す)、保存 case の再生 (`--replay`) を扱う。`--property` の構造の上限は `--max-actions` `--max-cases` `--max-states` `--max-transitions` `--max-trial-bytes` で変えられ (既定は idealis-connect の既定値、0 と固定の上限超えは終了コード 2)、上限の超過はどの上限か・設定値・変更するオプションを stderr に出して終了コード 2 にする。matched / passed は0、mismatch / failed は1、Driver・プロトコル・モデルの失敗は2。
 - [x] `idealis drive` は有限モデルと、標準入出力の Driver プロセス ([プロトコル](../../docs/stdio-driver.md)) を照合する。全遷移被覆 (`--edge-cover`)、idealis-connect の生成と縮小 (`--property`。生成時の最短長を外して縮め直す)、保存 case の再生 (`--replay`) を扱う。matched / passed は0、mismatch / failed は1、Driver・プロトコル・モデルの失敗は2。

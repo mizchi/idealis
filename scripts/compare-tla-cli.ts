@@ -24,6 +24,8 @@ const results = [
   ["tla", ["Stop"], 0, "Semantic processing of module Stop"],
   ["tla", ["Unknown.tla"], 0, "Semantic errors:"],
   ["tla", ["-s", "Unknown.tla"], 0, "Parsing file"],
+  ["tla", ["Later"], 0, "Unknown operator: `Act'."],
+  ["tlc", ["Later"], 150, ""],
   ["tla", ["SyntaxError.tla"], 255, ""],
   [
     "tlc",
