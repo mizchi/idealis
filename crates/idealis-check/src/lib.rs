@@ -113,6 +113,11 @@ pub struct Answer {
     /// violation is about, written as a command's arguments are.
     #[serde(skip_serializing_if = "serde_json::Map::is_empty")]
     pub args: serde_json::Map<String, serde_json::Value>,
+    /// Every value of these parameters with a violation (#448), nearest first:
+    /// the first is the one `args` and `depth` are about. A longer list is
+    /// cut; `detail` counts them all.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lacking: Vec<Lacking>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -123,6 +128,17 @@ pub struct Answer {
     /// The path to a SAT witness (issue #300).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trace: Option<Trace>,
+}
+
+/// A value of an `always reachable` property's parameters that has reachable
+/// states without a path to the condition.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Lacking {
+    pub args: serde_json::Map<String, serde_json::Value>,
+    /// The fewest steps to one of these states.
+    pub depth: usize,
+    /// How many of the states found they are.
+    pub states: usize,
 }
 
 /// A witness's path from an initial state, or why it could not be read
@@ -500,6 +516,7 @@ fn skipped(
                 coverage: Coverage::None,
                 depth: None,
                 args: serde_json::Map::new(),
+                lacking: Vec::new(),
                 detail: Some(reason.clone()),
                 diagnostics: Vec::new(),
                 lasso: None,
@@ -572,6 +589,7 @@ fn validate_answer(
         coverage: Coverage::None,
         depth: None,
         args: serde_json::Map::new(),
+        lacking: Vec::new(),
         detail: Some(problem.into()),
         diagnostics: Vec::new(),
         lasso: None,

@@ -17,6 +17,7 @@ pub(crate) fn answer(
         coverage,
         depth: None,
         args: serde_json::Map::new(),
+        lacking: Vec::new(),
         detail: None,
         diagnostics: Vec::new(),
         lasso: None,
@@ -100,7 +101,8 @@ fn within_steps(
 /// first state its trace ends in, and which values of its parameters (#443)
 /// it is about.
 fn trapped_states(model: &idealis_model::Model, question: &Question, found: &Trapped) -> String {
-    let states = found.states;
+    let nearest = found.nearest();
+    let states = nearest.states;
     let have = |count: usize| if count == 1 { "has" } else { "have" };
     let check = (model.checks.iter()).find(|check| check.name == question.name);
     let but = if check.is_some_and(|check| check.unless.is_some()) {
@@ -112,14 +114,14 @@ fn trapped_states(model: &idealis_model::Model, question: &Question, found: &Tra
         "{states} of the states found {} no path to the condition{but}",
         have(states)
     );
-    if found.args.is_empty() {
+    if nearest.args.is_empty() {
         return lacks;
     }
     let shown = |(name, value): &(String, idealis_model::reference::Data)| {
         let name = model.written_parameter(&question.name, name);
         (name.to_owned(), crate::explain::render(value))
     };
-    let shown: Vec<_> = found.args.iter().map(shown).collect();
+    let shown: Vec<_> = nearest.args.iter().map(shown).collect();
     let values: Vec<_> = (shown.iter())
         .map(|(name, value)| format!("{name} = {value}"))
         .collect();
@@ -137,19 +139,30 @@ fn trapped_states(model: &idealis_model::Model, question: &Question, found: &Tra
     )
 }
 
-/// The parts of an answer that say what a violated `always reachable`
-/// property was found to lack.
-fn lacking(
+/// The answer with what a violated `always reachable` property was found to
+/// lack.
+fn with_trapped(
+    mut answer: Answer,
     model: &idealis_model::Model,
     question: &Question,
     found: Option<&Trapped>,
-) -> (serde_json::Map<String, serde_json::Value>, Option<String>) {
-    found.map_or_else(Default::default, |found| {
-        (
-            crate::conform::arguments(model, &question.name, &found.args).collect(),
-            Some(trapped_states(model, question, found)),
-        )
-    })
+) -> Answer {
+    let Some(found) = found else {
+        return answer;
+    };
+    answer.detail = Some(trapped_states(model, question, found));
+    if found.nearest().args.is_empty() {
+        return answer;
+    }
+    answer.lacking = (found.lacking.iter())
+        .map(|value| crate::Lacking {
+            args: crate::conform::arguments(model, &question.name, &value.args).collect(),
+            depth: value.depth,
+            states: value.states,
+        })
+        .collect();
+    answer.args = answer.lacking[0].args.clone();
+    answer
 }
 
 fn finite_answer(
@@ -217,14 +230,13 @@ fn finite_answer(
         }
         diagnostics.push(crate::Diagnostic::DeclarationViolation { depth: Some(depth) });
     }
-    let (args, detail) = lacking(model, question, report.trapped.get(&question.name));
-    Answer {
+    let answer = Answer {
         depth,
-        args,
-        detail,
         diagnostics,
         ..answer(checker, question, Coverage::Complete, verdict)
-    }
+    };
+    let trapped = report.trapped.get(&question.name);
+    with_trapped(answer, model, question, trapped)
 }
 
 /// The built-in questions about declarations and the scope, which a broken
@@ -538,12 +550,10 @@ impl Explicit {
             program
                 .check_always_reachable(bounds, &lowered.goals)
                 .map(|found| {
-                    let trapped = found.violated.map(|goal| Trapped {
-                        args: lowered.asked[goal].clone(),
-                        states: found.trapped[goal],
-                        values: found.trapped.iter().filter(|states| **states > 0).count(),
-                        asked: found.trapped.len(),
-                    });
+                    let by_value: Vec<_> = (found.trapped.iter())
+                        .map(|found| found.map(|found| (found.depth as usize, found.states)))
+                        .collect();
+                    let trapped = Trapped::new(&by_value, |goal| lowered.asked[goal].clone());
                     (found.result, trapped)
                 })
         } else {
@@ -576,10 +586,7 @@ impl Explicit {
             (None, _) if result.reason.as_deref() == Some("depth") => result.depth as usize + 1,
             (None, _) => result.depth as usize,
         };
-        let (args, mut detail) = lacking(model, question, trapped.as_ref());
-        if verdict == Verdict::Unknown {
-            detail = Some(result.status.clone());
-        }
+        let mut detail = (verdict == Verdict::Unknown).then(|| result.status.clone());
         let mut diagnostics = Vec::new();
         if verdict == Verdict::Unknown
             && let Some(reason) = result.reason
@@ -674,15 +681,15 @@ impl Explicit {
                 question.kind == Kind::Temporal && (trace.loop_start.is_some() || weak_until)
             })
             .map(|trace| serde_json::to_value(trace).expect("serializable trace"));
+        let answer = Answer {
+            lasso,
+            depth: depth.filter(|_| question.kind != Kind::Temporal || weak_until),
+            detail,
+            diagnostics,
+            ..answer(self.name(), question, Coverage::Complete, verdict)
+        };
         (
-            Answer {
-                lasso,
-                depth: depth.filter(|_| question.kind != Kind::Temporal || weak_until),
-                args,
-                detail,
-                diagnostics,
-                ..answer(self.name(), question, Coverage::Complete, verdict)
-            },
+            with_trapped(answer, model, question, trapped.as_ref()),
             clean,
         )
     }

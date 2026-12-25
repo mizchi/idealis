@@ -184,9 +184,17 @@ pub struct AlwaysReachable {
     /// The goal that state has no path to: the first of those with a trace
     /// this short.
     pub violated: Option<usize>,
-    /// By goal: how many of the reachable states have no path to it and are
-    /// not left out.
-    pub trapped: Vec<usize>,
+    /// By goal: the reachable states without a path to it that are not left
+    /// out, or `None` without one.
+    pub trapped: Vec<Option<Trapped>>,
+}
+
+/// The states without a path to one goal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Trapped {
+    pub states: usize,
+    /// The fewest steps to one of them from an initial state.
+    pub depth: u32,
 }
 
 /// What a complete search does with the state graph it kept.
@@ -202,7 +210,7 @@ enum GraphUse<'a> {
 #[derive(Default)]
 struct Judged {
     violated: Option<usize>,
-    trapped: Vec<usize>,
+    trapped: Vec<Option<Trapped>>,
 }
 
 pub struct PreparedSafetyProgram {
@@ -1274,7 +1282,7 @@ impl<'program, R: Recording> Search<'program, '_, R> {
             };
         // The depth of the nearest state without a path, its goal and itself.
         let mut nearest: Option<(u32, usize, usize)> = None;
-        let mut trapped = vec![0; goals.len()];
+        let mut trapped: Vec<Option<Trapped>> = vec![None; goals.len()];
         let mut pending = Vec::new();
         let mut reaches = vec![false; before.len()];
         for (number, goal) in goals.iter().enumerate() {
@@ -1297,8 +1305,10 @@ impl<'program, R: Recording> Search<'program, '_, R> {
                 {
                     continue;
                 }
-                trapped[number] += 1;
                 let depth = self.nodes[index].depth;
+                trapped[number]
+                    .get_or_insert(Trapped { states: 0, depth })
+                    .states += 1;
                 if nearest.is_none_or(|(known, ..)| depth < known) {
                     nearest = Some((depth, number, index));
                 }

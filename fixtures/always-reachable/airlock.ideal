@@ -33,4 +33,6 @@ model Airlock {
 
   config works { jams = none }
   config jams { jams = {Inner} } expect { Opens violated }
+  // 開かなくなる扉は、どれも答えに並ぶ（#448）。
+  config bothJam { jams = {Outer, Inner} } expect { Opens violated, SomeOpen violated }
 }

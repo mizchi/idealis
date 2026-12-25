@@ -15,7 +15,7 @@
 
 - [x] SafetyProgramからsuccessorを生成し、BFSで状態を重複排除する。hash衝突時にも状態全体を比較する。具体グラフの reachable_graph は制約を適用した完全探索だけを返す。初期・後続状態の未代入時は branch 名と未代入変数を診断する。Value の Display と SafetyViolation::format_trace で変数名付きの反例を表示できる。
 - [x] invariant・deadlock・初期state property・action property・定数ASSUMEの検査とsafety反例の復元。
-- [x] `SafetyProgram::check_always_reachable` は、到達グラフを作り終えてから、渡された `Goal` ごとに、`condition` の番号の不変条件を満たす状態へ逆向きにたどり、行けない最も浅い状態までの経路と、`Goal` ごとの行けない状態の数を返す。深さが同じなら先の `Goal` を選ぶ。条件を評価できない状態は、行けるかもしれない状態に数える。`unless` の番号の不変条件があれば、それが成り立つ状態は行けなくても数えず、行けない状態でだけ評価する。上限で止まった探索では答えない。Idealis の `always reachable`（#441）と、その `unless`（#442）、引数（#443）に使う。[回帰試験](tests/always_reachable.rs)
+- [x] `SafetyProgram::check_always_reachable` は、到達グラフを作り終えてから、渡された `Goal` ごとに、`condition` の番号の不変条件を満たす状態へ逆向きにたどり、行けない最も浅い状態までの経路と、`Goal` ごとの行けない状態の数と最も浅いものの深さを返す。深さが同じなら先の `Goal` を選ぶ。条件を評価できない状態は、行けるかもしれない状態に数える。`unless` の番号の不変条件があれば、それが成り立つ状態は行けなくても数えず、行けない状態でだけ評価する。上限で止まった探索では答えない。Idealis の `always reachable`（#441）と、その `unless`（#442）、引数（#443、#448）に使う。[回帰試験](tests/always_reachable.rs)
 - [x] 対応するtemporal formula、stuttering、WF/SFとlasso反例。safetyと異なり最短lassoは保証しない。
 - [x] `[]<> P` の `P` が原子条件または二つの原子条件の選言なら、各辺で条件を記録し、循環内で成立する辺の有無を検査する。[循環の試験](tests/temporal_sets.rs) · [配信の公平性の比較](../idealis-check/tests/witness.rs)。
 - [x] signed 32-bit整数、Bool、文字列、有限集合・有限関数。recordとsequenceも有限関数として等価性を判定する。

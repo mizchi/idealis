@@ -12,7 +12,7 @@
 //! idealis-check refines <detailed> <abstract> [--max-states N] [--abstract-config NAME]
 //! idealis-check inductive <model> [--max-work N]
 //! idealis-check branches <model> <action> [--branch-map PATH] [--max-states N] [--max-arguments N]
-//! idealis-check witness <model> <question> [--checker rprob] [--max-states N] [--max-arguments N] [--states]
+//! idealis-check witness <model> <question> [--checker rprob] [--args JSON] [--max-states N] [--max-arguments N] [--states]
 //! idealis-check witness-step <model> <action> <predicate> [--max-states N] [--max-arguments N] [--states]
 //! idealis-check observation-pair <model> <request.json|-> [--max-states N] [--states]
 //! idealis-check lean-oracle <model> <file.lean> [--max-states N]
@@ -478,11 +478,23 @@ fn main() {
         if predicate.is_some() {
             refuse_alternatives(path, target);
         }
+        let mut flags = flags.to_vec();
+        // One value of an `always reachable` property's parameters (#448).
+        let asked = (flags.iter().position(|flag| flag == "--args"))
+            .filter(|&at| predicate.is_none() && at + 1 < flags.len())
+            .map(|at| flags.drain(at..at + 2).nth(1).expect("two flags"));
         let limits = parse_search_limits(
-            flags,
+            &flags,
             predicate.is_none().then_some("--checker"),
             Some("--states"),
         );
+        let asked: Option<serde_json::Value> = asked.map(|asked| {
+            if limits.selected.is_some() {
+                fail("witness takes --args without --checker");
+            }
+            serde_json::from_str(&asked)
+                .unwrap_or_else(|error| fail(&format!("--args is not JSON: {error}")))
+        });
         if limits.selected.is_some_and(|checker| checker != "rprob") {
             fail("witness --checker accepts rprob");
         }
@@ -502,6 +514,12 @@ fn main() {
         let mut report = match predicate {
             Some(predicate) => idealis_check::conform::transition_witness_with_budget(
                 &model, target, predicate, budget,
+            ),
+            None if asked.is_some() => idealis_check::conform::witness_for_arguments(
+                &model,
+                target,
+                &asked.unwrap_or_default(),
+                budget,
             ),
             None if limits.selected.is_some() && limits.arguments.is_some() => {
                 idealis_check::conform::rprob_witness_with_budget(&model, target, budget)
@@ -1399,7 +1417,7 @@ const USAGE: &str = "Usage:
   idealis-check refines <detailed> <abstract> [--max-states N] [--config NAME] [--abstract-config NAME]
   idealis-check inductive <model> [--max-work N] [--config NAME]
   idealis-check branches <model> <action> [--branch-map PATH] [--max-states N] [--max-arguments N]
-  idealis-check witness <model> <question> [--checker rprob] [--max-states N] [--max-arguments N] [--states] [--config NAME]
+  idealis-check witness <model> <question> [--checker rprob] [--args JSON] [--max-states N] [--max-arguments N] [--states] [--config NAME]
   idealis-check witness-step <model> <action> <predicate> [--max-states N] [--max-arguments N] [--states] [--config NAME]
   idealis-check observation-pair <model> <request.json|-> [--max-states N] [--states] [--config NAME]
   idealis-check lean-oracle <model> <file.lean> [--max-states N]

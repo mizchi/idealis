@@ -266,6 +266,7 @@ impl idealis_check::Checker for Fallback {
             coverage: self.0,
             depth: None,
             args: serde_json::Map::new(),
+            lacking: Vec::new(),
             detail: None,
             diagnostics: Vec::new(),
             lasso: None,

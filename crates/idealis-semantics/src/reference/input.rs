@@ -127,7 +127,7 @@ impl<'a> Runtime<'a> {
         )
     }
 
-    fn read_atom(&self, sort: &str, data: &Data) -> Option<Atom> {
+    pub(super) fn read_atom(&self, sort: &str, data: &Data) -> Option<Atom> {
         match data {
             Data::Atom(name) => self
                 .universe

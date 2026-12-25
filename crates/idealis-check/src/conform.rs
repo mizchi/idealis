@@ -328,6 +328,54 @@ pub fn witness_with_budget(
     Ok(question_witness(model, question, result))
 }
 
+/// Encode the witness of an `always reachable` property for one value of its
+/// parameters (#448): `args` has one entry for each, as an answer writes them.
+pub fn witness_for_arguments(
+    model: &idealis_model::Model,
+    question: &str,
+    args: &Value,
+    budget: idealis_model::reference::SearchBudget,
+) -> Result<Value, String> {
+    let check = (model.checks.iter())
+        .find(|check| check.name == question)
+        .filter(|check| check.kind == idealis_model::CheckKind::AlwaysReachable)
+        .filter(|check| !check.params.is_empty())
+        .ok_or_else(|| {
+            format!(
+                "--args is for an always reachable property with parameters; {question} is not one"
+            )
+        })?;
+    if let Some(skipped) = skipped_witness(model, question) {
+        return Ok(skipped);
+    }
+    let names: Vec<_> = (check.params.iter())
+        .map(|(name, _)| model.written_parameter(question, name))
+        .collect();
+    let given = args
+        .as_object()
+        .filter(|given| given.len() == names.len())
+        .filter(|given| names.iter().all(|name| given.contains_key(*name)))
+        .ok_or_else(|| {
+            let names = names.join(", ");
+            format!("--args takes an object with a value for each parameter of {question}: {names}")
+        })?;
+    let values = (check.params.iter().zip(&names))
+        .map(|((_, sort), name)| {
+            validation::typed_value(model, sort, &given[*name])
+                .filter(|value| element(value) == given[*name])
+                .filter(|value| idealis_model::reference::has_value(model, sort, value))
+                .ok_or_else(|| format!("--args: {} is not a value of {name}", given[*name]))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let asked = model.asking(question);
+    let model = &asked;
+    let result = idealis_model::reference::witness_for_arguments(model, question, &values, budget)?;
+    let mut response = question_witness(model, question, result);
+    // Also where that value has every path it needs.
+    response["args"] = args.clone();
+    Ok(response)
+}
+
 pub fn rprob_witness(
     model: &idealis_model::Model,
     question: &str,

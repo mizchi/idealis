@@ -697,6 +697,7 @@ always reachable Opens(d: Door) { d in open }
 
 - 引数の値1つと状態1つの組のうち、どれか1つでも道がなければ `violated`。`always reachable AllOpen { all d: Door | d in open }` は「全部が同時に開いた状態へ行けるか」、`{ some open }` は「どれかが開くか」という別の問いになる。
 - 反例は手の数が最も少ない状態。同じ手の数なら、型の順で先の値を選ぶ。どの値の反例かは、`idealis-check` の答えと `witness` の出力の `args`（`{"d": "Inner"}`）に入る。`detail` は `with d = Inner, 2 of the states found have no path to the condition; 1 of the 2 values of d has such a state` で、状態の数は `args` の値についての数。
+- 道がない値は、答えの `lacking` にすべて並ぶ（#448）。`{"args": {"d": "Inner"}, "depth": 2, "states": 2}` の形で、手の数の少ない順、同じなら型の順。1,000 を超えた分は `detail` の数にだけ入る。2つ目以降の値の手順は `witness MODEL Opens --args '{"d":"Inner"}'` で取り出す。その値に道があれば `holds`。
 - 引数の型は、個体・`enum`・範囲の型・`Int`・`Nat`・`Bool`・それらだけのレコード。式の集合は書けない。`(d in locked)` の代わりに `(d: Door)` と書き、`unless { d not in locked }` で除く。
 - `unless` の条件でも引数を読める。`always reachable Opens(d: Door) { d in open } unless { d in jammed }` は、故障した扉だけを除く。
 - 引数の型に値が1つもない構成では `holds`。

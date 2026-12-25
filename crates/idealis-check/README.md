@@ -825,7 +825,26 @@ leaves out the states where `other` holds, such as those after a defeat: they
 need no path, though a path may pass them.
 `always reachable NAME(d: Door) { condition }` asks for each door on its own:
 `args` in the answer and in the `witness` output names the first value that the
-nearest such state has no path for.
+nearest such state has no path for. `lacking` in the answer lists every such
+value, nearest state first, with the `depth` of that state and the number of
+`states`:
+
+```json
+"lacking": [
+  { "args": { "d": "Outer" }, "depth": 2, "states": 3 },
+  { "args": { "d": "Inner" }, "depth": 2, "states": 3 }
+]
+```
+
+The list stops at 1,000 values; `detail` counts them all. To get the path for a
+value other than the first, pass its `args` to `witness`:
+
+```sh
+idealis-check witness fixtures/always-reachable/airlock.ideal Opens --config bothJam --args '{"d":"Inner"}'
+```
+
+Its `verdict` is about that value alone, so it is `holds` for a value with a
+path from every reachable state.
 
 ## Check whether a data type has values
 

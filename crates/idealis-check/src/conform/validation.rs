@@ -134,7 +134,7 @@ impl<'m> Validator<'m> {
     }
 }
 
-fn typed_value(model: &Model, sort: &str, wire: &Value) -> Option<Data> {
+pub(super) fn typed_value(model: &Model, sort: &str, wire: &Value) -> Option<Data> {
     // A range sort's atoms are integers too (#271); the runtime keeps them
     // in their range.
     if model.is_integer_sort(sort) {

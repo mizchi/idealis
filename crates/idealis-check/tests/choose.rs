@@ -591,6 +591,7 @@ fn an_evaluation_error_disagrees_with_a_complete_answer() {
         coverage: Coverage::Complete,
         depth: None,
         args: serde_json::Map::new(),
+        lacking: Vec::new(),
         detail: None,
         diagnostics,
         lasso: None,

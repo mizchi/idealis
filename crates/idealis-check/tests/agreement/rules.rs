@@ -14,6 +14,10 @@ pub struct Reply {
     /// answer's JSON writes it.
     #[serde(default)]
     pub trace: Option<serde_json::Value>,
+    /// The parameter values of an `always reachable` property that lack a
+    /// path (#448), as the answer's JSON writes them.
+    #[serde(default)]
+    pub lacking: Vec<serde_json::Value>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -68,6 +72,9 @@ pub enum Rule {
     CompleteVerdict,
     /// Two complete witnesses give different shortest depths.
     CompleteDepth,
+    /// Two complete violations name different parameter values, or the same
+    /// ones with another depth or count (#448).
+    CompleteValues,
     /// A bounded holds/unreachable at `k` beside a witness at depth <= k.
     BoundedNegative,
     /// A bounded witness beside a complete holds/unreachable/empty.
@@ -179,6 +186,20 @@ pub fn violations(replies: &[Reply], deadlock: bool) -> Vec<Violation> {
                         Rule::CompleteDepth,
                         format!("{} depth {x} vs {} depth {y}", a.checker, b.checker),
                     ));
+                } else if a.lacking != b.lacking {
+                    let shown = |reply: &Reply| {
+                        serde_json::to_string(&reply.lacking).expect("serializable values")
+                    };
+                    found.push(blame(
+                        Rule::CompleteValues,
+                        format!(
+                            "{} lacks {} vs {} {}",
+                            a.checker,
+                            shown(a),
+                            b.checker,
+                            shown(b)
+                        ),
+                    ));
                 }
             }
             if let Cover::Bounded(steps) = a.coverage {
@@ -245,6 +266,7 @@ mod tests {
             depth,
             detail: None,
             trace: None,
+            lacking: Vec::new(),
         }
     }
 
@@ -275,6 +297,16 @@ mod tests {
             reply("rprob", Reachable, Complete, Some(3)),
         ];
         assert_eq!(rules(&depth), [Rule::CompleteDepth]);
+        let mut values =
+            ["reference", "explicit"].map(|checker| reply(checker, Violated, Complete, Some(2)));
+        let lacks = |states: usize| {
+            vec![serde_json::json!({"args": {"d": "Inner"}, "depth": 2, "states": states})]
+        };
+        values[0].lacking = lacks(1);
+        values[1].lacking = lacks(1);
+        assert!(rules(&values).is_empty());
+        values[1].lacking = lacks(2);
+        assert_eq!(rules(&values), [Rule::CompleteValues]);
     }
 
     #[test]

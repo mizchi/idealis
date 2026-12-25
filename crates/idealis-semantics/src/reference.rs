@@ -1271,6 +1271,24 @@ fn bind_values(
         .collect()
 }
 
+/// The binding at `number` in the order of `bindings`.
+fn nth_binding(
+    universe: &Universe<'_>,
+    params: &[(String, String)],
+    mut number: usize,
+) -> BTreeMap<String, Atom> {
+    let mut indices: Vec<_> = (params.iter().rev())
+        .map(|(_, sort)| {
+            let size = universe.size(sort);
+            let index = number % size;
+            number /= size;
+            index
+        })
+        .collect();
+    indices.reverse();
+    bind_values(universe, params, indices)
+}
+
 /// The argument bindings of `action` in a state (#321): a parameter with a
 /// domain ranges over the members of its set, read with the parameters
 /// before it and kept within its sort as its guard keeps them, and any
@@ -1419,6 +1437,11 @@ pub fn argument_count(model: &Model, params: &[(String, String)]) -> Option<usiz
     Universe::new(model).argument_count(params)
 }
 
+/// Whether a type of the model has this value in the scope.
+pub fn has_value(model: &Model, sort: &str, value: &Data) -> bool {
+    Runtime::new(model).read_atom(sort, value).is_some()
+}
+
 /// These values, in the order of the parameters' types; `None` when there are
 /// more than `limit`.
 pub fn arguments(
@@ -1466,14 +1489,60 @@ pub struct Report {
 /// reachable` check, without those its `unless` leaves out.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Trapped {
-    /// The values of its parameters (#443) that the nearest of these states
-    /// lacks a path for: the first such values in the order of the types.
-    pub args: Vec<(String, Data)>,
-    /// How many states have no path for these values.
-    pub states: usize,
-    /// How many values have a state without a path, and how many there are.
+    /// The values of its parameters (#443) with such a state, by the depth of
+    /// the nearest one and then in the order of the types: at most
+    /// `Trapped::LISTED` of them (#448), and never none. A check without
+    /// parameters has one, without arguments.
+    pub lacking: Vec<Lacking>,
+    /// How many values have such a state, and how many there are.
     pub values: usize,
     pub asked: usize,
+}
+
+/// One value of the parameters of an `always reachable` check, and its states
+/// without a path to the condition.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Lacking {
+    pub args: Vec<(String, Data)>,
+    /// The fewest steps to one of these states.
+    pub depth: usize,
+    pub states: usize,
+}
+
+impl Trapped {
+    /// How many values are listed; the rest are only counted.
+    pub const LISTED: usize = 1000;
+
+    /// From the depth of the nearest state without a path and the number of
+    /// these states for each value, in the order of the types. `args` names
+    /// the value of that number.
+    pub fn new(
+        found: &[Option<(usize, usize)>],
+        args: impl Fn(usize) -> Vec<(String, Data)>,
+    ) -> Option<Self> {
+        let mut lacking: Vec<_> = (found.iter().enumerate())
+            .filter_map(|(number, found)| found.map(|(depth, states)| (depth, number, states)))
+            .collect();
+        lacking.sort_unstable();
+        let values = lacking.len();
+        lacking.truncate(Self::LISTED);
+        (values > 0).then(|| Self {
+            lacking: (lacking.into_iter())
+                .map(|(depth, number, states)| Lacking {
+                    args: args(number),
+                    depth,
+                    states,
+                })
+                .collect(),
+            values,
+            asked: found.len(),
+        })
+    }
+
+    /// The value the counterexample is about.
+    pub fn nearest(&self) -> &Lacking {
+        &self.lacking[0]
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1920,6 +1989,9 @@ struct WitnessSearch<'a> {
     parents: BTreeMap<Vec<Value>, PathLink>,
     found: Option<RawWitness>,
     pair: Option<PairSearch<'a>>,
+    /// The values of the parameters of the `always reachable` question
+    /// targeted that alone are asked about (#448).
+    only: Option<BTreeMap<String, Atom>>,
 }
 
 enum WitnessTarget<'a> {
@@ -2281,6 +2353,7 @@ fn explore_update_branches<'a>(
         parents: BTreeMap::new(),
         found: None,
         pair: None,
+        only: None,
     };
     let report = explore(
         universe,
@@ -2393,6 +2466,7 @@ pub fn observation_pair(
             groups: BTreeMap::new(),
             best: None,
         }),
+        only: None,
     };
     let universe = Universe::new(model);
     let report = explore(
@@ -2457,7 +2531,30 @@ pub fn witness_with_budget(
     question: &str,
     budget: SearchBudget,
 ) -> Result<WitnessResult, String> {
-    question_witness(model, question, budget, WitnessTarget::Question(question))
+    let target = WitnessTarget::Question(question);
+    question_witness(model, question, budget, target, None)
+}
+
+/// A witness of an `always reachable` question for one value of its
+/// parameters (#448), given in their order: a shortest path to a state from
+/// which no path leads to the condition for that value.
+pub fn witness_for_arguments(
+    model: &Model,
+    question: &str,
+    args: &[Data],
+    budget: SearchBudget,
+) -> Result<WitnessResult, String> {
+    let check = (model.checks.iter())
+        .find(|check| check.name == question && check.kind == CheckKind::AlwaysReachable)
+        .filter(|check| !check.params.is_empty() && check.params.len() == args.len())
+        .ok_or_else(|| format!("{question} does not take these arguments"))?;
+    let runtime = Runtime::new(model);
+    let only = (check.params.iter().zip(args))
+        .map(|((name, sort), value)| Some((name.clone(), runtime.read_atom(sort, value)?)))
+        .collect::<Option<_>>()
+        .ok_or_else(|| format!("no such value of the parameters of {question}"))?;
+    let target = WitnessTarget::Question(question);
+    question_witness(model, question, budget, target, Some(only))
 }
 
 fn question_witness(
@@ -2465,6 +2562,7 @@ fn question_witness(
     question: &str,
     budget: SearchBudget,
     target: WitnessTarget<'_>,
+    only: Option<BTreeMap<String, Atom>>,
 ) -> Result<WitnessResult, String> {
     if !matches!(
         question,
@@ -2481,6 +2579,7 @@ fn question_witness(
         parents: BTreeMap::new(),
         found: None,
         pair: None,
+        only,
     };
     let mut report = explore(
         &Universe::new(model),
@@ -2513,7 +2612,7 @@ fn question_witness(
         }
     };
     let mut result = encode_witness_result(model, outcome, report, search.found)?;
-    result.args = trapped.map_or(Vec::new(), |trapped| trapped.args);
+    result.args = trapped.map_or(Vec::new(), |trapped| trapped.nearest().args.clone());
     result.complete &= !unjudged;
     Ok(result)
 }
@@ -2574,7 +2673,7 @@ pub fn deadlock_witness_with_mode(
         DeadlockMode::Guards => WitnessTarget::Question(&name),
         DeadlockMode::IgnoreStutter => WitnessTarget::IgnoringStutter(&name),
     };
-    let mut result = question_witness(&queried, &name, budget, target)?;
+    let mut result = question_witness(&queried, &name, budget, target, None)?;
     result.outcome = match result.outcome {
         Outcome::Violated { depth } => Outcome::Reachable { depth },
         // States after an update that breaks a declaration are not explored.
@@ -2770,8 +2869,9 @@ struct Asked<'a> {
     /// By binding, in the order of `bindings`: the states of the current
     /// configuration where the condition holds, or its value failed.
     goals: Vec<Vec<usize>>,
-    /// By binding: how many states of the configurations before have no path.
-    trapped: Vec<usize>,
+    /// By binding: the depth of the nearest state of the configurations
+    /// before without a path, and how many there are.
+    trapped: Vec<Option<(usize, usize)>>,
     /// The depth of the nearest of these states, and the first binding it has
     /// no path for.
     nearest: Option<(usize, usize)>,
@@ -2779,26 +2879,42 @@ struct Asked<'a> {
     /// there are too many: the check has no answer then, and the search goes
     /// on for the others.
     pairs_left: Option<u64>,
+    /// The one binding a witness is asked for (#448), instead of all.
+    only: Option<BTreeMap<String, Atom>>,
 }
 
 impl<'a> Asked<'a> {
-    fn all(universe: &Universe<'a>, pairs: u64) -> Vec<Self> {
+    fn all(universe: &Universe<'a>, pairs: u64, search: Option<&WitnessSearch<'_>>) -> Vec<Self> {
         (universe.model.checks.iter().enumerate())
             .filter(|(_, check)| check.kind == CheckKind::AlwaysReachable)
             .map(|(index, check)| {
-                let count = universe
-                    .argument_count(&check.params)
-                    .filter(|&count| count as u64 <= pairs);
+                let only = search
+                    .filter(|search| search.targets_question(&check.name))
+                    .and_then(|search| search.only.clone());
+                let count = match only {
+                    Some(_) => Some(1),
+                    None => universe.argument_count(&check.params),
+                }
+                .filter(|&count| count as u64 <= pairs);
                 Self {
                     check,
                     index,
                     goals: vec![Vec::new(); count.unwrap_or_default()],
-                    trapped: vec![0; count.unwrap_or_default()],
+                    trapped: vec![None; count.unwrap_or_default()],
                     nearest: None,
                     pairs_left: count.map(|_| pairs),
+                    only,
                 }
             })
             .collect()
+    }
+
+    /// The binding at `number` of `goals`.
+    fn binding(&self, universe: &Universe<'_>, number: usize) -> BTreeMap<String, Atom> {
+        match &self.only {
+            Some(only) => only.clone(),
+            None => nth_binding(universe, &self.check.params, number),
+        }
     }
 
     /// Whether another state can be judged for every binding. A check without
@@ -2863,7 +2979,7 @@ fn explore_within<'model>(
     // A path past the bound may lead to the condition, so a search within
     // `steps` says nothing of an `always reachable` check.
     let mut asked = match steps {
-        None => Asked::all(universe, budget.arguments),
+        None => Asked::all(universe, budget.arguments, search.as_deref()),
         Some(_) => Vec::new(),
     };
     let mut graph = (!asked.is_empty()).then(Graph::default);
@@ -3058,8 +3174,8 @@ fn explore_within<'model>(
                 let Some(here) = here.filter(|_| asked.takes_state()) else {
                     continue;
                 };
-                let bound = bindings(universe, &asked.check.params);
-                for (goals, bound) in asked.goals.iter_mut().zip(bound) {
+                for number in 0..asked.goals.len() {
+                    let bound = asked.binding(universe, number);
                     let scene = Scene {
                         bound: &bound,
                         ..scene
@@ -3069,7 +3185,7 @@ fn explore_within<'model>(
                     // A state that cannot reach the condition whatever its
                     // value here is a counterexample all the same.
                     if holds || fault.is_some() {
-                        goals.push(here);
+                        asked.goals[number].push(here);
                     }
                     if let Some(message) = fault {
                         failed[asked.index].get_or_insert((depth, message));
@@ -3413,8 +3529,8 @@ fn explore_within<'model>(
         };
         let known = graph.states();
         for asked in (asked.iter_mut()).filter(|asked| asked.pairs_left.is_some()) {
-            let bound = bindings(universe, &asked.check.params);
-            for (number, bound) in bound.enumerate() {
+            for number in 0..asked.goals.len() {
+                let bound = asked.binding(universe, number);
                 let mut states = graph.trapped(&asked.goals[number]);
                 // Read only here, as a deadlock's is only in a stuck state
                 // (#442). Where it fails, the state may be left out.
@@ -3441,8 +3557,10 @@ fn explore_within<'model>(
                 let Some(&first) = states.first() else {
                     continue;
                 };
-                asked.trapped[number] += states.len();
                 let nearest = (graph.depths[first], number);
+                let (depth, count) = asked.trapped[number].get_or_insert((nearest.0, 0));
+                *depth = nearest.0.min(*depth);
+                *count += states.len();
                 if asked.nearest.is_some_and(|known| known <= nearest) {
                     continue;
                 }
@@ -3487,20 +3605,15 @@ fn explore_within<'model>(
         .filter(|asked| asked.pairs_left.is_none() && asked.nearest.is_none())
         .map(|asked| asked.check.name.clone())
         .collect();
+    let names = atom_names(model);
     let trapped = (asked.iter())
         .filter_map(|asked| {
-            let (_, number) = asked.nearest?;
-            let params = &asked.check.params;
-            let bound = bindings(universe, params).nth(number)?;
-            let names = atom_names(model);
-            let args = (params.iter())
-                .map(|(name, _)| (name.clone(), atom_data(model, &names, &bound[name])));
-            let trapped = Trapped {
-                args: args.collect(),
-                states: asked.trapped[number],
-                values: asked.trapped.iter().filter(|states| **states > 0).count(),
-                asked: asked.trapped.len(),
-            };
+            let trapped = Trapped::new(&asked.trapped, |number| {
+                let bound = asked.binding(universe, number);
+                (asked.check.params.iter())
+                    .map(|(name, _)| (name.clone(), atom_data(model, &names, &bound[name])))
+                    .collect()
+            })?;
             Some((asked.check.name.clone(), trapped))
         })
         .collect();

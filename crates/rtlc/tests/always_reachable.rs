@@ -83,7 +83,13 @@ fn answer(program: &SafetyProgram) -> (String, usize, Vec<i64>) {
     let [trapped] = found.trapped[..] else {
         panic!("{:?}", found.trapped)
     };
-    (found.result.status, trapped, trace)
+    // The trace ends in the nearest of the states counted.
+    assert_eq!(
+        trapped.map(|trapped| trapped.depth as usize + 1),
+        (!trace.is_empty()).then_some(trace.len())
+    );
+    let states = trapped.map_or(0, |trapped| trapped.states);
+    (found.result.status, states, trace)
 }
 
 #[test]
@@ -265,10 +271,15 @@ fn asking(edges: &[(i64, i64)], conditions: &[Json], goals: &[(usize, Option<usi
             .violated
             .map(|goal| format!("I{}", goals[goal].condition))
     );
-    Ok((found.violated, found.trapped, trace))
+    let trapped = (found.trapped.iter())
+        .map(|trapped| trapped.map_or((0, 0), |trapped| (trapped.states, trapped.depth)))
+        .collect();
+    Ok((found.violated, trapped, trace))
 }
 
-type Found = Result<(Option<usize>, Vec<usize>, Vec<i64>), CoreError>;
+/// The goal reported, by goal the states without a path and the depth of the
+/// nearest, and the trace.
+type Found = Result<(Option<usize>, Vec<(usize, u32)>, Vec<i64>), CoreError>;
 
 #[test]
 fn each_goal_is_judged_over_the_same_states() {
@@ -280,27 +291,27 @@ fn each_goal_is_judged_over_the_same_states() {
     // the one reported; 2 is a trap for the last.
     assert_eq!(
         asking(&edges, &states, &plain(&[0, 1, 2, 3])).unwrap(),
-        (Some(0), vec![2, 2, 1, 1], vec![0, 3])
+        (Some(0), vec![(2, 1), (2, 1), (1, 1), (1, 2)], vec![0, 3])
     );
     // A later goal with a nearer trap goes first.
     assert_eq!(
         asking(&edges, &states, &plain(&[3, 1])).unwrap(),
-        (Some(1), vec![1, 2], vec![0, 3])
+        (Some(1), vec![(1, 2), (2, 1)], vec![0, 3])
     );
     assert_eq!(
         asking(&edges, &states, &plain(&[3])).unwrap(),
-        (Some(0), vec![1], vec![0, 1, 2])
+        (Some(0), vec![(1, 2)], vec![0, 1, 2])
     );
     // Each has its own states left out, or none.
     let dead = json!({"op":"lt","left":int(1),"right":x()});
     let conditions = [is(0), is(3), dead, is(2)];
     assert_eq!(
         asking(&edges, &conditions, &[(0, Some(2)), (1, None)]).unwrap(),
-        (Some(1), vec![0, 1], vec![0, 1, 2])
+        (Some(1), vec![(0, 0), (1, 2)], vec![0, 1, 2])
     );
     assert_eq!(
         asking(&edges, &conditions, &[(0, Some(2)), (1, Some(3))]).unwrap(),
-        (None, vec![0, 0], vec![])
+        (None, vec![(0, 0), (0, 0)], vec![])
     );
     // A question about no values at all.
     assert_eq!(
@@ -320,7 +331,7 @@ fn a_goal_that_fails_to_evaluate_leaves_the_others() {
     let edges = [(0, 1)];
     assert_eq!(
         asking(&edges, &[fails.clone(), is(0)], &[(0, None), (1, None)]).unwrap(),
-        (Some(1), vec![0, 1], vec![0, 1])
+        (Some(1), vec![(0, 0), (1, 1)], vec![0, 1])
     );
     assert!(asking(&edges, &[fails, is(1)], &[(0, None), (1, None)]).is_err());
 }

@@ -748,15 +748,21 @@ fn each_value_of_a_parameter_needs_its_own_path() {
                     "with d = Inner, 2 of the states found have no path to the condition; \
                      1 of the 2 values of d has such a state"
                 );
+                assert_eq!(
+                    answer["lacking"],
+                    json!([{"args": {"d": "Inner"}, "depth": 2, "states": 2}])
+                );
             } else {
                 assert_eq!(answer["verdict"], "holds", "{config}: {answer}");
                 assert!(answer.get("args").is_none(), "{answer}");
+                assert!(answer.get("lacking").is_none(), "{answer}");
             }
         }
         // A condition on all the values at once is another question.
         let all = agreed(&path, "AllOpen", &["--config", config]);
         assert_eq!(all["verdict"], "violated", "{all}");
         assert!(all.get("args").is_none(), "{all}");
+        assert!(all.get("lacking").is_none(), "{all}");
     }
 }
 
@@ -777,6 +783,35 @@ fn the_witness_names_the_value_without_a_path() {
     let report: Value = serde_json::from_str(&stdout).unwrap();
     assert_eq!(report["verdict"], "holds");
     assert!(report.get("args").is_none(), "{report}");
+}
+
+/// Where two doors jam, the answer names both (#448), and the second one's
+/// path is there to ask for.
+#[test]
+fn every_door_that_jams_is_named() {
+    let path = airlock();
+    let both = ["--config", "bothJam"];
+    let answer = agreed(&path, "Opens", &both);
+    assert_eq!(
+        answer["lacking"],
+        json!([
+            {"args": {"d": "Outer"}, "depth": 2, "states": 3},
+            {"args": {"d": "Inner"}, "depth": 2, "states": 3},
+        ])
+    );
+    let inner = r#"{"d":"Inner"}"#;
+    let (code, report, stderr) = witness(&path, &["Opens", "--config", "bothJam", "--args", inner]);
+    assert_eq!(code, Some(0), "{stderr}");
+    assert_eq!(
+        report["trace"]["commands"],
+        json!([{"kind": "openDoor", "d": "Inner"}, {"kind": "closeDoor", "d": "Inner"}])
+    );
+    let (_, report, stderr) = witness(
+        &path,
+        &["Opens", "--config", "jams", "--args", r#"{"d":"Outer"}"#],
+    );
+    assert_eq!(report["verdict"], "holds", "{report} {stderr}");
+    assert_eq!(report["args"], json!({"d": "Outer"}), "{report}");
 }
 
 /// The counterexample has the fewest steps over all values, and among these
@@ -806,6 +841,24 @@ fn the_nearest_state_and_then_the_first_value_is_shown() {
             .ends_with("; 3 of the 3 values of i have such a state"),
         "{answer}"
     );
+    // Every value is named (#448), the nearest first: `loseA` is one step
+    // further away than `loseLater`.
+    let named = |answer: &Value| -> Vec<(Value, Value)> {
+        let lacking = answer["lacking"].as_array().unwrap();
+        assert_eq!(lacking[0]["args"], answer["args"], "{answer}");
+        assert_eq!(lacking[0]["depth"], answer["depth"], "{answer}");
+        (lacking.iter())
+            .map(|value| (value["args"].clone(), value["depth"].clone()))
+            .collect()
+    };
+    assert_eq!(
+        named(&answer),
+        [
+            (json!({"i": "B"}), json!(2)),
+            (json!({"i": "C"}), json!(2)),
+            (json!({"i": "A"}), json!(3)),
+        ]
+    );
     // The last parameter varies fastest.
     let pairs = "always reachable Kept(s: Side, i: Item) { i not in gone or s = Left }";
     std::fs::write(&path, source(pairs)).unwrap();
@@ -817,6 +870,146 @@ fn the_nearest_state_and_then_the_first_value_is_shown() {
         detail.ends_with("; 3 of the 6 values of (s, i) have such a state"),
         "{answer}"
     );
+    assert_eq!(
+        named(&answer),
+        [
+            (json!({"s": "Right", "i": "B"}), json!(2)),
+            (json!({"s": "Right", "i": "C"}), json!(2)),
+            (json!({"s": "Right", "i": "A"}), json!(3)),
+        ]
+    );
+    std::fs::remove_file(path).unwrap();
+}
+
+fn witness(path: &Path, args: &[&str]) -> (Option<i32>, Value, String) {
+    let mut command = vec!["witness", path.to_str().unwrap()];
+    command.extend(args);
+    let (code, stdout, stderr) = run(&command);
+    let report = serde_json::from_str(&stdout).unwrap_or(Value::Null);
+    (code, report, stderr)
+}
+
+/// `witness --args` asks for one value (#448), so each value the answer names
+/// has its own shortest path, of the depth the answer gives.
+#[test]
+fn a_witness_can_be_asked_for_one_value() {
+    let source = "model Fuses {
+  entity Fuse
+  data Slot = { fuse: Fuse, live: Bool }
+  var blown: set Fuse
+  var n: one Nat
+  init { blown = none, n = 0 }
+  behavior wait() { guard { n < 2 } update { n = n + 1 } }
+  behavior blow(f: Fuse) { guard { n = 1 or f in blown } update { blown = blown + f } }
+  always reachable Whole(f: Fuse) { f not in blown }
+  always reachable Lit(at: Slot) { at.fuse not in blown or not at.live }
+  always reachable Waits { n = 2 }
+  invariant Small { n < 3 }
+  scope Fuse = 3, Int = 0..2
+}
+";
+    let path = write("one-value", "ideal", source);
+    for (question, count) in [("Whole", 3), ("Lit", 3)] {
+        let found = agreed(&path, question, &[]);
+        let lacking = found["lacking"].as_array().unwrap();
+        assert_eq!(lacking.len(), count, "{found}");
+        for value in lacking {
+            let asked = value["args"].to_string();
+            let (code, report, stderr) = witness(&path, &[question, "--args", &asked]);
+            assert_eq!(code, Some(0), "{stderr}");
+            assert_eq!(report["verdict"], "violated", "{report}");
+            assert_eq!(report["complete"], true, "{report}");
+            assert_eq!(report["args"], value["args"], "{report}");
+            let commands = report["trace"]["commands"].as_array().unwrap();
+            assert_eq!(value["depth"], commands.len(), "{report}");
+            let fuse = value["args"]
+                .pointer("/f")
+                .or(value["args"].pointer("/at/fuse"));
+            assert_eq!(commands.last().unwrap().get("f"), fuse, "{report}");
+        }
+    }
+    // A value with a path from every state holds, whatever the others do.
+    let dark = r#"{"at": {"fuse": "Fuse1", "live": false}}"#;
+    let (code, report, stderr) = witness(&path, &["Lit", "--args", dark]);
+    assert_eq!(code, Some(0), "{stderr}");
+    assert_eq!(report["verdict"], "holds", "{report}");
+    assert_eq!(
+        report["args"],
+        json!({"at": {"fuse": "Fuse1", "live": false}})
+    );
+    for (question, args, message) in [
+        ("Whole", "{", "--args is not JSON"),
+        (
+            "Whole",
+            "[]",
+            "--args takes an object with a value for each parameter of Whole: f",
+        ),
+        (
+            "Whole",
+            "{}",
+            "--args takes an object with a value for each parameter of Whole: f",
+        ),
+        (
+            "Whole",
+            r#"{"f": "Fuse1", "g": 1}"#,
+            "--args takes an object with a value for each parameter of Whole: f",
+        ),
+        (
+            "Whole",
+            r#"{"f": "Fuse9"}"#,
+            "\"Fuse9\" is not a value of f",
+        ),
+        ("Whole", r#"{"f": 1}"#, "1 is not a value of f"),
+        (
+            "Lit",
+            r#"{"at": {"fuse": "Fuse1", "live": true, "lit": true}}"#,
+            "is not a value of at",
+        ),
+        (
+            "Waits",
+            "{}",
+            "--args is for an always reachable property with parameters; Waits is not one",
+        ),
+        (
+            "Small",
+            "{}",
+            "--args is for an always reachable property with parameters; Small is not one",
+        ),
+    ] {
+        let (code, _, stderr) = witness(&path, &[question, "--args", args]);
+        assert_eq!(code, Some(2), "{question} {args}: {stderr}");
+        assert!(stderr.contains(message), "{question} {args}: {stderr}");
+    }
+    let one = r#"{"f": "Fuse1"}"#;
+    let (code, _, stderr) = witness(&path, &["Whole", "--args", one, "--args", one]);
+    assert_eq!(code, Some(2), "{stderr}");
+    let (code, _, stderr) = witness(&path, &["Whole", "--args", one, "--checker", "rprob"]);
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(stderr.contains("--args"), "{stderr}");
+    std::fs::remove_file(path).unwrap();
+}
+
+/// The list stops at a thousand values; `detail` still counts them all, and
+/// both checkers list the same ones.
+#[test]
+fn a_long_list_of_values_is_cut() {
+    let path = write(
+        "long-list",
+        "ideal",
+        "model Board {\n  var at: one Nat\n  init { at = 0 }\n  \
+         behavior right() { guard { at < 34 } update { at = at + 1 } }\n  \
+         always reachable Visits(x: Nat, y: Nat) { at = x and y = 0 }\n  scope Int = 0..34\n}\n",
+    );
+    let answer = agreed(&path, "Visits", &[]);
+    let detail = answer["detail"].as_str().unwrap();
+    assert!(
+        detail.ends_with("; 1224 of the 1225 values of (x, y) have such a state"),
+        "{detail}"
+    );
+    let lacking = answer["lacking"].as_array().unwrap();
+    assert_eq!(lacking.len(), 1000, "{detail}");
+    assert_eq!(lacking[0]["args"], json!({"x": 0, "y": 1}));
+    assert!(lacking.iter().all(|value| value["depth"] == 0));
     std::fs::remove_file(path).unwrap();
 }
 
@@ -960,6 +1153,13 @@ fn too_many_values_stop_only_their_own_question() {
             serde_json::from_str(&stdout).unwrap_or_else(|_| panic!("{code:?} {stderr}"));
         assert_eq!(report["verdict"], verdict, "{limit}: {report}");
         assert_eq!(report["complete"], verdict == "holds", "{limit}: {report}");
+    }
+    // One value of them is judged once for each state (#448).
+    let one = r#"{"a": 1, "b": 2}"#;
+    for (limit, complete) in [("10", true), ("9", false)] {
+        let args = ["Comes", "--args", one, "--max-arguments", limit];
+        let (_, report, stderr) = witness(&path, &args);
+        assert_eq!(report["complete"], complete, "{limit}: {report} {stderr}");
     }
     assert_eq!(agreed(&path, "Comes", &[])["verdict"], "holds");
     // 4,096 values are the most the explicit checker asks about; the

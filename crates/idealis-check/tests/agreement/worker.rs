@@ -114,6 +114,9 @@ fn reply(answer: &Answer) -> Reply {
             .trace
             .as_ref()
             .map(|trace| serde_json::to_value(trace).expect("serializable trace")),
+        lacking: (answer.lacking.iter())
+            .map(|value| serde_json::to_value(value).expect("serializable values"))
+            .collect(),
     }
 }
 
@@ -125,6 +128,7 @@ fn non_answer(checker: &str, verdict: Verdict, detail: String) -> Reply {
         depth: None,
         detail: Some(detail),
         trace: None,
+        lacking: Vec::new(),
     }
 }
 

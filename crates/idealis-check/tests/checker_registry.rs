@@ -38,6 +38,7 @@ impl Checker for Adapter {
             coverage,
             depth: None,
             args: serde_json::Map::new(),
+            lacking: Vec::new(),
             detail: None,
             diagnostics,
             lasso: None,
