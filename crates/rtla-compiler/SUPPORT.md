@@ -8,6 +8,8 @@
 
 - [x] `analyze_modules` で実行用設定なしのモジュール束に既存 linker と任意の level 検査を適用する。単独解析で proof・nested module は拒否する。直接 EXTENDS Sequences の Len 等と同名のトップレベル宣言には、衝突元と定義位置を示す。
 
+- [x] `analyze_modules` は宣言の順序も調べ、宣言より前で使った名前を TLC v1.7.4 と同じく拒否する。定義・変数・定数・`INSTANCE`・LET の中・省略した置換と、`INSTANCE` で入る標準演算子を対象とし、使った位置と宣言の行を示す。演算子が自身を呼ぶには `RECURSIVE` が要る。[回帰試験](tests/declaration_order.rs)は SANY の判定つきの[123 件](../../fixtures/declaration-order/README.md)と照合する。`compile` 系の関数はこの検査を行わず、前方参照を解決して変換する。
+
 - [x] 共有IRの統合でも既存v1のSYMMETRY設定を保持する。明示v2のSYMMETRYはlowering前に理由を示して拒否する。
 
 - [x] `CompileOptions.irVersion`でv1を既定・明示選択し、明示v2ではexpression定義を共有するSafetyProgramを返す。通常のv1 loweringと省略時の選択を保持し、v1拒否から自動再試行しない。別のEXCEPTへ渡す自由な`@`はv2を要求する。
@@ -48,6 +50,8 @@
 - [x] CONSTRAINT / ACTION_CONSTRAINTを名前付きpredicateへ変換する。
 - [x] PROPERTY内の時間論理forall/exists。domainは定数の有限集合に限定し、通常のstate量化と区別する。
 - [x] flat moduleのゼロ引数定義Symm == Permutations(Nodes)とTLC import、CONSTANTへ直接与えた2〜64個の異なるuntyped model value集合をoptionalなsymmetry.modelValuesへlowerする。宣言のequivarianceを自動証明せず、実行時の状態形状と組合せはrtlcが制限する。
+- [ ] 束縛変数・引数・LET の定義と同じ名前を、その後でモジュールの定義に使う入力。TLC は受理するが、位置によらず名前の重複として拒否する。
+- [ ] 標準モジュールが公開する名前の厳密な区別。`EXTENDS FiniteSets` や `EXTENDS Sequences` だけでも `+` などを受理する。TLC は `Naturals` か `Integers` を要求する。
 - [ ] 一般のSYMMETRY設定、複数群・任意の置換・typed model value・module bundle/INSTANCEとの併用。VIEWの設定とlowering。
 - [ ] ALIASによる反例表示、POSTCONDITION、POSSIBLE、PERIODIC、RL_REWARD。
 - [x] CONSTANTのoperator置換（<-）と同arityのoperator宣言への置換。module別の定義への値・operator・引数付きテーブル設定。

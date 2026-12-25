@@ -1,0 +1,1383 @@
+[
+ {
+  "name": "op_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == B\nB == 1\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `B'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "op_ordered",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nB == 1\nA == B\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "call_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == B(1)\nB(x) == x\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `B'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "variable_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == x = 0\nVARIABLE x\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `x'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "constant_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == C + 1\nCONSTANT C\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `C'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "constant_operator_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == C(1)\nCONSTANT C(_)\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `C'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "assume_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nASSUME A = 1\nA == 1\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `A'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "assume_ordered",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == 1\nASSUME A = 1\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "self_operator",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nF(n) == IF n = 0 THEN 0 ELSE F(n - 1)\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `F'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "self_constant",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == A\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `A'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "self_function",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nf[n \\in 0..3] == IF n = 0 THEN 0 ELSE f[n - 1]\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "self_function_domain",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nf[n \\in DOMAIN f] == n\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `f'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "function_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\ng[n \\in 0..3] == f[n]\nf[n \\in 0..3] == n\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `f'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "recursive_ordered",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nRECURSIVE F(_)\nF(n) == IF n = 0 THEN 0 ELSE F(n - 1)\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "recursive_use_before_definition",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nRECURSIVE F(_)\nG == F(1)\nF(n) == IF n = 0 THEN 0 ELSE F(n - 1)\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "recursive_use_before_declaration",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nG == F(1)\nRECURSIVE F(_)\nF(n) == IF n = 0 THEN 0 ELSE F(n - 1)\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `F'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "recursive_mutual",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nRECURSIVE F(_), H(_)\nF(n) == IF n = 0 THEN 0 ELSE H(n - 1)\nH(n) == IF n = 0 THEN 1 ELSE F(n - 1)\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "recursive_one_of_mutual",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nRECURSIVE F(_)\nF(n) == IF n = 0 THEN 0 ELSE H(n - 1)\nH(n) == IF n = 0 THEN 1 ELSE F(n - 1)\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `H'.",
+   "module": "Order",
+   "line": 4
+  }
+ },
+ {
+  "name": "recursive_uses_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nRECURSIVE F(_)\nF(n) == IF n = 0 THEN Z ELSE F(n - 1)\nZ == 1\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `Z'.",
+   "module": "Order",
+   "line": 4
+  }
+ },
+ {
+  "name": "let_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == LET b == c\n         c == 1\n     IN b\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `c'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "let_ordered",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == LET c == 1\n         b == c\n     IN b\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "let_self",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == LET b(n) == b(n)\n     IN b(1)\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `b'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "let_function_self",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == LET f[n \\in 0..3] == IF n = 0 THEN 0 ELSE f[n - 1]\n     IN f[1]\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "let_recursive",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == LET RECURSIVE F(_)\n         F(n) == IF n = 0 THEN 0 ELSE F(n - 1)\n     IN F(1)\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "let_recursive_before_definition",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == LET RECURSIVE F(_)\n         g == F(1)\n         F(n) == IF n = 0 THEN 0 ELSE F(n - 1)\n     IN g\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "let_recursive_before_declaration",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == LET g == F(1)\n         RECURSIVE F(_)\n         F(n) == IF n = 0 THEN 0 ELSE F(n - 1)\n     IN g\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `F'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "let_uses_module_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == LET b == C IN b\nC == 1\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `C'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "let_body_uses_module_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == LET b == 1 IN b + C\nC == 1\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `C'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "let_local_same_name_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == LET C == 1 IN C\nC == 2\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "let_definition_name_as_module_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == LET D == C\n         C == 1\n     IN D\nC == 2\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `C'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "bound_same_name_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == \\E C \\in {1} : C = 1\nC == 2\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "bound_tuple_same_name_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == \\E <<C, D>> \\in {<<1, 2>>} : C = D\nC == 2\nD == 3\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "bound_set_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == \\E c \\in S : c = 1\nS == {1}\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `S'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "bound_set_same_name_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == \\E S \\in S : S = 1\nS == {1}\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `S'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "bound_second_set_uses_first",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == \\E c \\in {{1}}, d \\in c : d = 1\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `c'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "choose_same_name_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == CHOOSE C \\in {1} : C = 1\nC == 2\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "unbounded_choose_same_name_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == CHOOSE C : C = 1\nC == 2\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "filter_same_name_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == {C \\in {1} : C = 1}\nC == 2\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "map_same_name_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == {C : C \\in {1}}\nC == 2\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "function_same_name_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == [C \\in {1} |-> C]\nC == 2\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "function_head_same_name_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nf[C \\in {1}] == C\nC == 2\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "parameter_same_name_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA(C) == C + 1\nC == 2\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "operator_parameter_same_name_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA(C(_)) == C(1)\nC(x) == 2\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "lambda_same_name_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nH(op(_)) == op(1)\nA == H(LAMBDA C : C)\nC == 2\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "lambda_body_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nH(op(_)) == op(1)\nA == H(LAMBDA c : D)\nD == 2\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `D'.",
+   "module": "Order",
+   "line": 4
+  }
+ },
+ {
+  "name": "operator_argument_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nH(op(_)) == op(1)\nA == H(D)\nD(x) == x\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `D'.",
+   "module": "Order",
+   "line": 4
+  }
+ },
+ {
+  "name": "infix_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == 1 ++ 2\na ++ b == a + b\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Could not find declaration or definition of symbol '++'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "infix_ordered",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\na ++ b == a + b\nA == 1 ++ 2\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "infix_argument_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nH(op(_,_)) == op(1, 2)\nA == H(++)\na ++ b == a + b\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Could not find declaration or definition of symbol '++'.",
+   "module": "Order",
+   "line": 4
+  }
+ },
+ {
+  "name": "prefix_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nA == -1\n-. a == a\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Could not find declaration or definition of symbol '-.'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "postfix_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == 1^+\na^+ == a\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Could not find declaration or definition of symbol '^+'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "record_field_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == [C |-> 1].C\nC == 2\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "record_set_field_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == [C : {1}]\nC == 2\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "record_value_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == [f |-> C]\nC == 2\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `C'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "except_field_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == [[C |-> 1] EXCEPT !.C = 2]\nC == 2\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "except_index_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == [[c \\in {1} |-> 1] EXCEPT ![C] = 2]\nC == 1\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `C'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "except_value_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == [[c \\in {1} |-> 1] EXCEPT ![1] = @ + C]\nC == 1\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `C'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "string_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == \"C\"\nC == 2\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "case_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == CASE C = 2 -> 1 [] OTHER -> D\nC == 2\nD == 2\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `C'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "subscript_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nVARIABLE x\nA == [][x' = x]_vars\nvars == <<x>>\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `vars'.",
+   "module": "Order",
+   "line": 4
+  }
+ },
+ {
+  "name": "fairness_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nVARIABLE x\nA == WF_vars(x' = x)\nvars == <<x>>\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `vars'.",
+   "module": "Order",
+   "line": 4
+  }
+ },
+ {
+  "name": "unchanged_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nVARIABLE x\nA == UNCHANGED vars\nvars == <<x>>\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `vars'.",
+   "module": "Order",
+   "line": 4
+  }
+ },
+ {
+  "name": "enabled_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nVARIABLE x\nA == ENABLED B\nB == x' = x\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `B'.",
+   "module": "Order",
+   "line": 4
+  }
+ },
+ {
+  "name": "selection_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == B!1\nB == 1 = 1 /\\ 2 = 2\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `argument selector 1'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "selection_ordered",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nB == 1 = 1 /\\ 2 = 2\nA == B!1\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "label_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == B!lab\nB == lab:: 1\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `lab'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "label_ordered",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nB == lab:: 1\nA == B!lab\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "local_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == B\nLOCAL B == 1\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `B'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "instance_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nVARIABLE x\nA == I!Top\nI == INSTANCE M WITH N <- 1, v <- x\n====\n",
+   "M": "---- MODULE M ----\nEXTENDS Naturals\nCONSTANT N\nVARIABLE v\nTop == N + 1\nLOCAL Hidden == 3\nReadV == v\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `Top'.",
+   "module": "Order",
+   "line": 4
+  }
+ },
+ {
+  "name": "instance_ordered",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nVARIABLE x\nI == INSTANCE M WITH N <- 1, v <- x\nA == I!Top\n====\n",
+   "M": "---- MODULE M ----\nEXTENDS Naturals\nCONSTANT N\nVARIABLE v\nTop == N + 1\nLOCAL Hidden == 3\nReadV == v\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "instance_parameter_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nVARIABLE x\nA == I(1)!Top\nI(n) == INSTANCE M WITH N <- n, v <- x\n====\n",
+   "M": "---- MODULE M ----\nEXTENDS Naturals\nCONSTANT N\nVARIABLE v\nTop == N + 1\nLOCAL Hidden == 3\nReadV == v\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `Top'.",
+   "module": "Order",
+   "line": 4
+  }
+ },
+ {
+  "name": "instance_parameter_ordered",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nVARIABLE x\nI(n) == INSTANCE M WITH N <- n, v <- x\nA == I(1)!Top\n====\n",
+   "M": "---- MODULE M ----\nEXTENDS Naturals\nCONSTANT N\nVARIABLE v\nTop == N + 1\nLOCAL Hidden == 3\nReadV == v\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "instance_parameter_same_name_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nVARIABLE x\nI(C) == INSTANCE M WITH N <- C, v <- x\nC == 2\n====\n",
+   "M": "---- MODULE M ----\nEXTENDS Naturals\nCONSTANT N\nVARIABLE v\nTop == N + 1\nLOCAL Hidden == 3\nReadV == v\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "instance_unnamed_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nVARIABLE x\nA == Top\nINSTANCE M WITH N <- 1, v <- x\n====\n",
+   "M": "---- MODULE M ----\nEXTENDS Naturals\nCONSTANT N\nVARIABLE v\nTop == N + 1\nLOCAL Hidden == 3\nReadV == v\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `Top'.",
+   "module": "Order",
+   "line": 4
+  }
+ },
+ {
+  "name": "instance_unnamed_ordered",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nVARIABLE x\nINSTANCE M WITH N <- 1, v <- x\nA == Top\n====\n",
+   "M": "---- MODULE M ----\nEXTENDS Naturals\nCONSTANT N\nVARIABLE v\nTop == N + 1\nLOCAL Hidden == 3\nReadV == v\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "instance_unnamed_constant_module_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == Top\nINSTANCE K\n====\n",
+   "K": "---- MODULE K ----\nEXTENDS Naturals\nTop == 1\nLOCAL Hidden == 3\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `Top'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "instance_unnamed_hidden_local",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == Hidden\nINSTANCE K\n====\n",
+   "K": "---- MODULE K ----\nEXTENDS Naturals\nTop == 1\nLOCAL Hidden == 3\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `Hidden'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "instance_unnamed_transitive_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == Top\nINSTANCE L\n====\n",
+   "K": "---- MODULE K ----\nEXTENDS Naturals\nTop == 1\nLOCAL Hidden == 3\n====\n",
+   "L": "---- MODULE L ----\nEXTENDS K\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `Top'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "instance_unnamed_transitive_instance_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == Top\nINSTANCE L\n====\n",
+   "K": "---- MODULE K ----\nEXTENDS Naturals\nTop == 1\nLOCAL Hidden == 3\n====\n",
+   "L": "---- MODULE L ----\nINSTANCE K\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `Top'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "instance_unnamed_transitive_local_instance",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == Top\nINSTANCE L\nTop == 1\n====\n",
+   "K": "---- MODULE K ----\nEXTENDS Naturals\nTop == 1\nLOCAL Hidden == 3\n====\n",
+   "L": "---- MODULE L ----\nLOCAL INSTANCE K\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `Top'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "instance_local_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == Top\nLOCAL INSTANCE K\n====\n",
+   "K": "---- MODULE K ----\nEXTENDS Naturals\nTop == 1\nLOCAL Hidden == 3\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `Top'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "instance_substitution_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nVARIABLE x\nI == INSTANCE M WITH N <- C, v <- x\nC == 1\n====\n",
+   "M": "---- MODULE M ----\nEXTENDS Naturals\nCONSTANT N\nVARIABLE v\nTop == N + 1\nLOCAL Hidden == 3\nReadV == v\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `C'.",
+   "module": "Order",
+   "line": 4
+  }
+ },
+ {
+  "name": "instance_substitution_variable_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nI == INSTANCE M WITH N <- 1, v <- x\nVARIABLE x\n====\n",
+   "M": "---- MODULE M ----\nEXTENDS Naturals\nCONSTANT N\nVARIABLE v\nTop == N + 1\nLOCAL Hidden == 3\nReadV == v\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `x'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "instance_implicit_definition_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nVARIABLE x\nI == INSTANCE M WITH v <- x\nN == 1\n====\n",
+   "M": "---- MODULE M ----\nEXTENDS Naturals\nCONSTANT N\nVARIABLE v\nTop == N + 1\nLOCAL Hidden == 3\nReadV == v\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Substitution missing for symbol N declared at line 3, col 10 to line 3, col 10 of module M",
+   "module": "Order",
+   "line": 4
+  }
+ },
+ {
+  "name": "instance_implicit_definition_ordered",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nVARIABLE x\nN == 1\nI == INSTANCE M WITH v <- x\n====\n",
+   "M": "---- MODULE M ----\nEXTENDS Naturals\nCONSTANT N\nVARIABLE v\nTop == N + 1\nLOCAL Hidden == 3\nReadV == v\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "instance_implicit_constant_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nVARIABLE v\nI == INSTANCE M\nCONSTANT N\n====\n",
+   "M": "---- MODULE M ----\nEXTENDS Naturals\nCONSTANT N\nVARIABLE v\nTop == N + 1\nLOCAL Hidden == 3\nReadV == v\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Substitution missing for symbol N declared at line 3, col 10 to line 3, col 10 of module M",
+   "module": "Order",
+   "line": 4
+  }
+ },
+ {
+  "name": "instance_implicit_variable_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nCONSTANT N\nI == INSTANCE M\nVARIABLE v\n====\n",
+   "M": "---- MODULE M ----\nEXTENDS Naturals\nCONSTANT N\nVARIABLE v\nTop == N + 1\nLOCAL Hidden == 3\nReadV == v\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Substitution missing for symbol v declared at line 4, col 10 to line 4, col 10 of module M",
+   "module": "Order",
+   "line": 4
+  }
+ },
+ {
+  "name": "instance_implicit_ordered",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nCONSTANT N\nVARIABLE v\nI == INSTANCE M\n====\n",
+   "M": "---- MODULE M ----\nEXTENDS Naturals\nCONSTANT N\nVARIABLE v\nTop == N + 1\nLOCAL Hidden == 3\nReadV == v\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "instance_implicit_extended_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nI == INSTANCE L WITH v <- 1\nN == 1\n====\n",
+   "M": "---- MODULE M ----\nEXTENDS Naturals\nCONSTANT N\nVARIABLE v\nTop == N + 1\nLOCAL Hidden == 3\nReadV == v\n====\n",
+   "L": "---- MODULE L ----\nEXTENDS M\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Substitution missing for symbol N declared at line 3, col 10 to line 3, col 10 of module M",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "instance_uses_instance_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nVARIABLE x\nI == INSTANCE M WITH N <- J!Top, v <- x\nJ == INSTANCE K\n====\n",
+   "M": "---- MODULE M ----\nEXTENDS Naturals\nCONSTANT N\nVARIABLE v\nTop == N + 1\nLOCAL Hidden == 3\nReadV == v\n====\n",
+   "K": "---- MODULE K ----\nEXTENDS Naturals\nTop == 1\nLOCAL Hidden == 3\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `Top'.",
+   "module": "Order",
+   "line": 4
+  }
+ },
+ {
+  "name": "let_instance_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == LET b == J!Top\n         J == INSTANCE K\n     IN b\n====\n",
+   "K": "---- MODULE K ----\nEXTENDS Naturals\nTop == 1\nLOCAL Hidden == 3\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `Top'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "let_instance_ordered",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == LET J == INSTANCE K\n         b == J!Top\n     IN b\n====\n",
+   "K": "---- MODULE K ----\nEXTENDS Naturals\nTop == 1\nLOCAL Hidden == 3\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "let_instance_substitution_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nVARIABLE x\nA == LET J == INSTANCE M WITH N <- c, v <- x\n         c == 1\n     IN J!Top\n====\n",
+   "M": "---- MODULE M ----\nEXTENDS Naturals\nCONSTANT N\nVARIABLE v\nTop == N + 1\nLOCAL Hidden == 3\nReadV == v\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `c'.",
+   "module": "Order",
+   "line": 4
+  }
+ },
+ {
+  "name": "let_instance_implicit_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nVARIABLE x\nA == LET J == INSTANCE M WITH v <- x\n         N == 1\n     IN J!Top\n====\n",
+   "M": "---- MODULE M ----\nEXTENDS Naturals\nCONSTANT N\nVARIABLE v\nTop == N + 1\nLOCAL Hidden == 3\nReadV == v\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Substitution missing for symbol N declared at line 3, col 10 to line 3, col 10 of module M",
+   "module": "Order",
+   "line": 4
+  }
+ },
+ {
+  "name": "let_instance_implicit_ordered",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nVARIABLE x\nA == LET N == 1\n         J == INSTANCE M WITH v <- x\n     IN J!Top\n====\n",
+   "M": "---- MODULE M ----\nEXTENDS Naturals\nCONSTANT N\nVARIABLE v\nTop == N + 1\nLOCAL Hidden == 3\nReadV == v\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "extended_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS E\nA == B\n====\n",
+   "E": "---- MODULE E ----\nB == C\nC == 1\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `C'.",
+   "module": "E",
+   "line": 2
+  }
+ },
+ {
+  "name": "extended_name_used",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS K\nA == Top\n====\n",
+   "K": "---- MODULE K ----\nEXTENDS Naturals\nTop == 1\nLOCAL Hidden == 3\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "instantiated_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nJ == INSTANCE E\n====\n",
+   "E": "---- MODULE E ----\nB == C\nC == 1\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `C'.",
+   "module": "E",
+   "line": 2
+  }
+ },
+ {
+  "name": "same_position_let_in_two",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == LET c == 1 IN c\nB == LET c == 2 IN c\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "sibling_let_not_visible",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == LET c == 1 IN c\nB == c\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `c'.",
+   "module": "Order",
+   "line": 4
+  }
+ },
+ {
+  "name": "unknown_name",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == Missing\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `Missing'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "standard_by_instance_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS TLC\nA == 1 + 1\nINSTANCE K\n====\n",
+   "K": "---- MODULE K ----\nEXTENDS Naturals\nTop == 1\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Could not find declaration or definition of symbol '+'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "standard_by_instance_ordered",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS TLC\nINSTANCE K\nA == 1 + 1\n====\n",
+   "K": "---- MODULE K ----\nEXTENDS Naturals\nTop == 1\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "standard_by_local_instance_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS TLC\nA == 1 + 1\nLOCAL INSTANCE K\n====\n",
+   "K": "---- MODULE K ----\nEXTENDS Naturals\nTop == 1\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Could not find declaration or definition of symbol '+'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "standard_by_instance_twice",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == 1 + 1\nINSTANCE K\n====\n",
+   "K": "---- MODULE K ----\nEXTENDS Naturals\nTop == 1\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "standard_set_by_instance_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS TLC\nA == Nat\nINSTANCE K\n====\n",
+   "K": "---- MODULE K ----\nEXTENDS Naturals\nTop == 1\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `Nat'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "standard_name_of_a_later_definition",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == Len(1)\nLen(s) == s\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `Len'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "standard_symbol_of_a_later_definition",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS TLC\nA == 1 + 1\na + b == 2\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Could not find declaration or definition of symbol '+'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "extended_then_instantiated",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS K\nA == Top\nINSTANCE K\n====\n",
+   "K": "---- MODULE K ----\nTop == 1\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "instantiated_twice",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nINSTANCE K\nA == Top\nINSTANCE K\n====\n",
+   "K": "---- MODULE K ----\nTop == 1\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "namespace_by_instance_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == I!Top\nINSTANCE L\n====\n",
+   "K": "---- MODULE K ----\nTop == 1\n====\n",
+   "L": "---- MODULE L ----\nI == INSTANCE K\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `Top'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "namespace_by_instance_ordered",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nINSTANCE L\nA == I!Top\n====\n",
+   "K": "---- MODULE K ----\nTop == 1\n====\n",
+   "L": "---- MODULE L ----\nI == INSTANCE K\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "infix_with_bang_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == 1 !! 2\na !! b == a + b\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Could not find declaration or definition of symbol '!!'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "infix_with_bang_ordered",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\na !! b == a + b\nA == 1 !! 2\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "infix_through_instance_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == I!++(1, 2)\nI == INSTANCE K\n====\n",
+   "K": "---- MODULE K ----\nEXTENDS Naturals\na ++ b == a + b\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `++'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "infix_through_instance_ordered",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nI == INSTANCE K\nA == I!++(1, 2)\n====\n",
+   "K": "---- MODULE K ----\nEXTENDS Naturals\na ++ b == a + b\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "instance_implicit_parameter",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nI(N) == INSTANCE K\nA == I(1)!Top\n====\n",
+   "K": "---- MODULE K ----\nCONSTANT N\nTop == N\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "bound_uses_itself",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == \\E c \\in c : c = 1\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `c'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "bound_repeats_outer_name_later",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == \\A C \\in {1} : \\E d \\in {C} : d = C\nC == 2\n====\n"
+  },
+  "sany": {
+   "verdict": "accepted"
+  }
+ },
+ {
+  "name": "used_after_same_bound_name",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == (\\E C \\in {1} : C = 1) /\\ C = 2\nC == 2\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `C'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "used_after_same_let_name",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == (LET C == 1 IN C) + C\nC == 2\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `C'.",
+   "module": "Order",
+   "line": 3
+  }
+ },
+ {
+  "name": "used_after_same_parameter_name",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nF(C) == C\nA == C\nC == 2\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `C'.",
+   "module": "Order",
+   "line": 4
+  }
+ },
+ {
+  "name": "used_beside_same_lambda_name",
+  "modules": {
+   "Order": "---- MODULE Order ----\nEXTENDS Naturals\nH(op(_), n) == op(n)\nA == H(LAMBDA C : C, C)\nC == 2\n====\n"
+  },
+  "sany": {
+   "verdict": "refused",
+   "message": "Unknown operator: `C'.",
+   "module": "Order",
+   "line": 4
+  }
+ }
+]

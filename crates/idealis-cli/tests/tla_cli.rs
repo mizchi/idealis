@@ -112,6 +112,28 @@ fn standard_name_collision_identifies_both_modules() {
     );
 }
 
+/// TLC v1.7.4 stops in SANY with exit code 150, before it checks a state.
+#[test]
+fn a_name_used_before_its_declaration_is_never_a_checked_model() {
+    let text = run(&["tlc", "Later"], 150, "Unknown operator: `Act'.");
+    assert!(
+        text.contains("line 4, column 9") && !text.contains("No error has been found"),
+        "{text}"
+    );
+    let text = run(&["tla", "Later"], 0, "Semantic errors:");
+    assert!(text.contains("Unknown operator: `Act'."), "{text}");
+    for name in [
+        "sharing-prime-forward-reference",
+        "sharing-enabled-forward-reference",
+    ] {
+        let model = format!(
+            "{}/../../fixtures/tlc-operator-sharing/{name}/Differential",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        run(&["tlc", &model], 150, "Unknown operator: `Act'.");
+    }
+}
+
 #[test]
 fn incomplete_successor_identifies_action_missing_variable_and_source() {
     let text = run(&["tlc", "Missing"], 255, "action A");

@@ -6,6 +6,40 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) type Names = BTreeMap<String, Expression>;
 
+/// Operators, and the standard modules that bring each of them into scope.
+pub(crate) const STANDARD_OPERATORS: &[(&[&str], &[&str])] = &[
+    (
+        &[
+            "+", "-", "*", "\\div", "%", "^", "<", "<=", "\\leq", ">", ">=", "\\geq", "..", "Nat",
+        ],
+        &["Naturals", "Integers", "Sequences", "FiniteSets"],
+    ),
+    (&["Int", "-."], &["Integers"]),
+    (
+        &[
+            "Seq",
+            "Len",
+            "Head",
+            "Tail",
+            "Append",
+            "SubSeq",
+            "SelectSeq",
+            "\\o",
+        ],
+        &["Sequences"],
+    ),
+    (&["Cardinality"], &["FiniteSets"]),
+    (&["SortSeq", "Assert"], &["TLC"]),
+    (
+        &["ApaFoldSet", "ApaFoldSeqLeft", "SetAsFun", "MkSeq", ":="],
+        &["Apalache"],
+    ),
+    (
+        &["Variant", "VariantTag", "VariantGetUnsafe"],
+        &["Variants"],
+    ),
+];
+
 pub(crate) fn identifier(name: &str, location: rtla::ast::Location) -> Expression {
     Expression {
         node: E::Identifier { name: name.into() },
@@ -286,23 +320,10 @@ impl Rewriter {
         if !self.strict {
             return Ok(());
         }
-        let permitted = match operator {
-            "+" | "-" | "*" | "\\div" | "%" | "^" | "<" | "<=" | "\\leq" | ">" | ">=" | "\\geq"
-            | ".." | "Nat" => ["Naturals", "Integers", "Sequences", "FiniteSets"]
-                .iter()
-                .any(|name| self.imports.contains(*name)),
-            "Int" | "-." => self.imports.contains("Integers"),
-            "Seq" | "Len" | "Head" | "Tail" | "Append" | "SubSeq" | "SelectSeq" | "\\o" => {
-                self.imports.contains("Sequences")
-            }
-            "Cardinality" => self.imports.contains("FiniteSets"),
-            "SortSeq" | "Assert" => self.imports.contains("TLC"),
-            "ApaFoldSet" | "ApaFoldSeqLeft" | "SetAsFun" | "MkSeq" | ":=" => {
-                self.imports.contains("Apalache")
-            }
-            "Variant" | "VariantTag" | "VariantGetUnsafe" => self.imports.contains("Variants"),
-            _ => true,
-        };
+        let permitted = STANDARD_OPERATORS
+            .iter()
+            .find(|(operators, _)| operators.contains(&operator))
+            .is_none_or(|(_, modules)| modules.iter().any(|name| self.imports.contains(*name)));
         if !permitted {
             return unsupported(format!(
                 "operator {operator} is not imported in its defining module"

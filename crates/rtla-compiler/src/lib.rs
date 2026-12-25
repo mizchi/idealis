@@ -16,6 +16,7 @@ mod levels;
 mod link;
 mod mk_seq;
 mod old;
+mod order;
 mod product;
 mod rewrite;
 mod select;
@@ -403,6 +404,7 @@ pub fn analyze_modules(root: &Module, modules: &[Module], check_levels: bool) ->
     }
     let config = rtla::parse_config("").expect("empty configuration");
     let (linked, _, _) = link::resolve(root, &config, modules)?;
+    order::validate(root, modules)?;
     if check_levels {
         levels::validate(&linked)?;
     }

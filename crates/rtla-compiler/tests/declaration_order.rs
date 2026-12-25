@@ -1,0 +1,132 @@
+//! A name is in scope only after its declaration, as SANY v1.7.4 has it.
+
+use serde_json::Value;
+use std::collections::BTreeMap;
+
+fn cases() -> Vec<Value> {
+    serde_json::from_str(include_str!(
+        "../../../fixtures/declaration-order/cases.json"
+    ))
+    .unwrap()
+}
+
+fn analyze(case: &Value) -> Result<(), rtla_compiler::CompileError> {
+    let mut root = None;
+    let mut dependencies = vec![];
+    for (name, source) in case["modules"].as_object().unwrap() {
+        let module = rtla::parse_module(source.as_str().unwrap()).unwrap();
+        if name == "Order" {
+            root = Some(module);
+        } else {
+            dependencies.push(module);
+        }
+    }
+    rtla_compiler::analyze_modules(&root.unwrap(), &dependencies, true)
+}
+
+/// Inputs that SANY accepts and this frontend refuses for another reason: it
+/// has no name that is bound in one place and defined in another.
+fn unsupported() -> BTreeMap<&'static str, &'static str> {
+    let bound = "duplicate bound name C";
+    let parameter = "duplicate lexical parameter C";
+    BTreeMap::from([
+        ("bound_repeats_outer_name_later", bound),
+        ("bound_same_name_later", bound),
+        ("bound_tuple_same_name_later", bound),
+        ("choose_same_name_later", bound),
+        ("filter_same_name_later", bound),
+        ("function_head_same_name_later", bound),
+        ("function_same_name_later", bound),
+        ("map_same_name_later", bound),
+        ("unbounded_choose_same_name_later", bound),
+        ("lambda_same_name_later", parameter),
+        ("operator_parameter_same_name_later", parameter),
+        ("parameter_same_name_later", parameter),
+        ("let_local_same_name_later", "duplicate LET definition C"),
+        (
+            "instance_parameter_same_name_later",
+            "conflicting INSTANCE parameter C",
+        ),
+    ])
+}
+
+#[test]
+fn every_order_that_sany_refuses_is_refused() {
+    let cases = cases();
+    let refused: Vec<_> = cases
+        .iter()
+        .filter(|case| case["sany"]["verdict"] == "refused")
+        .collect();
+    assert_eq!(refused.len(), 75);
+    let accepted: Vec<_> = refused
+        .iter()
+        .filter(|case| analyze(case).is_ok())
+        .map(|case| case["name"].as_str().unwrap())
+        .collect();
+    assert!(accepted.is_empty(), "accepted: {accepted:#?}");
+}
+
+#[test]
+fn every_order_that_sany_accepts_is_accepted() {
+    let mut unsupported = unsupported();
+    let cases = cases();
+    let accepted: Vec<_> = cases
+        .iter()
+        .filter(|case| case["sany"]["verdict"] == "accepted")
+        .collect();
+    assert_eq!(accepted.len(), 48);
+    for case in accepted {
+        let name = case["name"].as_str().unwrap();
+        match (analyze(case), unsupported.remove(name)) {
+            (Ok(()), None) => {}
+            (Err(error), Some(reason)) => assert_eq!(error.message, reason, "{name}"),
+            (result, reason) => panic!("{name}: {result:?}, expected {reason:?}"),
+        }
+    }
+    assert!(unsupported.is_empty(), "{unsupported:?}");
+}
+
+/// The diagnostic names the line that SANY names.
+#[test]
+fn an_early_use_is_reported_where_sany_reports_it() {
+    let mut reported = 0;
+    for case in cases() {
+        let Err(error) = analyze(&case) else {
+            continue;
+        };
+        if case["sany"]["verdict"] == "accepted" || !error.message.contains(". Module ") {
+            continue;
+        }
+        let place = format!(
+            ". Module {}, line {}, column ",
+            case["sany"]["module"].as_str().unwrap(),
+            case["sany"]["line"]
+        );
+        assert!(
+            error.message.contains(&place),
+            "{}: {error}; SANY: {}",
+            case["name"],
+            case["sany"]
+        );
+        reported += 1;
+    }
+    assert!(reported >= 60, "{reported}");
+}
+
+#[test]
+fn an_early_use_explains_where_the_name_is_declared() {
+    let message = |body: &str| {
+        let source = format!("---- MODULE Order ----\nEXTENDS Naturals\n{body}\n====\n");
+        rtla_compiler::analyze_modules(&rtla::parse_module(&source).unwrap(), &[], true)
+            .unwrap_err()
+            .message
+    };
+    assert_eq!(
+        message("A == 1 + B\nB == 1"),
+        "Unknown operator: `B'. Module Order, line 3, column 10: declared later, at line 4"
+    );
+    assert_eq!(
+        message("F(n) == IF n = 0 THEN 0 ELSE F(n - 1)"),
+        "Unknown operator: `F'. Module Order, line 3, column 30: used in its own declaration, at line 3"
+    );
+}
