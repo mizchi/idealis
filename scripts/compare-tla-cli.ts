@@ -26,6 +26,9 @@ const results = [
   ["tla", ["-s", "Unknown.tla"], 0, "Parsing file"],
   ["tla", ["Later"], 0, "Unknown operator: `Act'."],
   ["tlc", ["Later"], 150, ""],
+  ["tla", ["SetsOnly"], 0, "Semantic errors:"],
+  ["tlc", ["SetsOnly"], 150, ""],
+  ["tla", ["Bare"], 0, "Semantic errors:"],
   ["tla", ["SyntaxError.tla"], 255, ""],
   [
     "tlc",

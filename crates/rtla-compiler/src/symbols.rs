@@ -43,6 +43,42 @@ pub(crate) fn standard_arity(name: &str) -> Option<usize> {
     })
 }
 
+/// Whether TLA+ itself defines this name, below any imports.
+pub(crate) fn builtin(name: &str) -> bool {
+    matches!(
+        name,
+        "STRING"
+            | "TRUE"
+            | "FALSE"
+            | "BOOLEAN"
+            | "="
+            | "#"
+            | "'"
+            | "~"
+            | "/\\"
+            | "\\/"
+            | "<=>"
+            | "=>"
+            | "SUBSET"
+            | "UNION"
+            | "DOMAIN"
+            | "\\subseteq"
+            | "\\in"
+            | "\\notin"
+            | "\\"
+            | "\\cap"
+            | "\\cup"
+            | "\\X"
+            | "~>"
+            | "[]"
+            | "<>"
+            | "ENABLED"
+            | "UNCHANGED"
+            | "\\cdot"
+            | "-+->"
+    )
+}
+
 pub(crate) fn validate(module: &Module) -> Result<()> {
     let mut pending = vec![(module, 0)];
     while let Some((module, depth)) = pending.pop() {
@@ -83,38 +119,6 @@ fn validate_module(module: &Module) -> Result<()> {
         }
     }
     let conflict = |name: &str| {
-        let builtin = matches!(
-            name,
-            "STRING"
-                | "TRUE"
-                | "FALSE"
-                | "BOOLEAN"
-                | "="
-                | "#"
-                | "'"
-                | "~"
-                | "/\\"
-                | "\\/"
-                | "<=>"
-                | "=>"
-                | "SUBSET"
-                | "UNION"
-                | "DOMAIN"
-                | "\\subseteq"
-                | "\\in"
-                | "\\notin"
-                | "\\"
-                | "\\cap"
-                | "\\cup"
-                | "\\X"
-                | "~>"
-                | "[]"
-                | "<>"
-                | "ENABLED"
-                | "UNCHANGED"
-                | "\\cdot"
-                | "-+->"
-        );
         let imported = module.extends.iter().any(|module| match module.as_str() {
             "Naturals" | "Integers" => {
                 matches!(
@@ -126,7 +130,7 @@ fn validate_module(module: &Module) -> Result<()> {
             "TLC" => matches!(name, ":>" | "@@"),
             _ => false,
         });
-        if builtin || imported {
+        if builtin(name) || imported {
             unsupported(format!("builtin or imported symbol {name}"))
         } else {
             Ok(())

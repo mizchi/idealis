@@ -1,0 +1,645 @@
+[
+  {
+    "expression": "1 + 1",
+    "accepted": [
+      "Naturals",
+      "Integers",
+      "FiniteSets, Naturals"
+    ],
+    "refused": [
+      "",
+      "Sequences",
+      "FiniteSets",
+      "TLC",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "message": "Could not find declaration or definition of symbol '+'.",
+    "column": 8
+  },
+  {
+    "expression": "2 - 1",
+    "accepted": [
+      "Naturals",
+      "Integers",
+      "FiniteSets, Naturals"
+    ],
+    "refused": [
+      "",
+      "Sequences",
+      "FiniteSets",
+      "TLC",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "message": "Could not find declaration or definition of symbol '-'.",
+    "column": 8
+  },
+  {
+    "expression": "2 * 2",
+    "accepted": [
+      "Naturals",
+      "Integers",
+      "FiniteSets, Naturals"
+    ],
+    "refused": [
+      "",
+      "Sequences",
+      "FiniteSets",
+      "TLC",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "message": "Could not find declaration or definition of symbol '*'.",
+    "column": 8
+  },
+  {
+    "expression": "4 \\div 2",
+    "accepted": [
+      "Naturals",
+      "Integers",
+      "FiniteSets, Naturals"
+    ],
+    "refused": [
+      "",
+      "Sequences",
+      "FiniteSets",
+      "TLC",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "message": "Could not find declaration or definition of symbol '\\div'.",
+    "column": 8
+  },
+  {
+    "expression": "4 % 2",
+    "accepted": [
+      "Naturals",
+      "Integers",
+      "FiniteSets, Naturals"
+    ],
+    "refused": [
+      "",
+      "Sequences",
+      "FiniteSets",
+      "TLC",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "message": "Could not find declaration or definition of symbol '%'.",
+    "column": 8
+  },
+  {
+    "expression": "2 ^ 2",
+    "accepted": [
+      "Naturals",
+      "Integers",
+      "FiniteSets, Naturals"
+    ],
+    "refused": [
+      "",
+      "Sequences",
+      "FiniteSets",
+      "TLC",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "message": "Could not find declaration or definition of symbol '^'.",
+    "column": 8
+  },
+  {
+    "expression": "1 < 2",
+    "accepted": [
+      "Naturals",
+      "Integers",
+      "FiniteSets, Naturals"
+    ],
+    "refused": [
+      "",
+      "Sequences",
+      "FiniteSets",
+      "TLC",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "message": "Could not find declaration or definition of symbol '<'.",
+    "column": 8
+  },
+  {
+    "expression": "1 <= 2",
+    "accepted": [
+      "Naturals",
+      "Integers",
+      "FiniteSets, Naturals"
+    ],
+    "refused": [
+      "",
+      "Sequences",
+      "FiniteSets",
+      "TLC",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "message": "Could not find declaration or definition of symbol '<='.",
+    "column": 8
+  },
+  {
+    "expression": "1 =< 2",
+    "accepted": [
+      "Naturals",
+      "Integers",
+      "FiniteSets, Naturals"
+    ],
+    "refused": [
+      "",
+      "Sequences",
+      "FiniteSets",
+      "TLC",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "message": "Could not find declaration or definition of symbol '=<'.",
+    "column": 8
+  },
+  {
+    "expression": "1 \\leq 2",
+    "accepted": [
+      "Naturals",
+      "Integers",
+      "FiniteSets, Naturals"
+    ],
+    "refused": [
+      "",
+      "Sequences",
+      "FiniteSets",
+      "TLC",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "message": "Could not find declaration or definition of symbol '\\leq'.",
+    "column": 8
+  },
+  {
+    "expression": "1 > 2",
+    "accepted": [
+      "Naturals",
+      "Integers",
+      "FiniteSets, Naturals"
+    ],
+    "refused": [
+      "",
+      "Sequences",
+      "FiniteSets",
+      "TLC",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "message": "Could not find declaration or definition of symbol '>'.",
+    "column": 8
+  },
+  {
+    "expression": "1 >= 2",
+    "accepted": [
+      "Naturals",
+      "Integers",
+      "FiniteSets, Naturals"
+    ],
+    "refused": [
+      "",
+      "Sequences",
+      "FiniteSets",
+      "TLC",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "message": "Could not find declaration or definition of symbol '>='.",
+    "column": 8
+  },
+  {
+    "expression": "1 \\geq 2",
+    "accepted": [
+      "Naturals",
+      "Integers",
+      "FiniteSets, Naturals"
+    ],
+    "refused": [
+      "",
+      "Sequences",
+      "FiniteSets",
+      "TLC",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "message": "Could not find declaration or definition of symbol '\\geq'.",
+    "column": 8
+  },
+  {
+    "expression": "1 .. 2",
+    "accepted": [
+      "Naturals",
+      "Integers",
+      "FiniteSets, Naturals"
+    ],
+    "refused": [
+      "",
+      "Sequences",
+      "FiniteSets",
+      "TLC",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "message": "Could not find declaration or definition of symbol '..'.",
+    "column": 8
+  },
+  {
+    "expression": "Nat",
+    "accepted": [
+      "Naturals",
+      "Integers",
+      "FiniteSets, Naturals"
+    ],
+    "refused": [
+      "",
+      "Sequences",
+      "FiniteSets",
+      "TLC",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "message": "Unknown operator: `Nat'.",
+    "column": 6
+  },
+  {
+    "expression": "Int",
+    "accepted": [
+      "Integers"
+    ],
+    "refused": [
+      "",
+      "Naturals",
+      "Sequences",
+      "FiniteSets",
+      "TLC",
+      "FiniteSets, Sequences, TLC",
+      "FiniteSets, Naturals"
+    ],
+    "message": "Unknown operator: `Int'.",
+    "column": 6
+  },
+  {
+    "expression": "-1",
+    "accepted": [
+      "Integers"
+    ],
+    "refused": [
+      "",
+      "Naturals",
+      "Sequences",
+      "FiniteSets",
+      "TLC",
+      "FiniteSets, Sequences, TLC",
+      "FiniteSets, Naturals"
+    ],
+    "message": "Could not find declaration or definition of symbol '-.'.",
+    "column": 6
+  },
+  {
+    "expression": "-(1)",
+    "accepted": [
+      "Integers"
+    ],
+    "refused": [
+      "",
+      "Naturals",
+      "Sequences",
+      "FiniteSets",
+      "TLC",
+      "FiniteSets, Sequences, TLC",
+      "FiniteSets, Naturals"
+    ],
+    "message": "Could not find declaration or definition of symbol '-.'.",
+    "column": 6
+  },
+  {
+    "expression": "Seq({1})",
+    "accepted": [
+      "Sequences",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "refused": [
+      "",
+      "Naturals",
+      "Integers",
+      "FiniteSets",
+      "TLC",
+      "FiniteSets, Naturals"
+    ],
+    "message": "Unknown operator: `Seq'.",
+    "column": 6
+  },
+  {
+    "expression": "Len(<<>>)",
+    "accepted": [
+      "Sequences",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "refused": [
+      "",
+      "Naturals",
+      "Integers",
+      "FiniteSets",
+      "TLC",
+      "FiniteSets, Naturals"
+    ],
+    "message": "Unknown operator: `Len'.",
+    "column": 6
+  },
+  {
+    "expression": "Head(<<1>>)",
+    "accepted": [
+      "Sequences",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "refused": [
+      "",
+      "Naturals",
+      "Integers",
+      "FiniteSets",
+      "TLC",
+      "FiniteSets, Naturals"
+    ],
+    "message": "Unknown operator: `Head'.",
+    "column": 6
+  },
+  {
+    "expression": "Tail(<<1>>)",
+    "accepted": [
+      "Sequences",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "refused": [
+      "",
+      "Naturals",
+      "Integers",
+      "FiniteSets",
+      "TLC",
+      "FiniteSets, Naturals"
+    ],
+    "message": "Unknown operator: `Tail'.",
+    "column": 6
+  },
+  {
+    "expression": "Append(<<1>>, 2)",
+    "accepted": [
+      "Sequences",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "refused": [
+      "",
+      "Naturals",
+      "Integers",
+      "FiniteSets",
+      "TLC",
+      "FiniteSets, Naturals"
+    ],
+    "message": "Unknown operator: `Append'.",
+    "column": 6
+  },
+  {
+    "expression": "SubSeq(<<1>>, 1, 1)",
+    "accepted": [
+      "Sequences",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "refused": [
+      "",
+      "Naturals",
+      "Integers",
+      "FiniteSets",
+      "TLC",
+      "FiniteSets, Naturals"
+    ],
+    "message": "Unknown operator: `SubSeq'.",
+    "column": 6
+  },
+  {
+    "expression": "SelectSeq(<<1>>, LAMBDA x : TRUE)",
+    "accepted": [
+      "Sequences",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "refused": [
+      "",
+      "Naturals",
+      "Integers",
+      "FiniteSets",
+      "TLC",
+      "FiniteSets, Naturals"
+    ],
+    "message": "Unknown operator: `SelectSeq'.",
+    "column": 6
+  },
+  {
+    "expression": "<<1>> \\o <<2>>",
+    "accepted": [
+      "Sequences",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "refused": [
+      "",
+      "Naturals",
+      "Integers",
+      "FiniteSets",
+      "TLC",
+      "FiniteSets, Naturals"
+    ],
+    "message": "Could not find declaration or definition of symbol '\\o'.",
+    "column": 12
+  },
+  {
+    "expression": "<<1>> \\circ <<2>>",
+    "accepted": [
+      "Sequences",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "refused": [
+      "",
+      "Naturals",
+      "Integers",
+      "FiniteSets",
+      "TLC",
+      "FiniteSets, Naturals"
+    ],
+    "message": "Could not find declaration or definition of symbol '\\circ'.",
+    "column": 12
+  },
+  {
+    "expression": "Cardinality({})",
+    "accepted": [
+      "FiniteSets",
+      "FiniteSets, Sequences, TLC",
+      "FiniteSets, Naturals"
+    ],
+    "refused": [
+      "",
+      "Naturals",
+      "Integers",
+      "Sequences",
+      "TLC"
+    ],
+    "message": "Unknown operator: `Cardinality'.",
+    "column": 6
+  },
+  {
+    "expression": "IsFiniteSet({})",
+    "accepted": [
+      "FiniteSets",
+      "FiniteSets, Sequences, TLC",
+      "FiniteSets, Naturals"
+    ],
+    "refused": [
+      "",
+      "Naturals",
+      "Integers",
+      "Sequences",
+      "TLC"
+    ],
+    "message": "Unknown operator: `IsFiniteSet'.",
+    "column": 6
+  },
+  {
+    "expression": "SortSeq(<<1>>, LAMBDA x, y : TRUE)",
+    "accepted": [
+      "TLC",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "refused": [
+      "",
+      "Naturals",
+      "Integers",
+      "Sequences",
+      "FiniteSets",
+      "FiniteSets, Naturals"
+    ],
+    "message": "Unknown operator: `SortSeq'.",
+    "column": 6
+  },
+  {
+    "expression": "Assert(TRUE, \"\")",
+    "accepted": [
+      "TLC",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "refused": [
+      "",
+      "Naturals",
+      "Integers",
+      "Sequences",
+      "FiniteSets",
+      "FiniteSets, Naturals"
+    ],
+    "message": "Unknown operator: `Assert'.",
+    "column": 6
+  },
+  {
+    "expression": "Print(1, 2)",
+    "accepted": [
+      "TLC",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "refused": [
+      "",
+      "Naturals",
+      "Integers",
+      "Sequences",
+      "FiniteSets",
+      "FiniteSets, Naturals"
+    ],
+    "message": "Unknown operator: `Print'.",
+    "column": 6
+  },
+  {
+    "expression": "PrintT(1)",
+    "accepted": [
+      "TLC",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "refused": [
+      "",
+      "Naturals",
+      "Integers",
+      "Sequences",
+      "FiniteSets",
+      "FiniteSets, Naturals"
+    ],
+    "message": "Unknown operator: `PrintT'.",
+    "column": 6
+  },
+  {
+    "expression": "1 :> 2",
+    "accepted": [
+      "TLC",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "refused": [
+      "",
+      "Naturals",
+      "Integers",
+      "Sequences",
+      "FiniteSets",
+      "FiniteSets, Naturals"
+    ],
+    "message": "Could not find declaration or definition of symbol ':>'.",
+    "column": 8
+  },
+  {
+    "expression": "<<1>> @@ <<2>>",
+    "accepted": [
+      "TLC",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "refused": [
+      "",
+      "Naturals",
+      "Integers",
+      "Sequences",
+      "FiniteSets",
+      "FiniteSets, Naturals"
+    ],
+    "message": "Could not find declaration or definition of symbol '@@'.",
+    "column": 12
+  },
+  {
+    "expression": "ToString(1)",
+    "accepted": [
+      "TLC",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "refused": [
+      "",
+      "Naturals",
+      "Integers",
+      "Sequences",
+      "FiniteSets",
+      "FiniteSets, Naturals"
+    ],
+    "message": "Unknown operator: `ToString'.",
+    "column": 6
+  },
+  {
+    "expression": "Permutations({1})",
+    "accepted": [
+      "TLC",
+      "FiniteSets, Sequences, TLC"
+    ],
+    "refused": [
+      "",
+      "Naturals",
+      "Integers",
+      "Sequences",
+      "FiniteSets",
+      "FiniteSets, Naturals"
+    ],
+    "message": "Unknown operator: `Permutations'.",
+    "column": 6
+  },
+  {
+    "expression": "{1} \\cup {2}",
+    "accepted": [
+      "",
+      "Naturals",
+      "Integers",
+      "Sequences",
+      "FiniteSets",
+      "TLC",
+      "FiniteSets, Sequences, TLC",
+      "FiniteSets, Naturals"
+    ],
+    "refused": []
+  }
+]

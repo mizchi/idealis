@@ -1,0 +1,2032 @@
+[
+  {
+    "name": "instance",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nINSTANCE Naturals\nA == 1 + 1\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "instance_local",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nLOCAL INSTANCE Naturals\nA == 1 + 1\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "instance_later",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nA == 1 + 1\nINSTANCE Naturals\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 8,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "instance_integers",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nINSTANCE Integers\nA == -1 + 1\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "instance_naturals_negative",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nINSTANCE Naturals\nA == -1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 4,
+      "column": 6,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '-.'."
+    }
+  },
+  {
+    "name": "instance_sequences",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nINSTANCE Sequences\nA == 1 + 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 4,
+      "column": 8,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "instance_finitesets",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Sequences\nINSTANCE FiniteSets\nA == 1 + 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 4,
+      "column": 8,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "instance_named",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nN == INSTANCE Naturals\nA == 1 + 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 4,
+      "column": 8,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "instance_named_member",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nN == INSTANCE Naturals\nA == N!+(1, 1)\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "extends_module_naturals",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS M\nA == 1 + 1\n====\n",
+      "M": "---- MODULE M ----\nEXTENDS Naturals\nB == 1\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "extends_module_finitesets",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS M\nA == 1 + 1\n====\n",
+      "M": "---- MODULE M ----\nEXTENDS FiniteSets\nB == 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 8,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "extends_module_instance",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS M\nA == 1 + 1\n====\n",
+      "M": "---- MODULE M ----\nINSTANCE Naturals\nB == 1\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "extends_module_local_instance",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS M\nA == 1 + 1\n====\n",
+      "M": "---- MODULE M ----\nLOCAL INSTANCE Naturals\nB == 1 + 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 8,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "extends_module_named_instance",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS M\nA == 1 + 1\n====\n",
+      "M": "---- MODULE M ----\nN == INSTANCE Naturals\nB == 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 8,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "extends_two_levels",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS M\nA == 1 + 1\n====\n",
+      "M": "---- MODULE M ----\nEXTENDS L\nB == 1\n====\n",
+      "L": "---- MODULE L ----\nEXTENDS Naturals\nC == 1\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "extends_two_levels_missing",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS M\nA == 1 + 1\n====\n",
+      "M": "---- MODULE M ----\nEXTENDS L\nB == 1\n====\n",
+      "L": "---- MODULE L ----\nEXTENDS Sequences\nC == 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 8,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "instance_module_naturals",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nINSTANCE M\nA == 1 + 1\n====\n",
+      "M": "---- MODULE M ----\nEXTENDS Naturals\nB == 1\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "instance_module_finitesets",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nINSTANCE M\nA == 1 + 1\n====\n",
+      "M": "---- MODULE M ----\nEXTENDS FiniteSets\nB == 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 4,
+      "column": 8,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "instance_module_local",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nINSTANCE M\nA == 1 + 1\n====\n",
+      "M": "---- MODULE M ----\nLOCAL INSTANCE Naturals\nB == 1 + 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 4,
+      "column": 8,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "instance_module_named",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nI == INSTANCE M\nA == 1 + 1\n====\n",
+      "M": "---- MODULE M ----\nEXTENDS Naturals\nB == 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 4,
+      "column": 8,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "imported_module_missing",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals, M\nA == B\n====\n",
+      "M": "---- MODULE M ----\nEXTENDS FiniteSets\nB == 1 + 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 8,
+      "module": "M",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "imported_module_missing_none",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals, M\nA == B\n====\n",
+      "M": "---- MODULE M ----\nB == 1 + 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 2,
+      "column": 8,
+      "module": "M",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "instanced_module_missing",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\nI == INSTANCE M\nA == I!B\n====\n",
+      "M": "---- MODULE M ----\nEXTENDS FiniteSets\nB == 1 + 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 8,
+      "module": "M",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "instanced_module_missing_let",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == LET I == INSTANCE M IN I!B\n====\n",
+      "M": "---- MODULE M ----\nEXTENDS Sequences\nB == 1 + 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 8,
+      "module": "M",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "own_infix",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\na + b == {a, b}\nA == 1 + 1\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "own_infix_later",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nA == 1 + 1\na + b == {a, b}\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 8,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "own_infix_let",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nA == LET a + b == {a, b} IN 1 + 1\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "own_infix_let_elsewhere",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nA == LET a + b == {a, b} IN 1 + 1\nB == 1 + 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 4,
+      "column": 8,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "own_infix_parameter",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nH(_+_) == 1 + 1\nA == H(LAMBDA a, b : a)\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "own_infix_constant",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nCONSTANT _+_\nA == 1 + 1\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "own_infix_in_module",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS M\nA == 1 + 1\n====\n",
+      "M": "---- MODULE M ----\nEXTENDS FiniteSets\na + b == {a, b}\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "own_infix_local_in_module",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS M\nA == 1 + 1\n====\n",
+      "M": "---- MODULE M ----\nEXTENDS FiniteSets\nLOCAL a + b == {a, b}\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 8,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "own_infix_with_naturals",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\na + b == {a, b}\nA == 1 + 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 1,
+      "module": "Order",
+      "message": "Operator + already defined or declared."
+    }
+  },
+  {
+    "name": "own_name_nat",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nNat == {0, 1}\nA == 1 \\in Nat\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "own_name_nat_later",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nA == 1 \\in Nat\nNat == {0, 1}\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 12,
+      "module": "Order",
+      "message": "Unknown operator: `Nat'."
+    }
+  },
+  {
+    "name": "own_name_nat_bound",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nA == \\E Nat \\in {1} : Nat = 1\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "own_name_nat_parameter",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nH(Nat) == Nat\nA == H(1)\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "own_name_nat_constant",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nCONSTANT Nat\nA == 1 \\in Nat\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "own_name_nat_variable",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE Nat\nA == Nat = 1\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "own_name_len",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nLen(s) == 1\nA == Len(1)\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "own_name_cardinality",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\nCardinality(s) == 1\nA == Cardinality(1)\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "own_name_int_naturals",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\nInt == {0, 1}\nA == 1 \\in Int\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "own_name_seq_finitesets",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nSeq(S) == S\nA == Seq({1})\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "own_name_instance",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nNat == INSTANCE M\nA == Nat!B\n====\n",
+      "M": "---- MODULE M ----\nB == 1\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "own_prefix_minus",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\n-. a == a\nA == -1\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "argument_len",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nG(op(_)) == op(<<>>)\nA == G(Len)\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 4,
+      "column": 8,
+      "module": "Order",
+      "message": "Unknown operator: `Len'."
+    }
+  },
+  {
+    "name": "argument_cardinality",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\nG(op(_)) == op({})\nA == G(Cardinality)\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 4,
+      "column": 8,
+      "module": "Order",
+      "message": "Unknown operator: `Cardinality'."
+    }
+  },
+  {
+    "name": "argument_append",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nG(op(_, _)) == 1\nA == G(Append)\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 4,
+      "column": 8,
+      "module": "Order",
+      "message": "Unknown operator: `Append'."
+    }
+  },
+  {
+    "name": "position_set",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == {1 + 1}\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 9,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_tuple",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == <<1 + 1>>\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 10,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_record",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == [f |-> 1 + 1]\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 15,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_record_set",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == [f : {1 + 1}]\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 14,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_function",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == [x \\in {1} |-> 1 + 1]\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 23,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_function_domain",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == [x \\in {1 + 1} |-> x]\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 16,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_function_set",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == [{1 + 1} -> {1}]\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 10,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_function_set_range",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == [{1} -> {1 + 1}]\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 17,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_function_call",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == [x \\in {1} |-> x][1 + 1]\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 26,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_except_value",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == [<<1>> EXCEPT ![1] = 1 + 1]\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 29,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_except_index",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == [<<1>> EXCEPT ![1 + 1] = 1]\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 24,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_except_at",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == [<<1>> EXCEPT ![1] = @ + 1]\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 29,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_if_condition",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == IF 1 + 1 = 2 THEN 1 ELSE 2\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 11,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_if_then",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == IF TRUE THEN 1 + 1 ELSE 2\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 21,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_if_else",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == IF TRUE THEN 1 ELSE 1 + 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 28,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_case_guard",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == CASE 1 + 1 = 2 -> 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 13,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_case_value",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == CASE TRUE -> 1 + 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 21,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_case_other",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == CASE TRUE -> 1 [] OTHER -> 1 + 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 35,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_exists_body",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == \\E x \\in {1} : x + 1 = 2\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 23,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_exists_set",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == \\E x \\in {1 + 1} : x = 2\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 18,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_forall_body",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == \\A x \\in {1} : x + 1 = 2\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 23,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_choose_body",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == CHOOSE x \\in {1} : x + 1 = 2\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 27,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_choose_set",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == CHOOSE x \\in {1 + 1} : TRUE\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 22,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_choose_unbounded",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == CHOOSE x : x + 1 = 2\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 19,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_filter_body",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == {x \\in {1} : x + 1 = 2}\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 21,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_filter_set",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == {x \\in {1 + 1} : TRUE}\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 16,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_map_body",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == {x + 1 : x \\in {1}}\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 9,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_map_set",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == {x : x \\in {1 + 1}}\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 20,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_let_definition",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == LET b == 1 + 1 IN b\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 17,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_let_body",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == LET b == 1 IN b + 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 22,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_let_function",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == LET f[x \\in {1}] == x + 1 IN f[1]\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 28,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_let_function_domain",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == LET f[x \\in {1 + 1}] == x IN f[1]\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 21,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_lambda",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == G(LAMBDA x : x + 1)\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 21,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_call_argument",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == G2(1 + 1)\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 11,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_prime",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == (v + 1)' = 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 9,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_enabled",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == ENABLED (v' = v + 1)\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 22,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_unchanged",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == UNCHANGED (v + 1)\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 19,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_box_action",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == [v' = v + 1]_v\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 14,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_box_subscript",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == [v' = v]_(v + 1)\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 18,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_angle_action",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == <<v' = v + 1>>_v\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 15,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_angle_subscript",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == <<v' = v>>_(v + 1)\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 20,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_always",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == [](v + 1 = 1)\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 11,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_weak_action",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == WF_v(v' = v + 1)\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 18,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_weak_subscript",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == WF_(v + 1)(v' = v)\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 12,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_strong_action",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == SF_v(v' = v + 1)\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 18,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_leads_to",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == (v = 1) ~> (v + 1 = 1)\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 20,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_conjunction",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == /\\ TRUE\n     /\\ v + 1 = 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 7,
+      "column": 11,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_disjunction",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == \\/ TRUE\n     \\/ v + 1 = 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 7,
+      "column": 11,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_negation",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == ~(1 + 1 = 2)\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 10,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_subset",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == SUBSET {1 + 1}\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 16,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_union",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == UNION {{1 + 1}}\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 16,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_domain",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == DOMAIN <<1 + 1>>\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 17,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_field",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == [f |-> 1 + 1].f\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 15,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_product",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == {1} \\X {1 + 1}\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 16,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_tuple_bound",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == \\E <<x, y>> \\in {<<1, 1 + 1>>} : TRUE\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 30,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_quantified_temporal",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == \\E x \\in {1} : [](v + x = 1)\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 26,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_unbounded_exists",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nVARIABLE v\nG(op(_)) == op(1)\nG2(x) == x\nA == \\E x : x + 1 = 2\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 6,
+      "column": 15,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_assume",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nASSUME 1 + 1 = 2\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 10,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_assume_named",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nASSUME X == 1 + 1 = 2\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 15,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_function_head",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nf[x \\in {1 + 1}] == x\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 12,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_function_body",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nf[x \\in {1}] == x + 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 19,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_instance_with",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nI == INSTANCE M WITH N <- 1 + 1\nA == I!B\n====\n",
+      "M": "---- MODULE M ----\nCONSTANT N\nB == N\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 29,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_instance_argument",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nI(x) == INSTANCE M WITH N <- x\nA == I(1 + 1)!B\n====\n",
+      "M": "---- MODULE M ----\nCONSTANT N\nB == N\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 4,
+      "column": 10,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "position_recursive",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nRECURSIVE F(_)\nF(n) == IF n = 0 THEN 0 ELSE F(n - 1)\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 4,
+      "column": 34,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '-'."
+    }
+  },
+  {
+    "name": "with_operator",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\na ++ b == {a, b}\nI == INSTANCE M WITH + <- ++\nA == I!B\n====\n",
+      "M": "---- MODULE M ----\nCONSTANT _+_\nB == 1 + 1\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "with_operator_missing",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nI == INSTANCE M\nA == I!B\n====\n",
+      "M": "---- MODULE M ----\nCONSTANT _+_\nB == 1 + 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 1,
+      "module": "Order",
+      "message": "Substitution missing for symbol + declared at line 2, col 10 to line 2, col 12 of module M"
+    }
+  },
+  {
+    "name": "with_operator_from_naturals",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\nI == INSTANCE M\nA == I!B\n====\n",
+      "M": "---- MODULE M ----\nCONSTANT _+_\nB == 1 + 1\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "with_nat_missing",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nI == INSTANCE M\nA == I!B\n====\n",
+      "M": "---- MODULE M ----\nCONSTANT Nat\nB == Nat\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 1,
+      "module": "Order",
+      "message": "Substitution missing for symbol Nat declared at line 2, col 10 to line 2, col 12 of module M"
+    }
+  },
+  {
+    "name": "two_errors",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nA == 1 + 1\nB == 2 - 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 8,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "first_error_is_later_name",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nA == B\nC == 1 + 1\nB == 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 6,
+      "module": "Order",
+      "message": "Unknown operator: `B'."
+    }
+  },
+  {
+    "name": "first_error_is_operator",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nC == 1 + 1\nA == B\nB == 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 8,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "operator_inside_argument",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS FiniteSets\nA == 1 + (2 - 1)\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 8,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "undefined_plusplus",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == 1 ++ 2\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 8,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '++'."
+    }
+  },
+  {
+    "name": "undefined_slash",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == 4 / 2\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 8,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '/'."
+    }
+  },
+  {
+    "name": "undefined_postfix",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == 1^+\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 7,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '^+'."
+    }
+  },
+  {
+    "name": "undefined_oplus",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == 1 \\oplus 2\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 8,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '\\oplus'."
+    }
+  },
+  {
+    "name": "undefined_dots",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == 1 ... 2\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 8,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '...'."
+    }
+  },
+  {
+    "name": "undefined_assign",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == 1 := 2\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 8,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol ':='."
+    }
+  },
+  {
+    "name": "undefined_cdot_like",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == 1 \\bullet 2\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 8,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '\\bullet'."
+    }
+  },
+  {
+    "name": "defined_plusplus",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\na ++ b == a + b\nA == 1 ++ 2\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "defined_slash",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\na / b == a \\div b\nA == 4 / 2\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "defined_map_one",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\na :> b == [x \\in {a} |-> b]\nA == 1 :> 2\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "defined_postfix",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\na^+ == a + 1\nA == 1^+\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "defined_in_let",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == LET a ++ b == a + b IN 1 ++ 2\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "defined_as_parameter",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\nH(_++_) == 1 ++ 2\nA == H(LAMBDA a, b : a + b)\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "defined_as_constant",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\nCONSTANT _++_\nA == 1 ++ 2\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "defined_in_extended",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS M\nA == 1 ++ 2\n====\n",
+      "M": "---- MODULE M ----\nEXTENDS Naturals\na ++ b == a + b\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "defined_in_instance",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\nINSTANCE M\nA == 1 ++ 2\n====\n",
+      "M": "---- MODULE M ----\nEXTENDS Naturals\na ++ b == a + b\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "defined_in_named_instance",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\nI == INSTANCE M\nA == 1 ++ 2\n====\n",
+      "M": "---- MODULE M ----\nEXTENDS Naturals\na ++ b == a + b\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 4,
+      "column": 8,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '++'."
+    }
+  },
+  {
+    "name": "member_of_named_instance",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\nI == INSTANCE M\nA == I!++(1, 2)\n====\n",
+      "M": "---- MODULE M ----\nEXTENDS Naturals\na ++ b == a + b\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "argument_defined",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\nH(op(_, _)) == op(1, 2)\na ++ b == a + b\nA == H(++)\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "recursive_infix",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\nRECURSIVE _++_\na ++ b == IF a = 0 THEN b ELSE (a - 1) ++ b\nA == 1 ++ 2\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "lambda_parameter_infix",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == 1 + 2\nB == LET f(a, b) == a + b IN f(1, 2)\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_equals",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == 1 = 2\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_unequal",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == 1 # 2\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_unequal_slash",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == 1 /= 2\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_and",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == TRUE /\\ TRUE\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_or",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == TRUE \\/ TRUE\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_implies",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == TRUE => TRUE\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_iff",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == TRUE <=> TRUE\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_equiv",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == TRUE \\equiv TRUE\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_in",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == 1 \\in {1}\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_notin",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == 1 \\notin {1}\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_subseteq",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == {1} \\subseteq {1}\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_cap",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == {1} \\cap {1}\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_union_word",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == {1} \\union {1}\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_difference",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == {1} \\ {1}\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_times_set",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == {1} \\X {1}\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_times_word",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == {1} \\times {1} \\times {1}\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_not",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == ~TRUE\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_lnot",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == \\lnot TRUE\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_leads",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == (v = 1) ~> (v = 2)\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_always_builtin",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == [](v = 1)\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_eventually",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == <>(v = 1)\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_prime_builtin",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == v' = v\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_cdot",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == (v' = v) \\cdot (v' = v)\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_plus_arrow",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == (v = 1) -+-> (v = 1)\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_domain_builtin",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == DOMAIN <<1>>\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_string",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == STRING\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_boolean",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == BOOLEAN\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_unchanged_builtin",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == UNCHANGED v\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_enabled_builtin",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == ENABLED (v' = v)\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_tuple_builtin",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == <<1, 2>>\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_subset_builtin",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == SUBSET {1}\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "builtin_union_builtin",
+    "modules": {
+      "Order": "---- MODULE Order ----\nVARIABLE v\nA == UNION {{1}}\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "apalache_plus",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Apalache\nA == 1 + 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 8,
+      "module": "Order",
+      "message": "Could not find declaration or definition of symbol '+'."
+    }
+  },
+  {
+    "name": "apalache_assign",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Apalache\nVARIABLE v\nA == v' := 1\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "apalache_len",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Apalache\nA == Len(<<>>)\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 6,
+      "module": "Order",
+      "message": "Unknown operator: `Len'."
+    }
+  }
+]
