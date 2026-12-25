@@ -2,8 +2,9 @@
 //!
 //! The linker resolves the names of a module or LET all at once, so it also
 //! finds a declaration that comes too late. This pass reads the same sources in
-//! order and reports such a use. It runs after the linker, which has resolved
-//! every name, refused cyclic imports and limited the depth.
+//! order and reports such a use. Like the linker, it starts at the root and
+//! reads only what that imports: there the linker has resolved every name,
+//! refused cyclic imports and limited the depth.
 
 use crate::levels::children;
 use crate::link::STANDARD;
@@ -48,6 +49,8 @@ impl Unit<'_> {
 struct Order<'a> {
     modules: BTreeMap<&'a str, &'a Module>,
     interfaces: BTreeMap<&'a str, Rc<Interface<'a>>>,
+    /// Modules that something read so far imports, still to be read.
+    imported: Vec<&'a Module>,
     module: &'a str,
     /// The names in scope here, with the number of declarations of each.
     visible: HashMap<&'a str, usize>,
@@ -78,6 +81,7 @@ impl<'a> Order<'a> {
                 result.names.extend(*operators);
             }
         } else if let Some(module) = self.modules.get(name).copied() {
+            self.imported.push(module);
             for extended in &module.extends {
                 let extended = self.interface(extended);
                 result.parameters.extend(&extended.parameters);
@@ -374,16 +378,21 @@ impl<'a> Order<'a> {
 }
 
 pub(crate) fn validate(root: &Module, dependencies: &[Module]) -> Result<()> {
-    let modules = || std::iter::once(root).chain(dependencies);
     let mut order = Order {
-        modules: modules()
+        modules: dependencies
+            .iter()
             .map(|module| (module.name.as_str(), module))
             .collect(),
         interfaces: BTreeMap::new(),
+        imported: vec![],
         module: &root.name,
         visible: HashMap::new(),
         entered: vec![],
         declared: vec![],
     };
-    modules().try_for_each(|module| order.module(module))
+    order.module(root)?;
+    while let Some(module) = order.imported.pop() {
+        order.module(module)?;
+    }
+    Ok(())
 }

@@ -130,3 +130,43 @@ fn an_early_use_explains_where_the_name_is_declared() {
         "Unknown operator: `F'. Module Order, line 3, column 30: used in its own declaration, at line 3"
     );
 }
+
+/// TLC reads only the modules that the root extends or instantiates, so what
+/// else a caller passes cannot change the verdict, not even a cyclic import.
+#[test]
+fn modules_that_the_root_does_not_import_are_not_read() {
+    let analyze = |root: &str, others: &[&str]| {
+        let others: Vec<_> = others
+            .iter()
+            .map(|source| rtla::parse_module(source).unwrap())
+            .collect();
+        rtla_compiler::analyze_modules(&rtla::parse_module(root).unwrap(), &others, true)
+    };
+    let cycle = [
+        "---- MODULE A ----\nEXTENDS B\n====\n",
+        "---- MODULE B ----\nEXTENDS A\n====\n",
+    ];
+    let late = "---- MODULE Late ----\nUse == Name\nName == 1\n====\n";
+    let root = |body: &str| format!("---- MODULE Order ----\n{body}\n====\n");
+    analyze(&root("Top == 1"), &[cycle[0], cycle[1], late]).unwrap();
+
+    let error = analyze(&root("EXTENDS A"), &cycle).unwrap_err();
+    assert!(error.message.contains("cyclic module import"), "{error}");
+    // An import counts wherever it is written, and through other modules.
+    let through = "---- MODULE Through ----\nEXTENDS Late\n====\n";
+    for body in [
+        "EXTENDS Through",
+        "INSTANCE Through",
+        "I == INSTANCE Through",
+        "LOCAL I == INSTANCE Through",
+        "Top == LET I == INSTANCE Through IN 1",
+    ] {
+        let error = analyze(&root(body), &[through, late]).unwrap_err();
+        assert!(
+            error
+                .message
+                .starts_with("Unknown operator: `Name'. Module Late, line 2,"),
+            "{body}: {error}"
+        );
+    }
+}
