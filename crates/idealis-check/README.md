@@ -818,8 +818,8 @@ model with configs, pass `--config NAME` to `deadlock` or `witness`.
 A deadlock is a state with no operation left. To find a state where operations
 remain but none of them leads to completion, declare
 `always reachable NAME { condition }`: it holds when every reachable state has
-a path to the condition. The reference and explicit checkers answer it; SAT and
-rprob report it unsupported. `witness MODEL NAME` returns the shortest path to
+a path to the condition. The reference, explicit and rprob checkers answer it;
+SAT reports it unsupported. `witness MODEL NAME` returns the shortest path to
 a state without one. `always reachable NAME { condition } unless { other }`
 leaves out the states where `other` holds, such as those after a defeat: they
 need no path, though a path may pass them.
@@ -844,7 +844,13 @@ idealis-check witness fixtures/always-reachable/airlock.ideal Opens --config bot
 ```
 
 Its `verdict` is about that value alone, so it is `holds` for a value with a
-path from every reachable state.
+path from every reachable state. `--checker rprob` works with and without
+`--args`.
+
+rprob goes furthest on large models. It judges up to 100,000,000 pairs of a
+state and a value, where the reference checker stops at 2,000,000 pairs and the
+explicit one refuses more than 4,096 values. Past its limit rprob answers
+`unknown` with the `arguments` budget.
 
 ## Check whether a data type has values
 

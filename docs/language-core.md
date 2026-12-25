@@ -13,11 +13,10 @@
 | `explicit`  | TLA+ の値を具体化する上限を超える                                                                                                     | `size`                        |
 | `reference` | 時相の性質（状態の性質だけに答える）                                                                                                  | `temporal`                    |
 | `rprob`     | 空でないと示されていない集合からの `choose`、宇宙の原子が上限（64）を超える、`set`・`some` と宣言した関係の候補が上限（20組）を超える | `choose-may-be-empty`、`size` |
-| `rprob`     | `always reachable`（同じモデルのほかの性質には答える）                                                                                | `always-reachable`            |
 
 - `explicit` は構文の上で拒否するものがなく、拒否は大きさだけです。核のすべての問いに、時相の性質も含めて答えます。
 - `reference` は時相の性質のほかは拒否しません。
-- `rprob` は時相の性質にも答えます。
+- `rprob` は時相の性質と `always reachable` にも答えます。
 
 ### 範囲の外の整数を含みうる引数の範囲
 

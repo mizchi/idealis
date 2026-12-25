@@ -336,6 +336,35 @@ pub fn witness_for_arguments(
     args: &Value,
     budget: idealis_model::reference::SearchBudget,
 ) -> Result<Value, String> {
+    one_value_witness(model, question, args, |model, values| {
+        idealis_model::reference::witness_for_arguments(model, question, values, budget)
+    })
+}
+
+/// `witness_for_arguments` from rprob, which counts arguments only with
+/// `max_arguments`.
+pub fn rprob_witness_for_arguments(
+    model: &idealis_model::Model,
+    question: &str,
+    args: &Value,
+    max_states: usize,
+    max_arguments: Option<u64>,
+) -> Result<Value, String> {
+    one_value_witness(model, question, args, |model, values| {
+        rprob::witness_for_arguments(model, question, values, max_states, max_arguments)
+            .map_err(|error| error.to_string())
+    })
+}
+
+fn one_value_witness(
+    model: &idealis_model::Model,
+    question: &str,
+    args: &Value,
+    search: impl FnOnce(
+        &idealis_model::Model,
+        &[idealis_model::reference::Data],
+    ) -> Result<idealis_model::reference::WitnessResult, String>,
+) -> Result<Value, String> {
     let check = (model.checks.iter())
         .find(|check| check.name == question)
         .filter(|check| check.kind == idealis_model::CheckKind::AlwaysReachable)
@@ -369,7 +398,7 @@ pub fn witness_for_arguments(
         .collect::<Result<Vec<_>, _>>()?;
     let asked = model.asking(question);
     let model = &asked;
-    let result = idealis_model::reference::witness_for_arguments(model, question, &values, budget)?;
+    let result = search(model, &values)?;
     let mut response = question_witness(model, question, result);
     // Also where that value has every path it needs.
     response["args"] = args.clone();

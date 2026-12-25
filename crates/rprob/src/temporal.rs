@@ -1,7 +1,7 @@
 //! Find counterexamples to eventually, eventually always and leads-to over
 //! the reachable graph.
 use crate::{
-    Unsupported, compile,
+    Kept, Unsupported, compile,
     compile::{Environment, Predicate},
     witness::{Call, Search},
 };
@@ -47,10 +47,10 @@ pub fn temporal_witness(
         .as_ref()
         .expect("lowered temporal question");
     let mut graphs = Graphs::default();
-    let report = compiled.analyze_with::<false, true>(
+    let report = compiled.analyze_with::<false, _>(
         SearchBudget::for_states(max_states),
         &mut Search::default(),
-        Some(&mut graphs),
+        &mut graphs,
     );
     match (report.scope, report.declarations) {
         (Outcome::Empty, Outcome::Empty) => return Ok(TemporalOutcome::Empty),
@@ -119,18 +119,33 @@ impl Rule {
 }
 
 #[derive(Default)]
-pub(crate) struct Graphs {
+struct Graphs {
     configurations: Vec<Graph>,
 }
 
 impl Graphs {
-    pub(crate) fn start(&mut self, config: &[u64]) -> &mut Graph {
+    fn current(&mut self) -> &mut Graph {
+        self.configurations.last_mut().expect("a started graph")
+    }
+}
+
+impl Kept for Graphs {
+    const CALLS: bool = true;
+
+    fn start(&mut self, config: &[u64]) {
         self.configurations.push(Graph {
             config: config.into(),
             index: BTreeMap::new(),
             nodes: Vec::new(),
         });
-        self.configurations.last_mut().expect("just inserted graph")
+    }
+
+    fn initial(&mut self, state: &[u64]) {
+        self.current().insert(state, None);
+    }
+
+    fn step(&mut self, from: &[u64], to: &[u64], call: Call) {
+        self.current().edge(from, to, call);
     }
 }
 
@@ -156,7 +171,7 @@ struct Node {
     incoming: Vec<usize>,
 }
 
-pub(crate) struct Graph {
+struct Graph {
     config: Vec<u64>,
     index: BTreeMap<Rc<[u64]>, usize>,
     nodes: Vec<(Rc<[u64]>, Node)>,
@@ -188,11 +203,7 @@ impl Graph {
         id
     }
 
-    pub(crate) fn initial(&mut self, state: &[u64]) {
-        self.insert(state, None);
-    }
-
-    pub(crate) fn edge(&mut self, from: &[u64], to: &[u64], call: Call) {
+    fn edge(&mut self, from: &[u64], to: &[u64], call: Call) {
         // The model's stutter edge always exists. Equivalent no-op actions
         // do not make a fairness rule enabled.
         if from == to {

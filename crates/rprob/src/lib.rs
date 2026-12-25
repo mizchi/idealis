@@ -9,12 +9,14 @@ mod frontier;
 mod indexed;
 mod indexed_rows;
 mod indexed_sets;
+mod paths;
 mod sequences;
 mod sparse;
 mod temporal;
 mod value_sets;
 mod values;
 mod witness;
+pub use paths::{always_reachable, always_reachable_support, witness_for_arguments};
 pub use temporal::{TemporalOutcome, TemporalWitness, temporal_support, temporal_witness};
 pub use witness::{witness, witness_support, witness_with_budget};
 
@@ -40,30 +42,24 @@ impl fmt::Display for Unsupported {
 
 impl std::error::Error for Unsupported {}
 
-/// Why no `always reachable` question (#441) is answered here.
-pub const NO_ALWAYS_REACHABLE: &str = "rprob does not answer always reachable properties";
-
-fn is_always_reachable(check: &idealis_syntax::Check) -> bool {
-    check.kind == idealis_syntax::CheckKind::AlwaysReachable
-}
-
 /// The model as the lowering reads it, with each `fold` written out as the
 /// value of its last step (#386), and without the `always reachable`
-/// questions, whose conditions must not keep it from the others.
+/// questions, whose conditions must not keep it from the others. Those are
+/// asked one at a time, with [`always_reachable`].
 fn written_out(
     model: &idealis_syntax::Model,
 ) -> Result<std::borrow::Cow<'_, idealis_syntax::Model>, Unsupported> {
-    if !model.checks.iter().any(is_always_reachable) {
+    if !model.checks.iter().any(paths::is_always_reachable) {
         return idealis_semantics::written_out(model).map_err(Unsupported::new);
     }
     let mut asked = model.clone();
-    asked.checks.retain(|check| !is_always_reachable(check));
+    (asked.checks).retain(|check| !paths::is_always_reachable(check));
     let unrolled = idealis_semantics::written_out(&asked).map_err(Unsupported::new)?;
     Ok(std::borrow::Cow::Owned(unrolled.into_owned()))
 }
 
 /// Analysis of state and transition questions. The questions it leaves out,
-/// temporal and `always reachable`, are named separately.
+/// for [`temporal_witness`] and [`always_reachable`], are named separately.
 pub struct SafetyAnalysis {
     pub report: Report,
     pub omitted_temporal: Vec<String>,
@@ -82,7 +78,7 @@ impl SafetyAnalysis {
             omitted_always_reachable: model
                 .checks
                 .iter()
-                .filter(|check| is_always_reachable(check))
+                .filter(|check| paths::is_always_reachable(check))
                 .map(|check| check.name.clone())
                 .collect(),
         }
@@ -332,7 +328,37 @@ pub struct Compiled {
     transitions: Vec<String>,
     global_transitions: Vec<(usize, Predicate)>,
     temporal: Option<temporal::Question>,
+    goal: Option<paths::Goal>,
     checked_storage: bool,
+}
+
+/// What a search keeps of the states it finds and the steps between them, for
+/// a question answered once every state of a configuration is known.
+trait Kept {
+    /// Follow every operation on its own, name it in `step`, and count it
+    /// against the budget of arguments.
+    const CALLS: bool;
+    /// A configuration's search starts.
+    fn start(&mut self, _config: &[u64]) {}
+    fn initial(&mut self, _state: &[u64]) {}
+    /// The next state, in the order they were found, is searched. False when
+    /// no more steps can be kept.
+    fn visit(&mut self) -> bool {
+        true
+    }
+    fn step(&mut self, _from: &[u64], _to: &[u64], _call: witness::Call) {}
+    /// A step of the current state is not followed.
+    fn exit(&mut self) {}
+    /// Every state of the configuration is known. The depth of a state to
+    /// report instead of the one before, and the state.
+    fn finish(&mut self, _config: &[u64]) -> Option<(usize, &[u64])> {
+        None
+    }
+}
+
+/// Nothing is kept.
+impl Kept for () {
+    const CALLS: bool = false;
 }
 
 impl Compiled {
@@ -343,8 +369,10 @@ impl Compiled {
                 "temporal obligations are outside the finite atom fragment",
             ));
         }
-        if model.checks.iter().any(is_always_reachable) {
-            return Err(Unsupported::new(NO_ALWAYS_REACHABLE));
+        if model.checks.iter().any(paths::is_always_reachable) {
+            return Err(Unsupported::new(
+                "an always reachable question is asked on its own, with rprob::always_reachable",
+            ));
         }
         compile::lower(written_out(model)?.as_ref())
     }
@@ -353,10 +381,10 @@ impl Compiled {
     /// initial candidates and reached states. Breadth-first order retains
     /// the shortest witness depth within the exploration.
     pub fn analyze(&self, max_states: usize) -> Report {
-        self.analyze_with::<false, false>(
+        self.analyze_with::<false, _>(
             SearchBudget::for_states(max_states),
             &mut witness::Search::default(),
-            None,
+            &mut (),
         )
     }
 
@@ -364,28 +392,28 @@ impl Compiled {
     /// initial state (issues #246, #284). Its verdicts claim nothing beyond the
     /// bound: a `Holds` or `Unreachable` here is a bounded answer.
     pub fn analyze_within(&self, max_states: usize, steps: usize) -> Report {
-        self.analyze_bounded::<false, false>(
+        self.analyze_bounded::<false, _>(
             SearchBudget::for_states(max_states),
             &mut witness::Search::default(),
-            None,
+            &mut (),
             Some(steps),
         )
     }
 
-    fn analyze_with<const TRACE: bool, const GRAPH: bool>(
+    fn analyze_with<const TRACE: bool, K: Kept>(
         &self,
         budget: SearchBudget,
         search: &mut witness::Search,
-        graphs: Option<&mut temporal::Graphs>,
+        kept: &mut K,
     ) -> Report {
-        self.analyze_bounded::<TRACE, GRAPH>(budget, search, graphs, None)
+        self.analyze_bounded::<TRACE, K>(budget, search, kept, None)
     }
 
-    fn analyze_bounded<const TRACE: bool, const GRAPH: bool>(
+    fn analyze_bounded<const TRACE: bool, K: Kept>(
         &self,
         budget: SearchBudget,
         search: &mut witness::Search,
-        mut graphs: Option<&mut temporal::Graphs>,
+        kept: &mut K,
         steps: Option<usize>,
     ) -> Report {
         let mut remaining = budget.states;
@@ -400,7 +428,7 @@ impl Compiled {
         let mut enabled = vec![false; self.actions.len()];
         let mut next = vec![0; self.state.len()];
         let mut active: Vec<Vec<_>> = self.actions.iter().map(|_| Vec::new()).collect();
-        let track_calls = TRACE || GRAPH;
+        let track_calls = TRACE || K::CALLS;
         let mut active_indices: Vec<Vec<usize>> = if track_calls {
             self.actions.iter().map(|_| Vec::new()).collect()
         } else {
@@ -446,7 +474,7 @@ impl Compiled {
                 break 'configurations;
             };
             let mut frontier = Frontier::new(self.state.len(), self.bitmap.as_ref(), remaining);
-            let mut graph = GRAPH.then(|| graphs.as_mut().expect("requested graph").start(config));
+            kept.start(config);
             remaining = budget;
             match &self.initial.search {
                 InitialSearch::Fixed(state) => {
@@ -458,9 +486,7 @@ impl Compiled {
                     {
                         initial = true;
                         frontier.push(state, 0);
-                        if let Some(graph) = &mut graph {
-                            graph.initial(state);
-                        }
+                        kept.initial(state);
                     }
                 }
                 InitialSearch::Enumerated(choices) => {
@@ -481,9 +507,7 @@ impl Compiled {
                         }) {
                             initial = true;
                             frontier.push(candidate, 0);
-                            if let Some(graph) = &mut graph {
-                                graph.initial(candidate);
-                            }
+                            kept.initial(candidate);
                         }
                     }
                 }
@@ -526,6 +550,11 @@ impl Compiled {
                     complete = false;
                     break 'configurations;
                 }
+                if !kept.visit() {
+                    complete = false;
+                    stop = StopReason::ArgumentBudget;
+                    break 'configurations;
+                }
                 let env = Environment {
                     before: state,
                     ..env
@@ -544,6 +573,8 @@ impl Compiled {
                 // property: a step to an invalid or out-of-scope state
                 // counts, as in the reference evaluator.
                 let mut has_exit = false;
+                // Whether a step leaves the scope or breaks a declaration.
+                let mut left = false;
                 let mut enqueue = |next: &[u64],
                                    scoped: &[(usize, Predicate)],
                                    call,
@@ -567,9 +598,7 @@ impl Compiled {
                             }
                         }
                     }
-                    if let Some(graph) = &mut graph {
-                        graph.edge(state, next, call);
-                    }
+                    kept.step(state, next, call);
                     if frontier.push(next, depth + 1) && TRACE {
                         search.parents.insert(
                             next.into(),
@@ -620,6 +649,7 @@ impl Compiled {
                                 Step::ScopeExit => {
                                     *action_enabled = true;
                                     has_exit = true;
+                                    left = true;
                                     remember(&mut escaped, depth + 1);
                                     if TRACE {
                                         search.record(
@@ -635,6 +665,7 @@ impl Compiled {
                                 Step::Invalid => {
                                     *action_enabled = true;
                                     has_exit = true;
+                                    left = true;
                                     remember(&mut broken, depth + 1);
                                     if TRACE {
                                         search.record(
@@ -682,7 +713,7 @@ impl Compiled {
                         continue;
                     }
                     for (active_index, (action, scoped)) in instances.iter().enumerate() {
-                        if GRAPH {
+                        if K::CALLS {
                             let Some(left) = arguments_left.checked_sub(1) else {
                                 complete = false;
                                 stop = StopReason::ArgumentBudget;
@@ -698,6 +729,9 @@ impl Compiled {
                         try_step(action, scoped, call, env);
                     }
                 }
+                if left {
+                    kept.exit();
+                }
                 if !has_exit {
                     stuck(&self.checks, &mut witnesses, depth, env, |index| {
                         if TRACE {
@@ -711,6 +745,11 @@ impl Compiled {
                         }
                     });
                 }
+            }
+            if let Some((depth, state)) = kept.finish(config)
+                && TRACE
+            {
+                search.replace(depth, config, state);
             }
         }
 

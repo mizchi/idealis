@@ -46,6 +46,31 @@ struct Path {
 }
 
 impl Search {
+    pub(crate) fn for_target(target: Target) -> Self {
+        Self {
+            target: Some(target),
+            ..Self::default()
+        }
+    }
+
+    /// The path to a state of the current configuration, whatever was found
+    /// before.
+    pub(crate) fn replace(&mut self, depth: usize, config: &[u64], state: &[u64]) {
+        self.found = None;
+        let target = self.target.expect("a search for one question");
+        self.record(target, depth, config, state, None);
+    }
+
+    pub(crate) fn into_witness(
+        self,
+        model: &Model,
+        layout: &Layout<'_>,
+    ) -> Result<Option<Witness>, Unsupported> {
+        (self.found)
+            .map(|path| layout.decode(model, path))
+            .transpose()
+    }
+
     pub(crate) fn record(
         &mut self,
         target: Target,
@@ -124,7 +149,8 @@ impl Layout<'_> {
         })
     }
 
-    fn decode(&self, model: &Model, path: Path) -> Result<Witness, Unsupported> {
+    /// The value of each bit.
+    pub(crate) fn atoms(&self, model: &Model) -> Result<Vec<Data>, Unsupported> {
         let mut atoms: Vec<_> = model
             .sigs
             .iter()
@@ -196,6 +222,19 @@ impl Layout<'_> {
                 }
             }
         }
+        Ok(atoms)
+    }
+
+    /// The value of the type that a parameter's code stands for.
+    pub(crate) fn value(&self, sort: &str, code: u64, atoms: &[Data]) -> Data {
+        match self.indexed.get(sort) {
+            Some(layout) => layout.decode((code - 1) as usize, atoms),
+            None => atoms[code.trailing_zeros() as usize].clone(),
+        }
+    }
+
+    fn decode(&self, model: &Model, path: Path) -> Result<Witness, Unsupported> {
+        let atoms = self.atoms(model)?;
         let atom = |mask: u64| atoms[mask.trailing_zeros() as usize].clone();
         let relations = |is_var, words: &[u64]| {
             model
@@ -254,22 +293,18 @@ impl Layout<'_> {
                     .iter()
                     .rev()
                     .map(|(param, sort)| {
-                        let (size, value) = if let Some(layout) = self.indexed.get(sort.as_str()) {
-                            let allowed = self.refined.get(sort.as_str());
-                            let size = allowed.map_or(layout.count, |codes| codes.len());
-                            let ordinal = instance % size;
-                            let rank =
-                                allowed.map_or(ordinal, |codes| (codes[ordinal] - 1) as usize);
-                            (size, layout.decode(rank, &atoms))
-                        } else {
-                            let domain = self.refined.get(sort.as_str()).map_or_else(
-                                || self.sorts[sort.as_str()].as_slice(),
-                                AsRef::as_ref,
-                            );
-                            (domain.len(), atom(domain[instance % domain.len()]))
+                        let (size, code) = match self.refined.get(sort.as_str()) {
+                            Some(codes) => (codes.len(), codes[instance % codes.len()]),
+                            None if let Some(layout) = self.indexed.get(sort.as_str()) => {
+                                (layout.count, (instance % layout.count) as u64 + 1)
+                            }
+                            None => {
+                                let codes = &self.sorts[sort.as_str()];
+                                (codes.len(), codes[instance % codes.len()])
+                            }
                         };
                         instance /= size;
-                        (param.clone(), value)
+                        (param.clone(), self.value(sort, code, &atoms))
                     })
                     .collect::<Vec<_>>();
                 args.reverse();
@@ -384,9 +419,9 @@ fn search_witness(
     if model
         .checks
         .iter()
-        .any(|check| check.name == question && crate::is_always_reachable(check))
+        .any(|check| check.name == question && crate::paths::is_always_reachable(check))
     {
-        return Err(Unsupported::new(crate::NO_ALWAYS_REACHABLE));
+        return crate::paths::witness(model, question, budget, force_argument_search, None);
     }
     let unrolled = crate::written_out(model)?;
     let model = unrolled.as_ref();
@@ -408,11 +443,8 @@ fn search_witness(
         )));
     };
     let (compiled, layout) = compile::lower_for_witness(model, force_argument_search)?;
-    let mut search = Search {
-        target: Some(target),
-        ..Search::default()
-    };
-    let report = compiled.analyze_with::<true, false>(budget, &mut search, None);
+    let mut search = Search::for_target(target);
+    let report = compiled.analyze_with::<true, _>(budget, &mut search, &mut ());
     let outcome = match target {
         Target::State(index) => report.verdicts[index].outcome,
         Target::Transition(index) => report.verdicts[model.checks.len() + index].outcome,
@@ -426,9 +458,6 @@ fn search_witness(
         declarations: report.declarations,
         stop: report.stop,
         args: Vec::new(),
-        witness: search
-            .found
-            .map(|path| layout.decode(model, path))
-            .transpose()?,
+        witness: search.into_witness(model, &layout)?,
     })
 }

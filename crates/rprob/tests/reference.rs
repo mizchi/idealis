@@ -671,10 +671,10 @@ fn cli_accepts_a_model_and_refuses_an_unsupported_one() {
     );
 }
 
-/// The question is named as unanswered in both modes, next to the answers of
-/// the others (#441).
+/// An `always reachable` question (#441) takes no part in the analysis of the
+/// others, and the command answers it after them (#449).
 #[test]
-fn an_always_reachable_question_is_omitted_by_name() {
+fn an_always_reachable_question_is_asked_on_its_own() {
     let source = "model Fuse {
   var lit: one Bool
   var burnt: one Bool
@@ -699,12 +699,23 @@ fn an_always_reachable_question_is_omitted_by_name() {
         .map(|verdict| verdict.check.as_str())
         .collect();
     assert_eq!(answered, ["Whole", "Lit", "Stays"]);
-    let Err(refusal) = rprob::witness(&model, "Lightable", 100) else {
-        panic!("a witness for a question rprob does not answer");
+    let Err(refusal) = rprob::Compiled::new(&model) else {
+        panic!("a compiled analysis leaves the question out silently");
     };
-    assert_eq!(refusal.to_string(), rprob::NO_ALWAYS_REACHABLE);
+    assert!(refusal.to_string().contains("rprob::always_reachable"));
+    let alone = rprob::always_reachable(&model, "Lightable", 100).unwrap();
+    let verdicts: Vec<_> = (alone.verdicts.iter())
+        .map(|verdict| (verdict.check.as_str(), verdict.outcome))
+        .collect();
+    assert_eq!(verdicts, [("Lightable", Violated { depth: 2 })]);
+    assert!(rprob::always_reachable(&model, "Whole", 100).is_err());
     // The questions declared after it keep their own answers.
-    for (question, depth) in [("Whole", Some(2)), ("Lit", Some(1)), ("Stays", None)] {
+    for (question, depth) in [
+        ("Lightable", Some(2)),
+        ("Whole", Some(2)),
+        ("Lit", Some(1)),
+        ("Stays", None),
+    ] {
         let found = rprob::witness(&model, question, 100).unwrap();
         assert_eq!(
             found.witness.map(|witness| witness.commands.len()),
@@ -725,7 +736,7 @@ fn an_always_reachable_question_is_omitted_by_name() {
         let text = String::from_utf8(output.stdout).unwrap();
         assert!(
             text.contains("Lit: Reachable { depth: 1 }")
-                && text.contains("Lightable: unsupported (always reachable)"),
+                && text.contains("Lightable: Violated { depth: 2 }"),
             "{text}"
         );
     }

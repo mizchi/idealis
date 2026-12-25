@@ -1,7 +1,9 @@
 use rprob::SafetyAnalysis;
 use std::process::ExitCode;
 
-fn check() -> Result<SafetyAnalysis, String> {
+/// The analysis, with the answer to each question it leaves to
+/// `rprob::always_reachable`.
+fn check() -> Result<(SafetyAnalysis, Vec<String>), String> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let (safety, args) = match args.split_first() {
         Some((flag, rest)) if flag == "--safety" => (true, rest),
@@ -22,16 +24,27 @@ fn check() -> Result<SafetyAnalysis, String> {
             "unsupported: temporal obligations are outside the finite atom fragment".into(),
         );
     }
-    rprob::analyze_safety(&model, budget).map_err(|error| format!("unsupported: {error}"))
+    let analysis =
+        rprob::analyze_safety(&model, budget).map_err(|error| format!("unsupported: {error}"))?;
+    let always_reachable = (analysis.omitted_always_reachable.iter())
+        .map(|name| match rprob::always_reachable(&model, name, budget) {
+            Ok(report) => format!("{name}: {:?}", report.verdicts[0].outcome),
+            Err(error) => format!("{name}: unsupported ({error})"),
+        })
+        .collect();
+    Ok((analysis, always_reachable))
 }
 
 fn main() -> ExitCode {
     match check() {
-        Ok(SafetyAnalysis {
-            report,
-            omitted_temporal,
-            omitted_always_reachable,
-        }) => {
+        Ok((
+            SafetyAnalysis {
+                report,
+                omitted_temporal,
+                ..
+            },
+            always_reachable,
+        )) => {
             println!(
                 "Scope: {:?}\nDeclarations: {:?}",
                 report.scope, report.declarations
@@ -42,8 +55,8 @@ fn main() -> ExitCode {
             for name in omitted_temporal {
                 println!("{name}: unsupported (temporal)");
             }
-            for name in omitted_always_reachable {
-                println!("{name}: unsupported (always reachable)");
+            for answer in always_reachable {
+                println!("{answer}");
             }
             for (action, enabled) in report.enabled {
                 println!("action {action}: {enabled:?}");

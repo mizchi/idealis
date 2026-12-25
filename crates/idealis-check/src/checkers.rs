@@ -257,13 +257,10 @@ impl Checker for Rprob {
         if let Some(reason) = unscoped(model) {
             return Support::No(reason);
         }
-        if question.kind == Kind::AlwaysReachable {
-            return Support::No(rprob::NO_ALWAYS_REACHABLE.to_owned());
-        }
-        match if question.kind == Kind::Temporal {
-            rprob::temporal_support(model, &question.name)
-        } else {
-            rprob::safety_support(model)
+        match match question.kind {
+            Kind::Temporal => rprob::temporal_support(model, &question.name),
+            Kind::AlwaysReachable => rprob::always_reachable_support(model, &question.name),
+            _ => rprob::safety_support(model),
         } {
             Ok(()) => Support::Yes(Coverage::Complete),
             Err(error) => Support::No(error.to_string()),
@@ -274,6 +271,10 @@ impl Checker for Rprob {
         let result =
             if question.kind == Kind::Temporal {
                 crate::conform::rprob_temporal_answer(model, question, budget)
+            } else if question.kind == Kind::AlwaysReachable {
+                rprob::always_reachable(model, &question.name, budget.states)
+                    .map(|report| finite_answer(self.name(), model, question, report))
+                    .map_err(|error| error.to_string())
             } else {
                 rprob::analyze_safety(model, budget.states)
                     .map(|analysis| {

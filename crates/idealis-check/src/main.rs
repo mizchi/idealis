@@ -489,9 +489,6 @@ fn main() {
             Some("--states"),
         );
         let asked: Option<serde_json::Value> = asked.map(|asked| {
-            if limits.selected.is_some() {
-                fail("witness takes --args without --checker");
-            }
             serde_json::from_str(&asked)
                 .unwrap_or_else(|error| fail(&format!("--args is not JSON: {error}")))
         });
@@ -515,6 +512,15 @@ fn main() {
             Some(predicate) => idealis_check::conform::transition_witness_with_budget(
                 &model, target, predicate, budget,
             ),
+            None if asked.is_some() && limits.selected.is_some() => {
+                idealis_check::conform::rprob_witness_for_arguments(
+                    &model,
+                    target,
+                    &asked.unwrap_or_default(),
+                    budget.states,
+                    limits.arguments,
+                )
+            }
             None if asked.is_some() => idealis_check::conform::witness_for_arguments(
                 &model,
                 target,

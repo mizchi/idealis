@@ -58,10 +58,13 @@ fn counter(name: &str, behaviors: &str, goal: &str) -> PathBuf {
     )
 }
 
-const BOTH: [&str; 2] = ["reference", "explicit"];
+/// The checkers that search every state, which answer it.
+const GRAPH: [&str; 3] = ["reference", "explicit", "rprob"];
+/// Those of them that take a condition whose value may fail; rprob refuses it.
+const FAILING: [&str; 2] = ["reference", "explicit"];
 
 #[test]
-fn both_graph_checkers_find_the_first_state_without_a_path_to_the_condition() {
+fn every_graph_checker_finds_the_first_state_without_a_path_to_the_condition() {
     let path = quest();
     let (code, stdout, stderr) = run(&[path.to_str().unwrap(), "--checker", "all"]);
     assert_eq!(code, Some(0), "{stderr}\n{stdout}");
@@ -85,29 +88,22 @@ fn both_graph_checkers_find_the_first_state_without_a_path_to_the_condition() {
     ] {
         let row = row(config, "Winnable");
         let answers = row["answers"].as_array().unwrap();
-        assert_eq!(answers.len(), 2, "{row}");
-        for (answer, checker) in answers.iter().zip(BOTH) {
+        assert_eq!(answers.len(), 3, "{row}");
+        for (answer, checker) in answers.iter().zip(GRAPH) {
             assert_eq!(answer["checker"], checker, "{row}");
             assert_eq!(answer["verdict"], verdict, "{row}");
             assert_eq!(answer["depth"], depth, "{row}");
             assert_eq!(answer["detail"], detail, "{row}");
             assert_eq!(answer["coverage"], json!({"kind": "complete"}), "{row}");
         }
-        for (checker, reason) in [
-            (
-                "sat",
-                "the SAT lowering does not compile always reachable properties",
-            ),
-            ("rprob", "rprob does not answer always reachable properties"),
-        ] {
-            let refused = row["unsupported"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .find(|refused| refused["checker"] == checker)
-                .unwrap_or_else(|| panic!("{checker}: {row}"));
-            assert_eq!(refused["reason"], reason);
-        }
+        assert_eq!(
+            row["unsupported"],
+            json!([{
+                "checker": "sat",
+                "reason": "the SAT lowering does not compile always reachable properties",
+            }]),
+            "{row}"
+        );
     }
     // Neither the property nor its refusals keep the other checkers from
     // the model's other questions, and those say nothing of the trap.
@@ -147,13 +143,13 @@ fn only_the_existence_of_a_path_counts() {
     let waits = "behavior wait() { update { n = n } }\n  \
                  behavior up() { guard { n < 2 } update { n = n + 1 } }";
     let path = counter("waits", waits, "n = 2");
-    for checker in BOTH {
+    for checker in GRAPH {
         assert_eq!(answer(&path, "Goal", checker, &[])["verdict"], "holds");
     }
     std::fs::remove_file(path).unwrap();
     // The condition held at first and never holds again.
     let once = counter("once", waits, "n = 0");
-    for checker in BOTH {
+    for checker in GRAPH {
         let answer = answer(&once, "Goal", checker, &[]);
         assert_eq!(
             (&answer["verdict"], &answer["depth"]),
@@ -168,13 +164,13 @@ fn only_the_existence_of_a_path_counts() {
         "behavior next() { update { n = if { n = 3 } then 0 else n + 1 } }",
         "n = 0",
     );
-    for checker in BOTH {
+    for checker in GRAPH {
         assert_eq!(answer(&cycle, "Goal", checker, &[])["verdict"], "holds");
     }
     std::fs::remove_file(cycle).unwrap();
     // No state meets the condition: the initial one is a counterexample.
     let never = counter("never", waits, "n = 3");
-    for checker in BOTH {
+    for checker in GRAPH {
         let answer = answer(&never, "Goal", checker, &[]);
         assert_eq!(
             (&answer["verdict"], &answer["depth"]),
@@ -207,7 +203,7 @@ fn a_search_that_is_not_complete_answers_only_what_it_saw() {
         ),
     ] {
         let path = counter(name, &behaviors, "n = 7");
-        for checker in BOTH {
+        for checker in GRAPH {
             let answer = answer(&path, "Goal", checker, &[]);
             assert_eq!(answer["verdict"], verdict, "{name}: {answer}");
             assert_eq!(answer["depth"].as_u64(), depth, "{name}: {answer}");
@@ -228,7 +224,7 @@ fn a_bound_never_answers_it() {
                   invariant NonNeg { n >= 0 }\n  \
                   always reachable Two { n = 2 }\n  scope Int = 0..2, steps = 2\n}\n";
     let path = write("steps", "ideal", source);
-    for checker in BOTH {
+    for checker in GRAPH {
         let bounded = answer(&path, "NonNeg", checker, &[]);
         assert_eq!(bounded["verdict"], "holds", "{bounded}");
         let whole = answer(&path, "Two", checker, &[]);
@@ -237,7 +233,7 @@ fn a_bound_never_answers_it() {
     }
     std::fs::remove_file(path).unwrap();
     // A state left unsearched by the budget may lead anywhere.
-    for checker in BOTH {
+    for checker in GRAPH {
         let answer = answer(
             &quest(),
             "Winnable",
@@ -258,7 +254,7 @@ fn a_model_without_an_initial_state_is_empty() {
          behavior stay() { update { n = n } }\n  always reachable Zero { n = 0 }\n  \
          scope Int = 0..1\n}\n",
     );
-    for checker in BOTH {
+    for checker in GRAPH {
         assert_eq!(answer(&path, "Zero", checker, &[])["verdict"], "empty");
     }
     std::fs::remove_file(path).unwrap();
@@ -278,7 +274,7 @@ fn a_condition_that_fails_to_evaluate_is_an_error() {
     };
     let empties = "behavior take() { guard { n < 2 } update { n = 2, items = none } }";
     let path = write("fails", "ideal", &source(empties));
-    for checker in BOTH {
+    for checker in FAILING {
         let answer = answer(&path, "Goal", checker, &[]);
         assert_eq!(answer["verdict"], "error", "{answer}");
         assert_eq!(
@@ -294,7 +290,7 @@ fn a_condition_that_fails_to_evaluate_is_an_error() {
         )),
     )
     .unwrap();
-    for checker in BOTH {
+    for checker in FAILING {
         let answer = answer(&path, "Goal", checker, &[]);
         assert_eq!(
             (&answer["verdict"], &answer["depth"]),
@@ -326,7 +322,7 @@ fn the_ir_keeps_the_property() {
             .unwrap();
         assert_eq!(check["kind"], "always_reachable");
         let file = write(&format!("ir-{config}"), "json", &ir);
-        for checker in BOTH {
+        for checker in GRAPH {
             assert_eq!(
                 answer(&file, "Winnable", checker, &[]),
                 answer(&quest, "Winnable", checker, &["--config", config]),
@@ -356,7 +352,7 @@ fn the_witness_is_the_path_into_the_trap() {
     let report: Value = serde_json::from_str(&stdout).unwrap();
     assert_eq!(report["verdict"], "holds");
     assert!(report["trace"].is_null());
-    let (code, _, stderr) = run(&[
+    let (code, stdout, stderr) = run(&[
         "witness",
         path,
         "Winnable",
@@ -365,11 +361,10 @@ fn the_witness_is_the_path_into_the_trap() {
         "--checker",
         "rprob",
     ]);
-    assert_eq!(code, Some(2), "{stderr}");
-    assert!(
-        stderr.contains("rprob does not answer always reachable properties"),
-        "{stderr}"
-    );
+    assert_eq!(code, Some(0), "{stderr}");
+    let report: Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(report["verdict"], "violated");
+    assert_eq!(report["trace"]["commands"], json!([{"kind": "spend"}]));
 }
 
 #[test]
@@ -393,8 +388,8 @@ fn the_checkers_that_answer_it_are_known_before_a_search() {
         .filter(|checker| checker["status"] == "supported")
         .map(|checker| checker["checker"].as_str().unwrap())
         .collect();
-    assert_eq!(supported, BOTH);
-    assert_eq!(row["rprobWitness"]["status"], "unsupported");
+    assert_eq!(supported, GRAPH);
+    assert_eq!(row["rprobWitness"]["status"], "supported");
 }
 
 /// Each instance of a part asks it of the whole composed model.
@@ -438,7 +433,7 @@ fn a_part_exports_it() {
             .find(|row| row["question"] == question)
             .unwrap_or_else(|| panic!("{question}: {stdout}"));
         let answers = row["answers"].as_array().unwrap();
-        assert_eq!(answers.len(), 2, "{row}");
+        assert_eq!(answers.len(), 3, "{row}");
         for answer in answers {
             assert_eq!(answer["verdict"], verdict, "{row}");
         }
@@ -506,7 +501,7 @@ fn a_state_left_out_is_no_trap() {
             .find(|row| row["config"] == config && row["question"] == question)
             .unwrap_or_else(|| panic!("{config} {question}: {stdout}"));
         let answers = row["answers"].as_array().unwrap();
-        assert_eq!(answers.len(), 2, "{row}");
+        assert_eq!(answers.len(), 3, "{row}");
         for answer in answers {
             assert_eq!(answer["verdict"], verdict, "{row}");
             assert_eq!(answer["depth"], depth, "{row}");
@@ -552,7 +547,7 @@ fn a_state_left_out_can_still_be_passed() {
         ),
     ] {
         let path = counter(name, behaviors, goal);
-        for checker in BOTH {
+        for checker in GRAPH {
             let answer = answer(&path, "Goal", checker, &[]);
             assert_eq!(answer["verdict"], verdict, "{name}: {answer}");
             assert_eq!(answer["depth"].as_u64(), depth, "{name}: {answer}");
@@ -576,7 +571,7 @@ fn an_unless_condition_that_fails_to_evaluate_is_an_error_only_where_it_is_read(
     };
     let empties = "behavior take() { guard { n = 0 } update { n = 1, items = none } }";
     let path = write("unless-fails", "ideal", &source(empties));
-    for checker in BOTH {
+    for checker in FAILING {
         let answer = answer(&path, "Goal", checker, &[]);
         assert_eq!(answer["verdict"], "error", "{answer}");
         assert_eq!(
@@ -587,7 +582,7 @@ fn an_unless_condition_that_fails_to_evaluate_is_an_error_only_where_it_is_read(
     // The state with no items has a path to the condition.
     let reaches = format!("{empties}\n  behavior end() {{ guard {{ n = 1 }} update {{ n = 3 }} }}");
     std::fs::write(&path, source(&reaches)).unwrap();
-    for checker in BOTH {
+    for checker in FAILING {
         assert_eq!(answer(&path, "Goal", checker, &[])["verdict"], "holds");
     }
     // A trap where it is false is one, whatever it is elsewhere.
@@ -595,7 +590,7 @@ fn an_unless_condition_that_fails_to_evaluate_is_an_error_only_where_it_is_read(
         "{empties}\n  behavior stop() {{ guard {{ n = 0 }} update {{ n = 2, items = B }} }}"
     );
     std::fs::write(&path, source(&other)).unwrap();
-    for checker in BOTH {
+    for checker in FAILING {
         let answer = answer(&path, "Goal", checker, &[]);
         assert_eq!(
             (&answer["verdict"], &answer["depth"]),
@@ -611,7 +606,7 @@ fn an_unless_condition_that_fails_to_evaluate_is_an_error_only_where_it_is_read(
 fn a_state_left_out_does_not_complete_a_search() {
     let up = "behavior up() { update { n = n + 1 } }";
     let path = counter("unless-exit", up, "n = 7 } unless { n = 3");
-    for checker in BOTH {
+    for checker in GRAPH {
         let answer = answer(&path, "Goal", checker, &[]);
         assert_eq!(answer["verdict"], "unknown", "{answer}");
         assert_eq!(answer["diagnostics"][0]["kind"], "scope_exit", "{answer}");
@@ -634,7 +629,7 @@ fn the_ir_keeps_the_states_left_out() {
     assert!(has_unless("Winnable"));
     assert!(!has_unless("WinnableEvenLost"));
     let file = write("ir-unless", "json", &ir);
-    for checker in BOTH {
+    for checker in GRAPH {
         assert_eq!(
             answer(&file, "Winnable", checker, &[]),
             answer(&path, "Winnable", checker, &["--config", "trap"]),
@@ -723,13 +718,22 @@ fn airlock() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/always-reachable/airlock.ideal")
 }
 
-/// The one answer both graph checkers give, but for its `checker`.
-fn agreed(path: &Path, question: &str, extra: &[&str]) -> Value {
-    let [mut first, mut second] = BOTH.map(|checker| answer(path, question, checker, extra));
-    first["checker"].take();
-    second["checker"].take();
-    assert_eq!(first, second, "{question}");
+/// The one answer the checkers give, but for its `checker`.
+fn agreed_by(checkers: &[&str], path: &Path, question: &str, extra: &[&str]) -> Value {
+    let mut answers = checkers.iter().map(|checker| {
+        let mut answer = answer(path, question, checker, extra);
+        answer["checker"].take();
+        answer
+    });
+    let first = answers.next().unwrap();
+    for other in answers {
+        assert_eq!(first, other, "{question}");
+    }
     first
+}
+
+fn agreed(path: &Path, question: &str, extra: &[&str]) -> Value {
+    agreed_by(&GRAPH, path, question, extra)
 }
 
 /// A property with parameters (#443) is asked of each of their values.
@@ -881,6 +885,9 @@ fn the_nearest_state_and_then_the_first_value_is_shown() {
     std::fs::remove_file(path).unwrap();
 }
 
+/// The searches `witness` can ask: the reference one, and rprob.
+const WITNESS: [&[&str]; 2] = [&[], &["--checker", "rprob"]];
+
 fn witness(path: &Path, args: &[&str]) -> (Option<i32>, Value, String) {
     let mut command = vec!["witness", path.to_str().unwrap()];
     command.extend(args);
@@ -915,28 +922,34 @@ fn a_witness_can_be_asked_for_one_value() {
         assert_eq!(lacking.len(), count, "{found}");
         for value in lacking {
             let asked = value["args"].to_string();
-            let (code, report, stderr) = witness(&path, &[question, "--args", &asked]);
-            assert_eq!(code, Some(0), "{stderr}");
-            assert_eq!(report["verdict"], "violated", "{report}");
-            assert_eq!(report["complete"], true, "{report}");
-            assert_eq!(report["args"], value["args"], "{report}");
-            let commands = report["trace"]["commands"].as_array().unwrap();
-            assert_eq!(value["depth"], commands.len(), "{report}");
-            let fuse = value["args"]
-                .pointer("/f")
-                .or(value["args"].pointer("/at/fuse"));
-            assert_eq!(commands.last().unwrap().get("f"), fuse, "{report}");
+            for checker in WITNESS {
+                let args = [&[question, "--args", &asked], checker].concat();
+                let (code, report, stderr) = witness(&path, &args);
+                assert_eq!(code, Some(0), "{stderr}");
+                assert_eq!(report["verdict"], "violated", "{report}");
+                assert_eq!(report["complete"], true, "{report}");
+                assert_eq!(report["args"], value["args"], "{report}");
+                let commands = report["trace"]["commands"].as_array().unwrap();
+                assert_eq!(value["depth"], commands.len(), "{report}");
+                let fuse = value["args"]
+                    .pointer("/f")
+                    .or(value["args"].pointer("/at/fuse"));
+                assert_eq!(commands.last().unwrap().get("f"), fuse, "{report}");
+            }
         }
     }
     // A value with a path from every state holds, whatever the others do.
     let dark = r#"{"at": {"fuse": "Fuse1", "live": false}}"#;
-    let (code, report, stderr) = witness(&path, &["Lit", "--args", dark]);
-    assert_eq!(code, Some(0), "{stderr}");
-    assert_eq!(report["verdict"], "holds", "{report}");
-    assert_eq!(
-        report["args"],
-        json!({"at": {"fuse": "Fuse1", "live": false}})
-    );
+    for checker in WITNESS {
+        let args = [&["Lit", "--args", dark], checker].concat();
+        let (code, report, stderr) = witness(&path, &args);
+        assert_eq!(code, Some(0), "{stderr}");
+        assert_eq!(report["verdict"], "holds", "{report}");
+        assert_eq!(
+            report["args"],
+            json!({"at": {"fuse": "Fuse1", "live": false}})
+        );
+    }
     for (question, args, message) in [
         ("Whole", "{", "--args is not JSON"),
         (
@@ -983,9 +996,9 @@ fn a_witness_can_be_asked_for_one_value() {
     let one = r#"{"f": "Fuse1"}"#;
     let (code, _, stderr) = witness(&path, &["Whole", "--args", one, "--args", one]);
     assert_eq!(code, Some(2), "{stderr}");
-    let (code, _, stderr) = witness(&path, &["Whole", "--args", one, "--checker", "rprob"]);
+    let (code, _, stderr) = witness(&path, &["Whole", "--args", one, "--checker", "explicit"]);
     assert_eq!(code, Some(2), "{stderr}");
-    assert!(stderr.contains("--args"), "{stderr}");
+    assert!(stderr.contains("--checker accepts rprob"), "{stderr}");
     std::fs::remove_file(path).unwrap();
 }
 
@@ -1118,11 +1131,11 @@ fn a_condition_that_fails_for_one_value_leaves_the_others() {
         )
     };
     let path = write("value-fails", "ideal", &source("choose(k: i.kept) = B"));
-    let answer = agreed(&path, "Goal", &[]);
+    let answer = agreed_by(&FAILING, &path, "Goal", &[]);
     assert_eq!(answer["verdict"], "violated", "{answer}");
     assert_eq!(answer["args"], json!({"i": "A"}), "{answer}");
     std::fs::write(&path, source("choose(k: i.kept) = A")).unwrap();
-    for checker in BOTH {
+    for checker in FAILING {
         let answer = self::answer(&path, "Goal", checker, &[]);
         assert_eq!(answer["verdict"], "error", "{answer}");
         assert_eq!(
@@ -1147,23 +1160,27 @@ fn too_many_values_stop_only_their_own_question() {
     );
     let file = path.to_str().unwrap();
     // Ten states and a hundred values.
-    for (limit, verdict) in [("1000", "holds"), ("999", "unknown")] {
-        let (code, stdout, stderr) = run(&["witness", file, "Comes", "--max-arguments", limit]);
-        let report: Value =
-            serde_json::from_str(&stdout).unwrap_or_else(|_| panic!("{code:?} {stderr}"));
-        assert_eq!(report["verdict"], verdict, "{limit}: {report}");
-        assert_eq!(report["complete"], verdict == "holds", "{limit}: {report}");
+    for checker in WITNESS {
+        for (limit, verdict) in [("1000", "holds"), ("999", "unknown")] {
+            let args = [&["Comes", "--max-arguments", limit], checker].concat();
+            let (_, report, stderr) = witness(&path, &args);
+            assert_eq!(report["verdict"], verdict, "{limit}: {report} {stderr}");
+            assert_eq!(report["complete"], verdict == "holds", "{limit}: {report}");
+        }
     }
     // One value of them is judged once for each state (#448).
     let one = r#"{"a": 1, "b": 2}"#;
-    for (limit, complete) in [("10", true), ("9", false)] {
-        let args = ["Comes", "--args", one, "--max-arguments", limit];
-        let (_, report, stderr) = witness(&path, &args);
-        assert_eq!(report["complete"], complete, "{limit}: {report} {stderr}");
+    for checker in WITNESS {
+        for (limit, complete) in [("10", true), ("9", false)] {
+            let args = ["Comes", "--args", one, "--max-arguments", limit];
+            let (_, report, stderr) = witness(&path, &[&args, checker].concat());
+            assert_eq!(report["complete"], complete, "{limit}: {report} {stderr}");
+        }
     }
     assert_eq!(agreed(&path, "Comes", &[])["verdict"], "holds");
-    // 4,096 values are the most the explicit checker asks about; the
-    // reference one stops where it has judged two million pairs.
+    // 4,096 values are the most the explicit checker asks about. The
+    // reference one stops where it has judged two million pairs, and rprob
+    // takes no more than two million values.
     let source = std::fs::read_to_string(&path).unwrap();
     let source = source.replace(
         "b: Nat) { n = a or n = b",
@@ -1178,8 +1195,10 @@ fn too_many_values_stop_only_their_own_question() {
         rows.iter().find(|row| row["question"] == question).unwrap()
     };
     let comes = row("Comes");
-    assert_eq!(comes["answers"].as_array().unwrap().len(), 1, "{comes}");
-    assert_eq!(comes["answers"][0]["verdict"], "holds", "{comes}");
+    assert_eq!(comes["answers"].as_array().unwrap().len(), 2, "{comes}");
+    for answer in comes["answers"].as_array().unwrap() {
+        assert_eq!(answer["verdict"], "holds", "{comes}");
+    }
     let refused = comes["unsupported"].as_array().unwrap();
     assert!(
         refused
@@ -1191,18 +1210,23 @@ fn too_many_values_stop_only_their_own_question() {
         "{comes}"
     );
     assert_eq!(row("Nine")["answers"].as_array().unwrap().len(), 4);
-    std::fs::write(&path, source.replace("d: Nat)", "d: Nat, e: Nat, f: Nat)")).unwrap();
-    let (_, stdout, _) = run(&[file, "--checker", "reference"]);
-    let report: Value = serde_json::from_str(&stdout).unwrap();
-    let answers: Vec<_> = (report.as_array().unwrap().iter())
-        .map(|row| (&row["question"], &row["answers"][0]))
-        .collect();
-    let (_, comes) = answers.iter().find(|(name, _)| *name == "Comes").unwrap();
-    assert_eq!(comes["verdict"], "unknown", "{comes}");
-    assert_eq!(comes["diagnostics"][0]["kind"], "budget", "{comes}");
-    assert_eq!(comes["diagnostics"][0]["resource"], "arguments", "{comes}");
-    let (_, nine) = answers.iter().find(|(name, _)| *name == "Nine").unwrap();
-    assert_eq!(nine["verdict"], "reachable", "{nine}");
+    for (checker, params) in [
+        ("reference", "d: Nat, e: Nat, f: Nat)"),
+        ("rprob", "d: Nat, e: Nat, f: Nat, g: Nat)"),
+    ] {
+        std::fs::write(&path, source.replace("d: Nat)", params)).unwrap();
+        let (_, stdout, _) = run(&[file, "--checker", checker]);
+        let report: Value = serde_json::from_str(&stdout).unwrap();
+        let answers: Vec<_> = (report.as_array().unwrap().iter())
+            .map(|row| (&row["question"], &row["answers"][0]))
+            .collect();
+        let (_, comes) = answers.iter().find(|(name, _)| *name == "Comes").unwrap();
+        assert_eq!(comes["verdict"], "unknown", "{comes}");
+        assert_eq!(comes["diagnostics"][0]["kind"], "budget", "{comes}");
+        assert_eq!(comes["diagnostics"][0]["resource"], "arguments", "{comes}");
+        let (_, nine) = answers.iter().find(|(name, _)| *name == "Nine").unwrap();
+        assert_eq!(nine["verdict"], "reachable", "{nine}");
+    }
     std::fs::remove_file(path).unwrap();
 }
 
@@ -1305,5 +1329,127 @@ fn the_formatter_keeps_the_parameters_with_the_name() {
         "{formatted}"
     );
     assert_eq!(agreed(&path, "Turns", &[])["verdict"], "holds");
+    std::fs::remove_file(path).unwrap();
+}
+
+/// rprob reads the condition asked about, and no other property. One it
+/// cannot read leaves the others with their answers (#449).
+#[test]
+fn a_condition_rprob_cannot_read_is_refused_on_its_own() {
+    let source = "model Bag {
+  enum Item = A | B
+  var items: set Item
+  var n: one Nat
+  init { items = Item, n = 0 }
+  behavior take(i: Item) { guard { i in items } update { items = items - i } }
+  behavior up() { guard { n < 2 } update { n = n + 1 } }
+  always reachable Picks { choose(i: items) = A } unless { no items }
+  always reachable Rises(k: Nat) { n >= k }
+  invariant Small { n < 3 }
+  FIRST
+  scope Int = 0..2
+}
+";
+    let path = write("refused", "ideal", &source.replace("FIRST", ""));
+    let (_, stdout, stderr) = run(&[path.to_str().unwrap(), "--checker", "all"]);
+    let report: Value = serde_json::from_str(&stdout).unwrap_or_else(|_| panic!("{stderr}"));
+    let answered = |report: &Value, question: &str| {
+        let rows = report.as_array().unwrap();
+        let row = rows.iter().find(|row| row["question"] == question).unwrap();
+        (row["answers"].as_array().unwrap().iter())
+            .map(|answer| answer["checker"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(answered(&report, "Picks"), FAILING);
+    assert_eq!(answered(&report, "Rises"), GRAPH);
+    assert!(answered(&report, "Small").contains(&"rprob".to_owned()));
+    // Now an invariant it cannot read.
+    let source = source.replace("FIRST", "invariant First { choose(i: Item - items) = A }");
+    std::fs::write(&path, source).unwrap();
+    let (_, stdout, stderr) = run(&[path.to_str().unwrap(), "--checker", "all"]);
+    let report: Value = serde_json::from_str(&stdout).unwrap_or_else(|_| panic!("{stderr}"));
+    assert!(!answered(&report, "Small").contains(&"rprob".to_owned()));
+    assert_eq!(answered(&report, "Rises"), GRAPH);
+    std::fs::remove_file(path).unwrap();
+}
+
+/// A record with more values than a bit each allows is a number in rprob, as
+/// a parameter too (#449).
+#[test]
+fn a_value_of_a_large_record_is_asked_about() {
+    let path = write(
+        "large-record",
+        "ideal",
+        "model Board {
+  entity File = 0..7
+  data Square = { x: File, y: File }
+  var at: one Square
+  init { at = Square { x: 0, y: 0 } }
+  behavior right() { guard { at.x < 7 } update { at = at with { x: at.x + 1 } } }
+  behavior down() { guard { at.x = 2, at.y < 7 } update { at = at with { y: at.y + 1 } } }
+  always reachable Visits(s: Square) { at = s }
+  always reachable Reaches(s: Square) { at = s } unless { at.x > 2 or s.x < at.x or s.y < at.y }
+  scope Int = 0..8
+}
+",
+    );
+    let found = agreed(&path, "Visits", &[]);
+    assert_eq!(found["verdict"], "violated", "{found}");
+    assert_eq!(found["args"], json!({"s": {"x": 0, "y": 1}}), "{found}");
+    assert_eq!(found["lacking"].as_array().unwrap().len(), 64, "{found}");
+    let last = r#"{"s": {"x": 7, "y": 7}}"#;
+    for checker in WITNESS {
+        let args = [&["Reaches", "--args", last], checker].concat();
+        let (_, report, stderr) = witness(&path, &args);
+        assert_eq!(report["verdict"], "holds", "{report} {stderr}");
+        // Past the file the way down is on.
+        let low = r#"{"s": {"x": 0, "y": 7}}"#;
+        let args = [&["Visits", "--args", low], checker].concat();
+        let (_, report, stderr) = witness(&path, &args);
+        assert_eq!(report["verdict"], "violated", "{report} {stderr}");
+        assert_eq!(report["args"], json!({"s": {"x": 0, "y": 7}}));
+    }
+    let found = agreed(&path, "Reaches", &[]);
+    assert_eq!(found["args"], json!({"s": {"x": 0, "y": 1}}), "{found}");
+    std::fs::remove_file(path).unwrap();
+}
+
+/// Where the reference checker stops at its budget of arguments, rprob
+/// answers: it keeps the steps between the states, and counts no arguments
+/// (#449).
+#[test]
+fn rprob_answers_it_where_the_reference_checker_stops() {
+    let path = write(
+        "wide",
+        "ideal",
+        "model Tanks {
+  var a: one Nat
+  var b: one Nat
+  var c: one Nat
+  var cracked: one Bool
+  init { a = 0, b = 0, c = 0, not cracked }
+  behavior fillA() { guard { a < 19, not cracked } update { a = a + 1 } }
+  behavior fillB() { guard { b < 19 } update { b = b + 1 } }
+  behavior fillC() { guard { c < 19 } update { c = c + 1 } }
+  behavior drainA() { guard { a > 0 } update { a = a - 1 } }
+  behavior drainB() { guard { b > 0 } update { b = b - 1 } }
+  behavior drainC() { guard { c > 0 } update { c = c - 1 } }
+  behavior crack() { guard { a = 1 } update { cracked = true } }
+  always reachable Fills(x: Nat, y: Nat) { a = x, b = y }
+  scope Int = 0..19
+}
+",
+    );
+    let stopped = answer(&path, "Fills", "reference", &[]);
+    assert_eq!(stopped["verdict"], "unknown", "{stopped}");
+    let found = answer(&path, "Fills", "rprob", &[]);
+    assert_eq!(found["verdict"], "violated", "{found}");
+    // The crack comes at level 1, from where only the way down is left.
+    let row = |x: u64, depth: u64, states: u64| {
+        (0..20).map(move |y| json!({"args": {"x": x, "y": y}, "depth": depth, "states": states}))
+    };
+    let above = (2..20).flat_map(|x| row(x, 2, 2 * 20 * 20));
+    let lacking: Vec<_> = above.chain(row(1, 3, 20 * 20)).collect();
+    assert_eq!(found["lacking"], json!(lacking), "{found}");
     std::fs::remove_file(path).unwrap();
 }

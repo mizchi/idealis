@@ -1,7 +1,7 @@
 use crate::{
     Action, ActionGroup, BitmapLayout, Check, Compiled, Initial, InitialSearch,
     ParameterizedAction, Toggle, Unsupported, WordTest, WordUpdate, bits, indexed, indexed_rows,
-    indexed_sets,
+    indexed_sets, paths,
     sequences::{self, Item},
     sparse, temporal, value_sets, values,
 };
@@ -4177,14 +4177,14 @@ impl<'m> Compiler<'m> {
         })
     }
 
-    fn parameterized_action(
+    /// The parameters as places of `Environment::arguments`, with the values
+    /// of each in the order of its type.
+    fn parameters(
         &self,
-        action: &idealis_syntax::Action,
-        transitions: &[(usize, &Formula)],
-    ) -> Result<ParameterizedAction, Unsupported> {
+        params: &[(String, String)],
+    ) -> Result<(Bindings, Vec<bits::Candidates>), Unsupported> {
         let mut bound = Bindings::new();
-        let domains = action
-            .params
+        let domains = params
             .iter()
             .enumerate()
             .map(|(index, (param, sort))| {
@@ -4217,6 +4217,15 @@ impl<'m> Compiler<'m> {
                 Ok(domain)
             })
             .collect::<Result<Vec<_>, Unsupported>>()?;
+        Ok((bound, domains))
+    }
+
+    fn parameterized_action(
+        &self,
+        action: &idealis_syntax::Action,
+        transitions: &[(usize, &Formula)],
+    ) -> Result<ParameterizedAction, Unsupported> {
+        let (bound, domains) = self.parameters(&action.params)?;
         let count = candidate_product(&domains)
             .ok_or_else(|| Unsupported::new("argument binding count exceeds the index range"))?;
         let (before, after) = action.guard_parts();
@@ -4235,6 +4244,16 @@ impl<'m> Compiler<'m> {
             action,
             domains,
             count,
+        })
+    }
+
+    fn goal(&self, check: &idealis_syntax::Check) -> Result<paths::Goal, Unsupported> {
+        let (bound, domains) = self.parameters(&check.params)?;
+        let read = |formula| self.predicate(formula, &bound, false);
+        Ok(paths::Goal {
+            condition: read(&check.formula)?,
+            unless: check.unless.as_ref().map(read).transpose()?,
+            domains,
         })
     }
 
@@ -4575,7 +4594,12 @@ fn lower_impl<'a, const TRACE: bool>(
         });
     }
     let mut checks = Vec::new();
+    let mut goal = None;
     for check in &model.checks {
+        if paths::is_always_reachable(check) {
+            goal = Some(compiler.goal(check)?);
+            continue;
+        }
         checks.push(Check {
             name: check.name.clone(),
             expects_true: check.kind == idealis_syntax::CheckKind::Reachable,
@@ -4687,6 +4711,7 @@ fn lower_impl<'a, const TRACE: bool>(
         transitions,
         global_transitions,
         temporal,
+        goal,
         checked_storage: model.has_values(),
     };
     let layout = TRACE.then(|| crate::witness::Layout {

@@ -674,7 +674,7 @@ model Quest {
 
 - 公平性（`fairness`・`with`）は読まない。道があるかだけを問うので、答えに関係しない。
 - 条件を満たした後の状態からも、もう一度行けることを求める。勝ちと負けの両方で終わるゲームでは、負けた後の状態が反例になるので、下の `unless` で除く。`always reachable Ends { won or lost }` は、どの状態からもどちらかの終わりへ行けることを検査し、勝てなくなる手は知らせない。
-- 参照評価器と explicit が答える。rprob は `rprob does not answer always reachable properties`、SAT は `the SAT lowering does not compile always reachable properties` で、この性質だけ対応外になる。
+- 参照評価器と explicit と rprob が答える（rprob は #449）。SAT は `the SAT lowering does not compile always reachable properties` で、この性質だけ対応外になる。
 - 整数の範囲の外に出る手と、宣言に反する手がある状態は、行けるかもしれない状態として数える。それでも行けない状態があれば `violated`、なければ `unknown`（`scope_exit`・`declaration_violation`）。`scope steps` の深さの上限では答えない。
 - `always` は予約語ではない。同じ行の次の語が `reachable` のときだけ、性質の始まりとして読む。
 
@@ -701,7 +701,7 @@ always reachable Opens(d: Door) { d in open }
 - 引数の型は、個体・`enum`・範囲の型・`Int`・`Nat`・`Bool`・それらだけのレコード。式の集合は書けない。`(d in locked)` の代わりに `(d: Door)` と書き、`unless { d not in locked }` で除く。
 - `unless` の条件でも引数を読める。`always reachable Opens(d: Door) { d in open } unless { d in jammed }` は、故障した扉だけを除く。
 - 引数の型に値が1つもない構成では `holds`。
-- 参照評価器は、状態と値の組が 2,000,000（`witness` では `--max-arguments`）を超えると、この性質だけ `unknown`（`arguments`）にする。explicit は値が 4,096 を超える性質を対応外にする。同じモデルのほかの性質には答える。
+- 参照評価器は、状態と値の組が 2,000,000（`witness` では `--max-arguments`）を超えると、この性質だけ `unknown`（`arguments`）にする。explicit は値が 4,096 を超える性質を対応外にする。rprob は組が 100,000,000、値が 2,000,000 まで答えるので、大きいモデルでは `--checker rprob` を使う（#449）。どれも、同じモデルのほかの性質には答える。
 
 [構成で判定が変わるクエスト](../../fixtures/always-reachable/quest.ideal) · [負けのあるクエスト](../../fixtures/always-reachable/defeat.ideal) · [扉ごとに問う気密室](../../fixtures/always-reachable/airlock.ideal)
 
