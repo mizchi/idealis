@@ -70,7 +70,7 @@
 - [x] `deadlock … unless` の条件は TLA+ でガードの選言の後ろに置き、どの操作も有効でない状態でだけ評価する。`choose` を含む操作の引数は宣言順の列でたどり、評価エラーの前に生成する状態を参照評価器とそろえる（#320）。[回帰試験](../idealis-check/tests/choose.rs)
 - [x] 行の置き換え `r[k] = e` は型検査で `withoutKeys(r, k) + k -> e` になってから届く（#318）。関係は対の集合なので、TLA+ では `EXCEPT` ではなく `withoutKeys` の集合の内包と `\cup` に、Alloy では `r - (k -> univ)` と和に写す。[回帰試験](../idealis-check/tests/row_assignment.rs)
 - [x] 範囲の sort `entity Month = lo..hi` は TLA+ の `s_Month == lo..hi` に写し、関係は sig と同じく `T_r` で定義域に照らすので、範囲の外の整数の保存は `Declarations` の違反になる。整数の値を終点に持つ関係の始点が範囲の sort なら、キーは `T_r` で、値だけを `InScope` で検査する。範囲の sort のフィールドを持つ値は、`InScope` をそのフィールドを除く述語 `w_T` に写す（#385）。端は構成ごとに `Model::range_bounds` で求める。SAT（Alloy）は `range sorts have no Alloy lowering` で対応外（#271、#322）。[回帰試験](../idealis-check/tests/range_sorts.rs)
-- [x] `select(atom: Sort | predicate)` は有限 atom の条件に合う集合を返す。参照評価器と TLA+ 変換で遷移前の選択を照合した。組み込みの ralloy は集合内包を対応外とする。[一括削除](../../examples/model-patterns/offline-merge/batch-retention.ideal) · [回帰試験](../idealis-check/tests/ir.rs)
+- [x] `select(atom: Sort | predicate)` は有限 atom の条件に合う集合を返す。参照評価器と TLA+ 変換で遷移前の選択を照合した。Alloy へは集合の内包 `{v: 範囲 | 述語}` に写し、整数の sort は量化と同じく scope の範囲にする（0184）。[一括削除](../../examples/model-patterns/offline-merge/batch-retention.ideal) · [回帰試験](../idealis-check/tests/ir.rs) · [SAT](../idealis-check/tests/sat_select.rs)
 - [x] `withoutKeys(relation, keys)` は二項関係から左側のキーで行を取り除く。同じ値を持つ別のキーは残る。関係に存在しないキーには削除対象がない。[回帰試験](../idealis-check/tests/ir.rs)
 - [x] 単項の `set Int`・`set Nat`・`some Int`・`some Nat` は、有限スコープ内の整数を複数保持できる。`union`・`difference` は集合演算を明示し、`1 in pending` のようにリテラルで所属を調べられる。[再訪モデル](../../examples/model-patterns/browser/navigation-activation.ideal) · [IR の回帰試験](../idealis-check/tests/ir.rs)
 

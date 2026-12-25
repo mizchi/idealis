@@ -1,0 +1,515 @@
+{
+  "configs": [
+    {
+      "answers": [
+        {
+          "detail": null,
+          "seconds": 0.504660072,
+          "steps": 1,
+          "verdict": "holds"
+        },
+        {
+          "commands": [
+            "take x=S",
+            "borrow h=V x=S"
+          ],
+          "depth": 2,
+          "seconds": 0.351998487,
+          "steps": 2,
+          "verdict": "violated"
+        }
+      ],
+      "broken": true,
+      "config": "withoutUseAfterMove"
+    },
+    {
+      "answers": [
+        {
+          "detail": null,
+          "seconds": 0.552658305,
+          "steps": 1,
+          "verdict": "holds"
+        },
+        {
+          "detail": null,
+          "seconds": 1.06158007,
+          "steps": 2,
+          "verdict": "holds"
+        },
+        {
+          "commands": [
+            "borrow h=W x=S",
+            "take x=S",
+            "useView h=W"
+          ],
+          "depth": 3,
+          "seconds": 0.503904145,
+          "steps": 3,
+          "verdict": "violated"
+        }
+      ],
+      "broken": true,
+      "config": "withoutLiveView"
+    },
+    {
+      "answers": [
+        {
+          "detail": null,
+          "seconds": 0.504606916,
+          "steps": 1,
+          "verdict": "holds"
+        },
+        {
+          "commands": [
+            "take x=B",
+            "finish"
+          ],
+          "depth": 2,
+          "seconds": 0.403455279,
+          "steps": 2,
+          "verdict": "violated"
+        }
+      ],
+      "broken": true,
+      "config": "withoutMutPlaceEmpty"
+    },
+    {
+      "answers": [
+        {
+          "detail": null,
+          "seconds": 0.554621576,
+          "steps": 1,
+          "verdict": "holds"
+        },
+        {
+          "commands": [
+            "borrowInner h=Two",
+            "useView h=Two"
+          ],
+          "depth": 2,
+          "seconds": 0.451246858,
+          "steps": 2,
+          "verdict": "violated"
+        }
+      ],
+      "broken": true,
+      "config": "withoutViewEscapes"
+    },
+    {
+      "answers": [
+        {
+          "detail": null,
+          "seconds": 0.553716979,
+          "steps": 1,
+          "verdict": "holds"
+        },
+        {
+          "detail": null,
+          "seconds": 1.157447424,
+          "steps": 2,
+          "verdict": "holds"
+        },
+        {
+          "commands": [
+            "borrowEither h=W",
+            "write x=A",
+            "useView h=W"
+          ],
+          "depth": 3,
+          "seconds": 0.551619904,
+          "steps": 3,
+          "verdict": "violated"
+        }
+      ],
+      "broken": true,
+      "config": "dropsElse"
+    },
+    {
+      "answers": [
+        {
+          "detail": null,
+          "seconds": 0.503846661,
+          "steps": 1,
+          "verdict": "holds"
+        },
+        {
+          "detail": null,
+          "seconds": 1.206126218,
+          "steps": 2,
+          "verdict": "holds"
+        },
+        {
+          "detail": null,
+          "seconds": 2.307300406,
+          "steps": 3,
+          "verdict": "holds"
+        },
+        {
+          "commands": [
+            "borrow h=V x=A",
+            "write x=A",
+            "borrowMaybe h=V x=S",
+            "useView h=V"
+          ],
+          "depth": 4,
+          "seconds": 0.705172335,
+          "steps": 4,
+          "verdict": "violated"
+        }
+      ],
+      "broken": true,
+      "config": "overwritesOnBranch"
+    },
+    {
+      "answers": [
+        {
+          "detail": null,
+          "seconds": 0.551520289,
+          "steps": 1,
+          "verdict": "holds"
+        },
+        {
+          "detail": null,
+          "seconds": 1.208610253,
+          "steps": 2,
+          "verdict": "holds"
+        },
+        {
+          "commands": [
+            "borrow h=W x=B",
+            "touchB",
+            "useView h=W"
+          ],
+          "depth": 3,
+          "seconds": 0.551559051,
+          "steps": 3,
+          "verdict": "violated"
+        }
+      ],
+      "broken": true,
+      "config": "omitsCallWrite"
+    },
+    {
+      "answers": [
+        {
+          "detail": null,
+          "seconds": 0.504078331,
+          "steps": 1,
+          "verdict": "holds"
+        },
+        {
+          "detail": null,
+          "seconds": 1.103166758,
+          "steps": 2,
+          "verdict": "holds"
+        },
+        {
+          "detail": null,
+          "seconds": 2.658972533,
+          "steps": 3,
+          "verdict": "holds"
+        },
+        {
+          "commands": [
+            "borrow h=W x=B",
+            "rebind from=W to=V",
+            "take x=B",
+            "useView h=V"
+          ],
+          "depth": 4,
+          "seconds": 1.910502239,
+          "steps": 4,
+          "verdict": "violated"
+        }
+      ],
+      "broken": true,
+      "config": "rebindForgets"
+    },
+    {
+      "answers": [
+        {
+          "detail": null,
+          "seconds": 0.55142142,
+          "steps": 1,
+          "verdict": "holds"
+        },
+        {
+          "detail": null,
+          "seconds": 1.156155839,
+          "steps": 2,
+          "verdict": "holds"
+        },
+        {
+          "detail": null,
+          "seconds": 2.358325733,
+          "steps": 3,
+          "verdict": "holds"
+        },
+        {
+          "commands": [
+            "enterLoop run=true",
+            "nextTurn stay=true",
+            "take x=B",
+            "borrow h=Two x=B"
+          ],
+          "depth": 4,
+          "seconds": 2.007730285,
+          "steps": 4,
+          "verdict": "violated"
+        }
+      ],
+      "broken": true,
+      "config": "oneTurn"
+    },
+    {
+      "answers": [
+        {
+          "detail": null,
+          "seconds": 0.454872996,
+          "steps": 1,
+          "verdict": "holds"
+        },
+        {
+          "detail": null,
+          "seconds": 1.355437941,
+          "steps": 2,
+          "verdict": "holds"
+        },
+        {
+          "detail": null,
+          "seconds": 2.809885345,
+          "steps": 3,
+          "verdict": "holds"
+        },
+        {
+          "detail": null,
+          "seconds": 9.137394676,
+          "steps": 4,
+          "verdict": "holds"
+        },
+        {
+          "detail": null,
+          "seconds": 84.307852624,
+          "steps": 5,
+          "verdict": "unknown"
+        }
+      ],
+      "broken": true,
+      "config": "forgetsZeroTurns"
+    },
+    {
+      "answers": [
+        {
+          "detail": null,
+          "seconds": 0.553792135,
+          "steps": 1,
+          "verdict": "holds"
+        },
+        {
+          "detail": null,
+          "seconds": 1.154900999,
+          "steps": 2,
+          "verdict": "holds"
+        },
+        {
+          "detail": null,
+          "seconds": 2.658725603,
+          "steps": 3,
+          "verdict": "holds"
+        },
+        {
+          "commands": [
+            "enterLoop run=true",
+            "borrowTurn h=W",
+            "nextTurn stay=true",
+            "useView h=W"
+          ],
+          "depth": 4,
+          "seconds": 0.754878205,
+          "steps": 4,
+          "verdict": "violated"
+        }
+      ],
+      "broken": true,
+      "config": "turnLives"
+    },
+    {
+      "answers": [
+        {
+          "detail": null,
+          "seconds": 0.503649189,
+          "steps": 1,
+          "verdict": "holds"
+        },
+        {
+          "commands": [
+            "borrowInner h=One",
+            "useView h=One"
+          ],
+          "depth": 2,
+          "seconds": 0.453390878,
+          "steps": 2,
+          "verdict": "violated"
+        }
+      ],
+      "broken": true,
+      "config": "fieldForgets"
+    },
+    {
+      "answers": [
+        {
+          "detail": null,
+          "seconds": 0.554752835,
+          "steps": 1,
+          "verdict": "holds"
+        },
+        {
+          "detail": null,
+          "seconds": 1.205183573,
+          "steps": 2,
+          "verdict": "holds"
+        },
+        {
+          "detail": null,
+          "seconds": 2.4582471,
+          "steps": 3,
+          "verdict": "holds"
+        },
+        {
+          "commands": [
+            "borrow h=One x=A",
+            "passKeep",
+            "take x=A",
+            "takeKeep"
+          ],
+          "depth": 4,
+          "seconds": 1.70642644,
+          "steps": 4,
+          "verdict": "violated"
+        }
+      ],
+      "broken": true,
+      "config": "keepForgets"
+    },
+    {
+      "answers": [
+        {
+          "detail": null,
+          "seconds": 0.55140356,
+          "steps": 1,
+          "verdict": "holds"
+        },
+        {
+          "detail": null,
+          "seconds": 1.205083172,
+          "steps": 2,
+          "verdict": "holds"
+        },
+        {
+          "detail": null,
+          "seconds": 3.109924707,
+          "steps": 3,
+          "verdict": "holds"
+        },
+        {
+          "commands": [
+            "borrow h=W x=A",
+            "storeOne from=W",
+            "take x=A",
+            "useView h=One"
+          ],
+          "depth": 4,
+          "seconds": 1.402746487,
+          "steps": 4,
+          "verdict": "violated"
+        }
+      ],
+      "broken": true,
+      "config": "omitsStore"
+    },
+    {
+      "answers": [
+        {
+          "detail": null,
+          "seconds": 0.555286786,
+          "steps": 1,
+          "verdict": "holds"
+        },
+        {
+          "commands": [
+            "take x=S",
+            "borrow h=V x=S"
+          ],
+          "depth": 2,
+          "seconds": 0.453630952,
+          "steps": 2,
+          "verdict": "violated"
+        }
+      ],
+      "broken": true,
+      "config": "memory"
+    },
+    {
+      "answers": [
+        {
+          "detail": null,
+          "seconds": 2.758221201,
+          "steps": 3,
+          "verdict": "holds"
+        }
+      ],
+      "broken": false,
+      "config": "blood"
+    },
+    {
+      "answers": [
+        {
+          "detail": null,
+          "seconds": 2.95882887,
+          "steps": 3,
+          "verdict": "holds"
+        }
+      ],
+      "broken": false,
+      "config": "bystruct"
+    },
+    {
+      "answers": [
+        {
+          "detail": null,
+          "seconds": 2.607670831,
+          "steps": 3,
+          "verdict": "holds"
+        }
+      ],
+      "broken": false,
+      "config": "fieldwise"
+    },
+    {
+      "answers": [
+        {
+          "detail": null,
+          "seconds": 3.310597712,
+          "steps": 3,
+          "verdict": "holds"
+        }
+      ],
+      "broken": false,
+      "config": "withoutWholeMove"
+    },
+    {
+      "answers": [
+        {
+          "detail": null,
+          "seconds": 1.456379245,
+          "steps": 3,
+          "verdict": "holds"
+        }
+      ],
+      "broken": false,
+      "config": "straight"
+    }
+  ],
+  "question": "RefusedBeforeHazard",
+  "seconds": 101.384208094
+}

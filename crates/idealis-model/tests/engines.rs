@@ -65,7 +65,7 @@ fn alloy_keeps_binary_arity_and_count_width_inside_conditionals() {
   entity Node
   entity Other
   entity Spare
-  invariant I { (if { #Node > 0 } then Node else none) = Node }
+  invariant I { (if { #(Node -> Other) > 0 } then Node else none) = Node }
   scope Node = 7, Other = 7, Spare = 2, steps = 1
 }",
     )
@@ -416,8 +416,8 @@ fn malformed_enums_are_rejected() {
 }
 
 /// Review of #102 and plan 0099: a count reaches its sort's full size
-/// within the Alloy integer width; the Alloy
-/// bit width covers every atom in scope.
+/// within the Alloy integer width. The width covers what each counted set
+/// can hold, not every atom in scope.
 #[test]
 fn counts_across_signatures_do_not_wrap() {
     let model = idealis_model::parse(
@@ -448,10 +448,24 @@ fn counts_across_signatures_do_not_wrap() {
         );
         assert_eq!(sat(&model, &alloy, check), want, "{} SAT", check.name);
     }
+    let counted = |count: &str| {
+        idealis_model::parse(&format!(
+            "model Wide {{
+  entity A
+  entity B
+  entity C
+  invariant I {{ {count} > 0 }}
+  scope A = 6, B = 6, C = 6, steps = 1
+}}"
+        ))
+        .unwrap()
+    };
+    let narrow = counted("#A");
+    idealis_model::alloy_supports(&narrow).unwrap();
+    let alloy = ralloy::Model::parse(&idealis_model::to_alloy(&narrow)).unwrap();
+    assert_eq!(sat(&narrow, &alloy, &narrow.checks[0]), "holds");
     // Explicit exploration can still check counts when the Alloy width is insufficient.
-    let wide = idealis_model::parse(
-        "model Wide {\n  entity A\n  entity B\n  entity C\n  invariant I { #A > 0 }\n  scope A = 6, B = 6, C = 6, steps = 1\n}",
-    ).unwrap();
+    let wide = counted("#(A -> B)");
     assert!(
         idealis_model::alloy_supports(&wide)
             .unwrap_err()

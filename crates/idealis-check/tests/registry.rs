@@ -392,7 +392,7 @@ fn sat_answers_a_model_with_nine_relations() {
 #[test]
 fn sat_preflight_matches_the_generated_alloy_at_all_declaration_boundaries() {
     let cases = [
-        ("signatures", 13, "{enums}"),
+        ("signatures", 61, ""),
         ("fields", 32, "enum S = Atom"),
         ("predicates and assertions", 128, "enum S = Atom"),
         ("commands", 63, "enum S = Atom"),
@@ -402,21 +402,16 @@ fn sat_preflight_matches_the_generated_alloy_at_all_declaration_boundaries() {
             let mut text = format!("model Capacity {{ {prefix}\n");
             match resource {
                 "signatures" => {
-                    let members = |range: std::ops::Range<usize>| {
-                        range
-                            .map(|index| format!("Member{index}"))
-                            .collect::<Vec<_>>()
-                            .join(" | ")
-                    };
-                    text = text.replace(
-                        "{enums}",
-                        &format!(
-                            "enum S = {}
-enum Other = {}",
-                            members(0..7),
-                            members(7..count)
-                        ),
-                    );
+                    // World is one more. An enum of one member is two
+                    // signatures and one atom, so the universe has room.
+                    let pairs = count / 2 - 1;
+                    for index in 0..pairs {
+                        text.push_str(&format!("enum E{index} = Member{index}\n"));
+                    }
+                    let members: Vec<_> = (pairs..count - pairs - 1)
+                        .map(|index| format!("Member{index}"))
+                        .collect();
+                    text.push_str(&format!("enum S = {}\n", members.join(" | ")));
                 }
                 "fields" => {
                     for index in 0..count {
@@ -480,7 +475,7 @@ fn sat_capacity_excludes_transition_commands_omitted_by_the_lowering() {
     let mut source =
         "model Capacity { entity S entity T entity U invariant Safe { some S }".to_owned();
     for index in 0..64 {
-        source.push_str(&format!(" transition Count{index} {{ #S > 0 }}"));
+        source.push_str(&format!(" transition Count{index} {{ #(S -> T) > 0 }}"));
     }
     source.push_str(" scope S = 6, T = 6, U = 6, steps = 2 }");
     let model = idealis_model::parse(&source).unwrap();

@@ -78,7 +78,7 @@ impl Expression {
             Self::Bits(term) => {
                 let mut bits = term.evaluate(env);
                 let next = || {
-                    let bit = bits & bits.wrapping_neg();
+                    let bit = bits.isolate_lowest_one();
                     bits ^= bit;
                     (bit != 0).then_some(Item::Code(bit))
                 };

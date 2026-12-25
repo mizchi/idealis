@@ -134,7 +134,7 @@ fn a_wide_transition_count_does_not_disable_state_checks() {
   init { no values }
   behavior fill() { update { values = A } }
   invariant WithinA { values in A }
-  transition Nonempty on fill { #after(values) > 0 }
+  transition Nonempty on fill { #(after(values) -> B) > 0 }
   scope A = 7, B = 7, C = 2, steps = 3
 }",
     )

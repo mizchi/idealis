@@ -216,30 +216,63 @@ fn temporal_instances_are_lassos() {
     assert!(static_instance.trace.is_empty() && static_instance.back.is_none());
 }
 
-/// The parser admits 16 signatures; with Int and String the type masks need
-/// 18 bits (found by rmodel's enums in plan 0094, which overflowed u16).
+/// The parser admits 62 signatures; with Int and String the type masks need
+/// 64 bits (rmodel's enums in plan 0094 overflowed the u16 of 16).
 #[test]
-fn sixteen_signatures_type_check() {
-    let sigs: Vec<String> = (0..16).map(|index| format!("sig S{index} {{}}")).collect();
+fn sixty_two_signatures_type_check() {
+    let model = |count: usize, body: &str| {
+        let sigs: Vec<String> = (0..count).map(|i| format!("sig S{i} {{}}")).collect();
+        format!("{}\nrun {{ {body} }} for 1 but 0 Int", sigs.join("\n"))
+    };
+    let status = |count: usize, body: &str| {
+        Model::parse(&model(count, body))
+            .unwrap()
+            .analyze(0, 5_000_000)
+            .unwrap()
+            .status
+    };
+    for count in [16, 17, 30, 31, 32, 33, 61, 62] {
+        let (last, before) = (count - 1, count - 2);
+        assert_eq!(
+            status(count, &format!("some S{last} and no S0 & S{last}")),
+            Status::Instance,
+            "{count}"
+        );
+        // The intersection of two unrelated signatures is still empty.
+        assert_eq!(
+            status(count, &format!("some S{before} & S{last}")),
+            Status::NoInstance,
+            "{count}"
+        );
+        assert_eq!(
+            status(count, &format!("S{last} in univ and some S{last} <: iden")),
+            Status::Instance,
+            "{count}"
+        );
+    }
+    assert_eq!(
+        Model::parse(&model(63, "some S0")).err().unwrap().message,
+        "Alloy declaration limit: 63 signatures exceed the limit of 62"
+    );
+}
+
+/// The type of a name is read from its signature's bit, so a field that two
+/// signatures declare is picked by the one a join names, however late the
+/// signatures are declared.
+#[test]
+fn late_signatures_pick_an_overloaded_field() {
+    let padding: Vec<String> = (0..58).map(|i| format!("one sig P{i} {{}}")).collect();
     let source = format!(
-        "{}\nrun {{ some S15 and no S0 & S15 }} for 1",
-        sigs.join("\n")
+        "{}
+         sig A {{ f: one C }} sig B {{ f: one D }} sig C {{}} sig D {{}}
+         check {{ all a: A | a.f in C }} for 1 but 0 Int
+         run {{ some a: A | a.f in D }} for 1 but 0 Int",
+        padding.join("\n")
     );
     let model = Model::parse(&source).unwrap();
-    assert_eq!(
-        model.analyze(0, 1_000_000).unwrap().status,
-        Status::Instance
-    );
-    // A join of two unrelated signatures is still recognized as one.
-    let joined = format!("{}\nrun {{ some S14 & S15 }} for 1", sigs.join("\n"));
-    assert_eq!(
-        Model::parse(&joined)
-            .unwrap()
-            .analyze(0, 1_000_000)
-            .unwrap()
-            .status,
-        Status::NoInstance
-    );
+    let status = |command| model.analyze(command, 5_000_000).unwrap().status;
+    assert_eq!(status(0), Status::NoCounterexample);
+    assert_eq!(status(1), Status::NoInstance);
 }
 
 /// Review of #102: `for N steps` alone keeps Alloy's default scope of 3.

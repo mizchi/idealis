@@ -42,10 +42,9 @@
 | 割り算と余り（`/`・`%`）                                | `division`            |
 | 範囲の`entity`（`entity X = lo..hi`）                   | `range-sorts`         |
 | `fold`                                                  | `fold`                |
-| `select`（集合の内包）                                  | `select`              |
 | 空でないと示されていない `choose`、sort からの `choose` | `choose-may-be-empty` |
 
-ほかに、Alloy の宣言数・原子と tuple の数・整数の幅の上限を超えるモデルにも答えません（`size`）。
+ほかに、Alloy の宣言数・原子と tuple の数・整数の幅の上限を超えるモデルにも答えません（`size`）。enum の値は1つずつ宣言に数え、`entity`・enum・整数の原子は合わせて63個までです。
 
 整数は断片に入ります。ralloy の整数の幅に収まる範囲で下ろします。
 
