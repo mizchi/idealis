@@ -476,3 +476,83 @@ fn a_range_within_another_reads_its_rows() {
     )
     .unwrap();
 }
+
+/// A pair written with a number adds the row of that number only (#436).
+#[test]
+fn a_number_other_than_an_added_one_is_refused() {
+    let not_five = "4 is outside entity Slot = 1..3 and is not 5, so no row has this key";
+    for (formula, expected) in [
+        ("4.(held + 5 -> Tea) != Tea", not_five),
+        ("no 4.(held + 5 -> Tea)", not_five),
+        ("4.(held ++ 5 -> Tea) != Tea", not_five),
+        ("4.(5 -> Tea + held) != Tea", not_five),
+        ("4.(held + 5 -> Tea - 1 -> Tea) != Tea", not_five),
+        ("4.(if { n = 0 } then held else 5 -> Tea) != Tea", not_five),
+        ("no withoutKeys(held + 5 -> Tea, 4)", not_five),
+        ("{4, 5}.(held + 5 -> Tea) = {Tea}", not_five),
+        // A number between the ends of a range of keys.
+        ("(1..5).(held + 5 -> Tea) = {Tea}", not_five),
+        ("(2..5).(held + 5 -> Tea) = {Tea}", not_five),
+        // One within the range says nothing.
+        (
+            "4.(held + 1 -> Tea) != Tea",
+            "4 is outside entity Slot = 1..3, so no row has this key",
+        ),
+        (
+            "4.(held + {5, 1, 7} -> Tea + 6 -> Rice) != Tea",
+            "4 is outside entity Slot = 1..3 and is not 5, 6 or 7, so",
+        ),
+        (
+            "4.(held + (5..7) -> Tea) != Tea",
+            "4 is outside entity Slot = 1..3 and is not in 5..7, so",
+        ),
+        (
+            "4.(held + (5..7) -> Tea + 9 -> Tea) != Tea",
+            "4 is outside entity Slot = 1..3 and is not 9 or in 5..7, so",
+        ),
+        (
+            "8.(held + (5..7) -> Tea + 9 -> Tea) != Tea",
+            "8 is outside entity Slot = 1..3 and is not 9 or in 5..7, so",
+        ),
+        (
+            "(5..9).(held + (5..7) -> Tea + 9 -> Tea) = {Tea}",
+            "8 is outside entity Slot = 1..3 and is not 9 or in 5..7, so",
+        ),
+        ("4.(held & 5 -> Tea) != Tea", not_five),
+        (
+            "4.((held + 5 -> Tea) & (held + 4 -> Tea)) != Tea",
+            "4 is outside entity Slot = 1..3",
+        ),
+    ] {
+        refused(&format!("invariant I {{ {formula} }}"), expected);
+    }
+    for rest in [
+        "derive more = held + 5 -> Tea invariant I { 4.more != Tea }",
+        "behavior b(s: Slot) { guard { no 4.(s -> Tea + 5 -> Tea) } update { n = 1 } }",
+        "behavior b() { update { spare[1] = 4.(spare + 5 -> Tea) } }",
+    ] {
+        refused(rest, not_five);
+    }
+    for formula in [
+        "5.(held + 5 -> Tea) = Tea",
+        "(1..4).(held + 4 -> Tea) = {Tea}",
+        "(1..5).(held + {4, 5} -> Tea) = {Tea}",
+        "6.(held + (5..7) -> Tea) = Tea",
+        // Another value may be this number.
+        "no 4.(held + n -> Tea)",
+        "no 4.(held + {n, 5} -> Tea)",
+        "no 4.(held + (2 + 3) -> Tea)",
+        "no 4.(held + (n..5) -> Tea)",
+        // No relation with the keys of a range sort gives a row.
+        "4.(5 -> Tea) != Tea",
+        "4.(5 -> Tea - held) != Tea",
+        "no (4..1).(held + 5 -> Tea)",
+    ] {
+        accepted(&format!("invariant I {{ {formula} }}"));
+    }
+    let message = parse_with(RANGES, "invariant I { no 8.(held + wide + 9 -> Tea) }").unwrap_err();
+    assert!(
+        message.contains("8 is outside entity Slot = 1..3 and entity Wide = 1..5 and is not 9, so"),
+        "{message}"
+    );
+}

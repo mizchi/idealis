@@ -5650,6 +5650,16 @@ enum RowKeys<'e> {
     In(&'e Expr),
 }
 
+/// What the parts of a relation say of a number as a key (#436).
+struct Lacking {
+    /// No row has it.
+    missing: bool,
+    /// The range sorts without it that key the relations giving the rows.
+    sorts: Vec<String>,
+    /// The numbers written in pairs, each as the ends of a range.
+    numbers: Vec<(i64, i64)>,
+}
+
 /// What is known of the values a relation holds for a key (#387).
 struct Rows {
     /// Every key of this sort has a value.
@@ -6690,43 +6700,93 @@ impl Checker<'_> {
             return Ok(());
         }
         self.written_keys(key, from)?;
-        let mut numbers = Vec::new();
+        let mut keys = Vec::new();
         if self.model.is_integer_sort(from) {
-            Self::written_numbers(key, &mut numbers);
+            Self::written_numbers(key, &mut keys);
         }
-        for number in numbers {
-            let excludes = |sort: &str| {
-                (self.model.range_bounds(sort))
-                    .is_some_and(|(low, high)| !(low..=high).contains(&number))
-            };
-            // The range sorts of the relations that give rows.
-            let mut sorts: Vec<String> = Vec::new();
-            let missing = self.every_key(relation, bound, &mut |checker, keys| {
-                let (sort, missing) = match keys {
-                    RowKeys::Of(from) => {
-                        let missing = excludes(&from);
-                        (Some(from), missing)
-                    }
-                    RowKeys::In(keys) => (
-                        checker.sort_of(keys, bound),
-                        (self.model.ranges.iter()).any(|range| {
-                            excludes(&range.name) && checker.inside(keys, &range.name, bound)
-                        }),
-                    ),
-                };
-                if let Some(sort) = sort
-                    && excludes(&sort)
-                    && !sorts.contains(&sort)
-                {
-                    sorts.push(sort);
+        for (first, last) in keys {
+            let mut parts = self.keys_lacking(relation, first, bound);
+            // Going up from `first`, a number that has no row after one that
+            // may have it comes just after the last number of a part (#436).
+            let ranges = (self.model.ranges.iter())
+                .filter_map(|range| Some(self.model.range_bounds(&range.name)?.1));
+            let ends: BTreeSet<i64> = (parts.numbers.iter().map(|(_, end)| *end).chain(ranges))
+                .filter(|end| (first..last).contains(end))
+                .collect();
+            let mut number = first;
+            for end in ends {
+                if parts.missing && !parts.sorts.is_empty() {
+                    break;
                 }
-                missing
-            });
-            if missing && !sorts.is_empty() {
-                return Err(self.no_such_key(number, &sorts));
+                number = end + 1;
+                parts = self.keys_lacking(relation, number, bound);
+            }
+            if parts.missing && !parts.sorts.is_empty() {
+                return Err(self.no_such_key(number, &parts));
             }
         }
         Ok(())
+    }
+    /// Whether no row of a relation has the number for its key, and what the
+    /// parts of the relation say of it (#436).
+    fn keys_lacking(&self, relation: &Expr, number: i64, bound: &Bound) -> Lacking {
+        let excludes = |sort: &str| {
+            (self.model.range_bounds(sort))
+                .is_some_and(|(low, high)| !(low..=high).contains(&number))
+        };
+        let mut sorts: Vec<String> = Vec::new();
+        let mut numbers = Vec::new();
+        let missing = self.every_key(relation, bound, &mut |checker, keys| {
+            let (sort, missing) = match keys {
+                RowKeys::Of(from) => {
+                    let missing = excludes(&from);
+                    (Some(from), missing)
+                }
+                RowKeys::In(keys) => (
+                    checker.sort_of(keys, bound),
+                    checker.lacks(keys, number, bound, &mut numbers),
+                ),
+            };
+            if let Some(sort) = sort
+                && excludes(&sort)
+                && !sorts.contains(&sort)
+            {
+                sorts.push(sort);
+            }
+            missing
+        });
+        Lacking {
+            missing,
+            sorts,
+            numbers,
+        }
+    }
+    /// Whether a set is known not to hold a number: by the numbers written
+    /// in it, which it adds to `numbers`, or by a range sort it lies in. A
+    /// computed value may be any number.
+    fn lacks(&self, set: &Expr, number: i64, bound: &Bound, numbers: &mut Vec<(i64, i64)>) -> bool {
+        match set {
+            Expr::None => true,
+            Expr::Literal(value) => {
+                numbers.push((*value, *value));
+                *value != number
+            }
+            Expr::Range(low, high)
+                if let (Expr::Literal(first), Expr::Literal(last)) = (&**low, &**high) =>
+            {
+                numbers.push((*first, *last));
+                !(first..=last).contains(&&number)
+            }
+            Expr::If(_, left, right)
+            | Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) => {
+                self.lacks(left, number, bound, numbers) & self.lacks(right, number, bound, numbers)
+            }
+            _ => self.model.ranges.iter().any(|range| {
+                (self.model.range_bounds(&range.name))
+                    .is_some_and(|(low, high)| !(low..=high).contains(&number))
+                    && self.inside(set, &range.name, bound)
+            }),
+        }
     }
     /// Refuses the numbers written in a key that are outside a range sort.
     fn written_keys(&self, key: &Expr, sort: &str) -> Result<(), Error> {
@@ -6751,23 +6811,30 @@ impl Checker<'_> {
         };
         let mut numbers = Vec::new();
         Self::written_numbers(key, &mut numbers);
-        match numbers
-            .iter()
-            .find(|number| !(low..=high).contains(*number))
-        {
-            Some(number) => Err(self.no_such_key(*number, &[sort.to_owned()])),
+        let outside = (numbers.into_iter())
+            .flat_map(|(first, last)| [first, last])
+            .find(|number| !(low..=high).contains(number));
+        match outside {
+            Some(number) => Err(self.no_such_key(
+                number,
+                &Lacking {
+                    missing: true,
+                    sorts: vec![sort.to_owned()],
+                    numbers: Vec::new(),
+                },
+            )),
             None => Ok(()),
         }
     }
-    /// The numbers written in a set of integers: of a range, its ends.
-    fn written_numbers(set: &Expr, numbers: &mut Vec<i64>) {
+    /// The numbers written in a set of integers, each as the ends of a range.
+    fn written_numbers(set: &Expr, numbers: &mut Vec<(i64, i64)>) {
         match set {
-            Expr::Literal(value) => numbers.push(*value),
+            Expr::Literal(value) => numbers.push((*value, *value)),
             Expr::Range(low, high) => {
                 if let (Expr::Literal(first), Expr::Literal(last)) = (&**low, &**high)
                     && first <= last
                 {
-                    numbers.extend([*first, *last]);
+                    numbers.push((*first, *last));
                 }
             }
             Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) => {
@@ -6777,17 +6844,45 @@ impl Checker<'_> {
             _ => {}
         }
     }
-    /// Why no row has a number for its key: it is outside these range sorts.
-    fn no_such_key(&self, number: i64, sorts: &[String]) -> Error {
-        let ranges: Vec<String> = (sorts.iter())
+    /// Why no row has a number for its key: it is outside the range sorts of
+    /// the relations that give the rows, and is none of the numbers that
+    /// pairs add to them.
+    fn no_such_key(&self, number: i64, parts: &Lacking) -> Error {
+        let ranges: Vec<(&String, i64, i64)> = (parts.sorts.iter())
             .filter_map(|sort| {
                 let (low, high) = self.model.range_bounds(sort)?;
-                Some(format!("entity {sort} = {low}..{high}"))
+                Some((sort, low, high))
             })
             .collect();
+        let outside: Vec<String> = (ranges.iter())
+            .map(|(sort, low, high)| format!("entity {sort} = {low}..{high}"))
+            .collect();
+        // Single numbers first; one within a range sort says nothing more.
+        let added: BTreeSet<(bool, i64, i64)> = (parts.numbers.iter())
+            .filter(|(first, last)| first <= last && !(first..=last).contains(&&number))
+            .filter(|(first, last)| {
+                !(ranges.iter()).any(|(_, low, high)| low <= first && last <= high)
+            })
+            .map(|(first, last)| (first != last, *first, *last))
+            .collect();
+        let mut added: Vec<String> = (added.into_iter())
+            .map(|(range, first, last)| match range {
+                true => format!("in {first}..{last}"),
+                false => first.to_string(),
+            })
+            .collect();
+        if added.len() > 5 {
+            added.truncate(4);
+            added.push("another added key".into());
+        }
+        let added = match added.split_last() {
+            Some((last, [])) => format!(" and is not {last}"),
+            Some((last, others)) => format!(" and is not {} or {last}", others.join(", ")),
+            None => String::new(),
+        };
         Error::kind(format!(
-            "{number} is outside {}, so no row has this key",
-            ranges.join(" and ")
+            "{number} is outside {}{added}, so no row has this key",
+            outside.join(" and ")
         ))
     }
     /// Whether an integer fixed before any state is one of a range sort.
