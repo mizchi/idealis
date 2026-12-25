@@ -143,10 +143,10 @@ fn an_integer_that_may_be_missing_needs_a_check() {
             "#kinds = 1.some_r",
             "This value may be empty. Check presence",
         ),
-        ("4.r != 0", "the key may be outside Slot"),
-        ("0 = 4.r", "the key may be outside Slot"),
+        ("4.r != 0", "4 is outside entity Slot = 1..3"),
+        ("0 = 4.r", "4 is outside entity Slot = 1..3"),
         ("0 != n.r", "the key may be outside Slot"),
-        ("4.box.size = 0", "This value may be empty"),
+        ("0 = n.box.size", "This value may be empty"),
     ] {
         let message = parse(formula).unwrap_err();
         assert!(message.contains(expected), "{formula}: {message}");

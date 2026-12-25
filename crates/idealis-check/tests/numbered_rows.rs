@@ -294,6 +294,11 @@ fn a_wider_scope_keeps_the_answers_of_a_record_row() {
 #[test]
 fn a_row_outside_the_range_of_the_keys_breaks_the_declaration() {
     let slot = "Slot { left: 1, held: 0, kept: 0 }";
+    // A key is written as a number outside the ends only where a config pins
+    // them (#433).
+    let pinned = "rel last: one Nat
+  entity Place = 1..last
+  config two { last = 2 }";
     for (name, update, listed) in [
         (
             "inside",
@@ -330,7 +335,7 @@ fn a_row_outside_the_range_of_the_keys_breaks_the_declaration() {
             for high in [3, 4] {
                 agree(
                     &format!("{name}-{mult}-{high}"),
-                    &slots("entity Place = 1..2", mult, &update, high),
+                    &slots(pinned, mult, &update, high),
                     &[listed],
                 );
             }

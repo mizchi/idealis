@@ -624,10 +624,10 @@ fn a_stored_key_outside_its_range_is_not_lost() {
 /// step changes, as a key with a name does.
 #[test]
 fn a_key_written_as_an_integer_reads_the_row_after_the_step() {
-    let read = |last: &str| {
+    let read = |ends: &str, last: &str| {
         format!(
             "model Read {{
-  entity Place = 1..3
+  {ends}
   var count: Place -> one Nat
   var last: lone Nat
   init {{ count = Place -> 1, no last }}
@@ -635,16 +635,29 @@ fn a_key_written_as_an_integer_reads_the_row_after_the_step() {
   behavior look(from: Place) includes take(from) {{ update {{ last = {last} }} }}
   invariant Read {{ some last implies last <= 1 }}
   reachable Zero {{ last = 0 }}
-  reachable One {{ last = 1 and 1.count = 0 }}
-  reachable Stale {{ last = 1 and 2.count = 0 }}
+  reachable One {{ last = 1 and some 1.count and 1.count = 0 }}
+  reachable Stale {{ last = 1 and some 2.count and 2.count = 0 }}
   scope Int = 0..4
 }}\n"
         )
     };
+    let fixed = "entity Place = 1..3";
     agree(
         "literal-key",
-        &read("2.(count')"),
-        Some(&read("if { from = 2 } then 2.count - 1 else 2.count")),
+        &read(fixed, "2.(count')"),
+        Some(&read(
+            fixed,
+            "if { from = 2 } then 2.count - 1 else 2.count",
+        )),
     );
-    agree("literal-outside", &read("4.(count')"), Some(&read("none")));
+    // A key is written as a number outside the ends only where a config pins
+    // them (#433).
+    let pinned = "rel top: one Nat
+  entity Place = 1..top
+  config three { top = 3 }";
+    agree(
+        "literal-outside",
+        &read(pinned, "4.(count')"),
+        Some(&read(pinned, "none")),
+    );
 }

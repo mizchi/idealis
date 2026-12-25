@@ -71,6 +71,20 @@ pub enum SetOp {
     Divide,
     Remainder,
 }
+impl SetOp {
+    /// The arithmetic that `.ideal` writes with the same sign, which the
+    /// checker puts in its place between integers.
+    fn between_integers(self) -> Option<Arith> {
+        match self {
+            Self::Union => Some(Arith::Add),
+            Self::Difference => Some(Arith::Sub),
+            Self::Multiply => Some(Arith::Mul),
+            Self::Divide => Some(Arith::Div),
+            Self::Remainder => Some(Arith::Mod),
+            _ => None,
+        }
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Arith {
     Add,
@@ -1156,6 +1170,14 @@ impl Model {
         match expression {
             Expr::Literal(value) => Some(*value),
             Expr::Arith(op, left, right) => {
+                let left = self.fixed_integer(left, depth + 1)?;
+                let right = self.fixed_integer(right, depth + 1)?;
+                op.apply(left, right)
+            }
+            // The source before its types are checked, as for the ends of a
+            // range sort while the rest of the model is (#433).
+            Expr::Binary(op, left, right) => {
+                let op = op.between_integers()?;
                 let left = self.fixed_integer(left, depth + 1)?;
                 let right = self.fixed_integer(right, depth + 1)?;
                 op.apply(left, right)
@@ -5686,6 +5708,9 @@ struct Checker<'a> {
     /// state variable that an included update assigns (#312).
     primed: bool,
     source_calls: bool,
+    /// Checking a source as it is written: not the same model again with the
+    /// pins of a config, nor an IR.
+    written: bool,
     sigs: &'a BTreeSet<&'a str>,
     singletons: Vec<Expr>,
     /// Values of a variant with a case they are known not to have (#396).
@@ -6569,6 +6594,48 @@ impl Checker<'_> {
                 if includes::holds(std::slice::from_ref(value), set)
                     && self.inside(domain, sort, bound))
         })
+    }
+    /// Refuses a key written as a number outside its range sort (#433): the
+    /// row it reads or removes is never there. A number that a call puts in
+    /// a derive is not written as a key. Nor is a key looked at again with
+    /// the ends that a config pins: another config may have its row.
+    fn written_keys(&self, key: &Expr, sort: &str) -> Result<(), Error> {
+        if !self.written || self.expanded_binders.is_some() {
+            return Ok(());
+        }
+        match key {
+            Expr::Literal(value) => match self.model.range_bounds(sort) {
+                Some((low, high)) if !(low..=high).contains(value) => Err(Error::kind(format!(
+                    "{value} is outside entity {sort} = {low}..{high}, so no row has this key"
+                ))),
+                _ => Ok(()),
+            },
+            Expr::Range(low, high) => match (&**low, &**high) {
+                (Expr::Literal(first), Expr::Literal(last)) if first <= last => {
+                    self.written_keys(low, sort)?;
+                    self.written_keys(high, sort)
+                }
+                _ => Ok(()),
+            },
+            Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) => {
+                self.written_keys(left, sort)?;
+                self.written_keys(right, sort)
+            }
+            Expr::Record(name, values) => {
+                let Some(record) = self.model.record(name) else {
+                    return Ok(());
+                };
+                for ((field, sort), value) in record.fields.iter().zip(values) {
+                    self.written_keys(value, sort)
+                        .map_err(|error| match value {
+                            Expr::Record(..) => error,
+                            _ => Error::kind(format!("{field}: {}", error.message)),
+                        })?;
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
     }
     /// Whether an integer fixed before any state is one of a range sort.
     fn fixed_inside(&self, value: &Expr, sort: &str) -> bool {
@@ -8117,14 +8184,7 @@ impl Checker<'_> {
                 };
                 // `+`, `-`, `*`, `/` and `%` between integers are arithmetic
                 // (plan 0103, #384).
-                let arith = match operator {
-                    SetOp::Union => Some(Arith::Add),
-                    SetOp::Difference => Some(Arith::Sub),
-                    SetOp::Multiply => Some(Arith::Mul),
-                    SetOp::Divide => Some(Arith::Div),
-                    SetOp::Remainder => Some(Arith::Mod),
-                    _ => None,
-                };
+                let arith = operator.between_integers();
                 // A range on either side is a set: `(0..2) + 5` is a union
                 // and `(0..5) - 3` a difference (#267).
                 let ranged = [&left_expression, &right_expression]
@@ -8153,6 +8213,7 @@ impl Checker<'_> {
                     SetOp::WithoutKeys => match left {
                         Type::Pair(from, to) => {
                             self.same(Type::Set(from.clone()), right, "withoutKeys")?;
+                            self.written_keys(right_expression, &from)?;
                             Type::Pair(from, to)
                         }
                         Type::Any if matches!(right, Type::Set(_) | Type::Any) => Type::Any,
@@ -8186,6 +8247,7 @@ impl Checker<'_> {
                                 if !self.compatible(&a, &b) {
                                     return mismatch(&a, &b);
                                 }
+                                self.written_keys(left_expression, &b)?;
                                 Type::Set(c)
                             }
                             (Type::Pair(a, b), Type::Set(c)) => {
@@ -10014,6 +10076,7 @@ pub fn transition_predicate(
         transition: true,
         primed: false,
         source_calls: true,
+        written: false,
         singletons: Vec::new(),
         ruled_out: Vec::new(),
         local_bindings: None,
@@ -10506,6 +10569,7 @@ fn check_in(
     state_reads: Option<&StateReads>,
     shared: &SharedMembers,
 ) -> Result<(), Error> {
+    let source = source_calls && !locations.named.is_empty();
     let definitions = std::mem::take(&mut target.derivations);
     let mut names = BTreeSet::new();
     for name in model
@@ -10786,6 +10850,7 @@ fn check_in(
         transition: false,
         primed: false,
         source_calls,
+        written: source,
         singletons: Vec::new(),
         ruled_out: Vec::new(),
         local_bindings: None,
@@ -11336,7 +11401,6 @@ fn check_in(
     // After the behaviors, whose checked results the transitions read. A
     // model that is checked again, for a config or from the IR, has them by
     // name in `named` alone; only the source has declarations to point at.
-    let source = source_calls && !locations.named.is_empty();
     let transition_checker = Checker {
         transition: true,
         ..checker.clone()

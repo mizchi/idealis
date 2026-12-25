@@ -45,7 +45,7 @@ fn a_key_that_may_lie_outside_the_domain_is_refused() {
         ("behavior a(q: Nat) { update { n = q.next + 1 } }", slot),
         ("behavior a(q: 0..3) { update { n = q.next + 1 } }", slot),
         ("behavior a() { update { n = (s + 1).next + 1 } }", slot),
-        ("behavior a() { update { n = 4.next + 1 } }", slot),
+        ("behavior a() { update { n = (3 + 1).next + 1 } }", slot),
         (
             "behavior a() { guard { n in 1..4 } update { n = n.next + 1 } }",
             slot,

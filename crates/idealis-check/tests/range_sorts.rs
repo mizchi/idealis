@@ -406,6 +406,17 @@ fn range_sorts_report_their_errors() {
             "at most 65536 consecutive integers",
         ),
         (
+            // A key written as a number has a row to read (#433).
+            "key",
+            "model M {\n  entity S = 1..3\n  var on: S -> lone Bool\n  init { no on }\n  invariant A { 4.on != true }\n  scope Int = 0..4\n}\n",
+            "5:17: Type: 4 is outside entity S = 1..3, so no row has this key",
+        ),
+        (
+            "row",
+            "model M {\n  entity S = 1..3\n  var on: S -> lone Bool\n  init { no on }\n  behavior b() {\n    update { on[4] = true }\n  }\n  scope Int = 0..4\n}\n",
+            "4 is outside entity S = 1..3, so no row has this key",
+        ),
+        (
             "bindings",
             "model M {\n  entity S = 1..2\n  var x: one S\n  init { x = 1 }\n  scope Int = 0..3\n}\n",
             "",
@@ -723,5 +734,97 @@ fn a_comparison_may_start_with_a_key_written_as_a_number() {
         let ir = idealis_check::ir::to_ir(&checked).unwrap();
         let read = idealis_check::ir::from_ir(&ir).unwrap();
         assert_eq!(idealis_check::ir::to_ir(&read).unwrap(), ir, "{new}");
+    }
+}
+
+/// A config may pin the ends so that a number has no row in it (#433): the
+/// formula asks with `some`, and the IR of each config is read again.
+#[test]
+fn a_config_may_leave_out_the_row_of_a_number() {
+    let model = |counted: &str, held: &str| {
+        format!(
+            "model Shelf {{
+  rel last: one Nat
+  entity Slot = 1..last
+  enum Item = Tea | Rice
+  var held: Slot -> one Item
+  var count: Slot -> one Nat
+  init {{ held = Slot -> Tea, count = Slot -> 0 }}
+  behavior put(to: Slot) {{ update {{ held[to] = Rice count[to] = 1 }} }}
+  invariant Counted {{ {counted} }}
+  invariant Held {{ {held} }}
+  config two {{ last = 2 }}
+  config three {{ last = 3 }}
+  scope Int = 0..3
+}}\n"
+        )
+    };
+    let numbered = model("some 3.count implies 3.count = 0", "3.held != Tea");
+    let written = report(&write("number-config", &numbered));
+    let quantified = report(&write(
+        "number-config-quantified",
+        &model(
+            "all s: Slot | s = 3 implies s.count = 0",
+            "all s: Slot | s = 3 implies s.held != Tea",
+        ),
+    ));
+    for config in ["two", "three"] {
+        for question in ["Counted", "Held"] {
+            let lines = outcomes(&written, config, question);
+            assert_eq!(
+                lines,
+                outcomes(&quantified, config, question),
+                "{config} {question}"
+            );
+            let expected = if config == "two" { "holds" } else { "violated" };
+            for checker in ["reference", "explicit", "rprob"] {
+                let line = verdict(&lines, checker);
+                assert!(
+                    line.starts_with(&format!("{checker} {expected} ")),
+                    "{config} {question}: {line}"
+                );
+            }
+        }
+        let model = idealis_model::parse(&numbered).unwrap();
+        let ir = idealis_check::ir::to_ir(&model.configured(config).unwrap()).unwrap();
+        let read = idealis_check::ir::from_ir(&ir).unwrap();
+        assert_eq!(idealis_check::ir::to_ir(&read).unwrap(), ir, "{config}");
+    }
+}
+
+/// Ends written with arithmetic are known where a key is checked, as
+/// numbers are (#433).
+#[test]
+fn ends_written_with_arithmetic_have_the_same_rows() {
+    let answered = |name: &str, ends: &str| {
+        let path = write(
+            name,
+            &format!(
+                "model Shelf {{
+  {ends}
+  var count: Slot -> one Nat
+  init {{ count = Slot -> 0 }}
+  behavior put(to: Slot) {{ update {{ count[to] = 1 }} }}
+  invariant Last {{ 3.count = 0 }}
+  scope Int = 0..4
+}}\n"
+            ),
+        );
+        answers(&path, "Last")
+    };
+    let expected = answered("ends-number", "entity Slot = 1..3");
+    assert!(verdict(&expected, "reference").starts_with("reference violated"));
+    for (name, ends) in [
+        ("ends-sum", "entity Slot = 1..2 + 1"),
+        (
+            "ends-derive",
+            "derive last = 4\n  entity Slot = 1..last - 1",
+        ),
+        (
+            "ends-fact",
+            "rel k: one Nat\n  fact { k = 2 * 2 }\n  entity Slot = 1..(k + 2) / 2",
+        ),
+    ] {
+        assert_eq!(answered(name, ends), expected, "{ends}");
     }
 }
