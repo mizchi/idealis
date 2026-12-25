@@ -25,7 +25,7 @@ const BASE: &str = "model Shelf {
     edge = Edge -> Tea, board = Cell -> Tea, no pins, no spots, n = 0
   }
   REST
-  scope Int = -4..4
+  scope Int = -4..9
 }\n";
 
 fn parse_with(slot: &str, rest: &str) -> Result<(), String> {
@@ -365,4 +365,114 @@ fn a_key_of_a_relation_built_with_pairs_has_a_row() {
             "the key may be outside Slot",
         );
     }
+}
+
+/// `Slot` and two more ranges: one that holds it, and one that meets it
+/// nowhere (#437).
+const RANGES: &str = "entity Slot = 1..3
+  entity Wide = 1..5
+  entity Far = 6..7
+  var wide: Wide -> one Item
+  var tally: Wide -> one Nat
+  var far: Far -> lone Item";
+
+#[test]
+fn a_number_in_no_range_of_a_union_is_refused() {
+    let both = "is outside entity Slot = 1..3 and entity Wide = 1..5, so no row has this key";
+    for (formula, expected) in [
+        ("6.(held + wide) != Tea", format!("6 {both}")),
+        ("6.(held ++ wide) != Tea", format!("6 {both}")),
+        ("no 0.(spare + held + wide)", format!("0 {both}")),
+        ("{4, 6}.(held + wide) = {Tea}", format!("6 {both}")),
+        ("(1..6).(held + wide) = {Tea}", format!("6 {both}")),
+        ("no withoutKeys(held + wide, 6)", format!("6 {both}")),
+        (
+            "6.(if { n = 0 } then held else wide) != Tea",
+            format!("6 {both}"),
+        ),
+        ("6.(held + wide - 1 -> Tea) != Tea", format!("6 {both}")),
+        ("6.(held + wide + 1 -> Tea) != Tea", format!("6 {both}")),
+        (
+            "4.(held + far) != Tea",
+            "4 is outside entity Slot = 1..3 and entity Far = 6..7".into(),
+        ),
+        // Only the ranges without the number say why.
+        (
+            "4.(held & wide) != Tea",
+            "4 is outside entity Slot = 1..3, so".into(),
+        ),
+        (
+            "4.((held + far) & wide) != Tea",
+            "4 is outside entity Slot = 1..3 and entity Far = 6..7, so".into(),
+        ),
+    ] {
+        let rest = format!("invariant I {{ {formula} }}");
+        let message = parse_with(RANGES, &rest).expect_err(formula);
+        assert!(message.contains(&expected), "{formula}: {message}");
+    }
+    for formula in [
+        "4.(held + wide) = Tea",
+        "{1, 5}.(held ++ wide) = {Tea}",
+        "no 6.(held + far)",
+        "6.(held + wide + 6 -> Tea) = Tea",
+        "6.(held + wide + n -> Tea) != Tea",
+        "4.(wide - held) = Tea",
+    ] {
+        parse_with(RANGES, &format!("invariant I {{ {formula} }}"))
+            .unwrap_or_else(|message| panic!("{formula}: {message}"));
+    }
+}
+
+/// Each key of a range within another has a row there (#437), which a
+/// comparison of integers needs.
+#[test]
+fn a_range_within_another_reads_its_rows() {
+    let within = [
+        "invariant I { all s: Slot | s.tally < 9 }",
+        "invariant I { all s: keys(spare) | s.tally < 9 }",
+        "invariant I { all s: keys(spare + wide) | s.tally < 9 }",
+        "invariant I { all s: keys(spare + 5 -> Tea) | s.tally < 9 }",
+        "invariant I { all s: 1.near | s.tally < 9 }",
+        // `f` is of `Far` by its type, and in `Wide` by its set.
+        "invariant I { all f: keys(far & (held + wide)) | f.tally < 9 }",
+        "invariant I { sum(s: Slot | s.tally) < 9 }",
+        "behavior b(s: Slot) { update { n = s.tally } }",
+        // Both branches have a value for 3, and one side has one for 5.
+        "invariant I { 3.(if { n = 0 } then r else tally) < 9 }",
+        "invariant I { 5.(r ++ tally) < 9 and 5.(tally ++ r) < 9 }",
+    ];
+    for rest in within {
+        parse_with(RANGES, rest).unwrap_or_else(|message| panic!("{rest}: {message}"));
+    }
+    for (rest, sort) in [
+        ("invariant I { all w: Wide | w.r < 9 }", "Slot"),
+        ("invariant I { all f: Far | f.tally < 9 }", "Wide"),
+        (
+            "invariant I { all s: keys(far + wide) | s.tally < 9 }",
+            "Wide",
+        ),
+        ("invariant I { all s: Slot | (s + 1).tally < 9 }", "Wide"),
+        (
+            "invariant I { 5.(if { n = 0 } then r else tally) < 9 }",
+            "Slot",
+        ),
+    ] {
+        let message = parse_with(RANGES, rest).expect_err(rest);
+        assert!(
+            message.contains(&format!("the key may be outside {sort}")),
+            "{rest}: {message}"
+        );
+    }
+    // The ends are not known before a config is chosen, whatever it pins.
+    let pinned = RANGES
+        .replace("1..5", "1..k")
+        .replacen("entity", "rel k: one Nat entity", 1);
+    let configs = "config five { k = 5 } config six { k = 6 }";
+    let message = parse_with(&pinned, &format!("{} {configs}", within[0])).unwrap_err();
+    assert!(message.contains("the key may be outside Wide"), "{message}");
+    parse_with(
+        &pinned,
+        &format!("invariant I {{ no 8.(held + wide) }} {configs}"),
+    )
+    .unwrap();
 }

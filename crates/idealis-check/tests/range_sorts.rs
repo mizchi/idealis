@@ -866,6 +866,97 @@ fn the_keys_of_a_relation_built_with_pairs_have_rows() {
     );
 }
 
+/// Each value of a range within another reads its row there (#437), as the
+/// row of the equal value of the wider range.
+#[test]
+fn a_range_within_another_answers_like_its_equal_value() {
+    let model = |ends: &str, formula: &str| {
+        format!(
+            "model Shelf {{
+  {ends}
+  enum Item = Tea | Rice
+  var spare: Slot -> lone Item
+  var tally: Wide -> one Nat
+  var count: Slot -> one Nat
+  init {{ no spare, tally = Wide -> 0, count = Slot -> 0 }}
+  behavior add(to: Slot) {{
+    guard {{ to.tally < 2 }}
+    update {{ tally[to] = to.tally + 1 spare[to] = Tea count[to] = 1 }}
+  }}
+  behavior top() {{ guard {{ 5.tally < 1 }} update {{ tally[5] = 1 }} }}
+  invariant Counted {{ {formula} }}
+  scope Int = 0..5, steps = 4
+}}\n"
+        )
+    };
+    let two = "entity Slot = 1..2\n  entity Wide = 1..5";
+    let mut verdicts = Vec::new();
+    for (index, (ends, short, long)) in [
+        (
+            two,
+            "all s: Slot | s.tally < 3",
+            "all s: Slot | all w: Wide | w = s implies w.tally < 3",
+        ),
+        (
+            two,
+            "all s: Slot | s.tally < 2",
+            "all s: Slot | all w: Wide | w = s implies w.tally < 2",
+        ),
+        (
+            "derive last = 2\n  entity Slot = 1..last\n  entity Wide = last - 2..last + 3",
+            "all s: keys(spare) | s.tally > 0",
+            "all w: Wide | w in keys(spare) implies w.tally > 0",
+        ),
+        (
+            two,
+            "all s: keys(spare + 5 -> Tea) | s.tally > 0",
+            "all w: Wide | w in keys(spare) or w = 5 implies w.tally > 0",
+        ),
+        (
+            two,
+            "sum(s: Slot | s.tally) < 4",
+            "sum(w: 1..2 | w.tally) < 4",
+        ),
+        (
+            two,
+            "5.(count ++ tally) < 2 and 2.(count ++ tally) < 3",
+            "5.tally < 2 and 2.tally < 3",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let source = model(ends, short);
+        let lines = answers(&write(&format!("within-{index}"), &source), "Counted");
+        assert_eq!(
+            lines,
+            answers(
+                &write(&format!("within-long-{index}"), &model(ends, long)),
+                "Counted"
+            ),
+            "{short}"
+        );
+        let reference = verdict(&lines, "reference");
+        let explicit = verdict(&lines, "explicit");
+        assert_eq!(
+            reference.split(' ').nth(1),
+            explicit.split(' ').nth(1),
+            "{short}"
+        );
+        verdicts.push(reference.split(' ').nth(1).unwrap().to_owned());
+
+        let ir = idealis_check::ir::to_ir(&idealis_model::parse(&source).unwrap()).unwrap();
+        let read = idealis_check::ir::from_ir(&ir).unwrap();
+        assert_eq!(idealis_check::ir::to_ir(&read).unwrap(), ir, "{short}");
+    }
+    assert_eq!(
+        verdicts,
+        [
+            "holds", "violated", "holds", "violated", "violated", "holds"
+        ]
+    );
+}
+
 /// Ends written with arithmetic are known where a key is checked, as
 /// numbers are (#433).
 #[test]

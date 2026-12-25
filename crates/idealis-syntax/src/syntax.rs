@@ -5642,12 +5642,12 @@ type Bound = BTreeMap<String, String>;
 /// Parameters and their sorts, in order.
 type Params = Vec<(String, String)>;
 
-/// What the keys of a relation's rows have to do with a range sort (#435).
-struct RowKeys {
-    /// Every row has a key of the sort.
-    inside: bool,
-    /// A relation in it that gives rows is keyed by the sort.
-    named: bool,
+/// The keys that a part of a relation gives its rows (#435).
+enum RowKeys<'e> {
+    /// Any atom of the sort.
+    Of(String),
+    /// The values of a set: the keys of `set -> e`.
+    In(&'e Expr),
 }
 
 /// What is known of the values a relation holds for a key (#387).
@@ -6582,7 +6582,7 @@ impl Checker<'_> {
         if (parts.is_empty() || self.model.record(sort).is_none())
             && self
                 .sort_of(set, bound)
-                .is_some_and(|found| self.model.subsort(&found, sort))
+                .is_some_and(|found| self.within(&found, sort))
         {
             return true;
         }
@@ -6596,7 +6596,10 @@ impl Checker<'_> {
             }
             Expr::Literal(_) => self.fixed_inside(set, sort),
             Expr::Keys(relation) if self.model.range(sort).is_some() => {
-                self.row_keys(relation, sort, bound).inside
+                self.every_key(relation, bound, &mut |checker, keys| match keys {
+                    RowKeys::Of(from) => self.within(&from, sort),
+                    RowKeys::In(keys) => checker.inside(keys, sort, bound),
+                })
             }
             _ => false,
         };
@@ -6606,72 +6609,76 @@ impl Checker<'_> {
                     && self.inside(domain, sort, bound))
         })
     }
-    /// What the keys of a relation's rows have to do with a range sort
-    /// (#435). A pair `1 -> e` has an integer for its key, so the type of a
-    /// relation built with one does not say that its keys are in the range.
-    fn row_keys(&self, relation: &Expr, sort: &str, bound: &Bound) -> RowKeys {
-        let of_sort = |yes| RowKeys {
-            inside: yes,
-            named: yes,
-        };
+    /// The sort of which each atom is a key with a value, when that of one
+    /// side is known to be: the wider one.
+    fn either(&self, left: Option<String>, right: Option<String>) -> Option<String> {
+        match (left, right) {
+            (Some(left), Some(right)) if self.within(&left, &right) => Some(right),
+            (left, right) => left.or(right),
+        }
+    }
+    /// Whether every atom of `sort` is one of `other`: by the sorts, or by
+    /// the ends of two range sorts that are fixed (#437).
+    fn within(&self, sort: &str, other: &str) -> bool {
+        self.model.subsort(sort, other)
+            || (self
+                .model
+                .range_bounds(sort)
+                .zip(self.model.range_bounds(other)))
+            .is_some_and(|((low, high), (first, last))| first <= low && high <= last)
+    }
+    /// Whether the key of every row of a relation is known to be as `holds`
+    /// says of the keys that its parts give their rows (#435). The type of a
+    /// relation does not say it: a pair `1 -> e` has an integer for its key,
+    /// and so does a union of relations with different range sorts.
+    fn every_key<'e>(
+        &self,
+        relation: &'e Expr,
+        bound: &Bound,
+        holds: &mut dyn FnMut(&Checker, RowKeys<'e>) -> bool,
+    ) -> bool {
         match relation {
-            Expr::None => RowKeys {
-                inside: true,
-                named: false,
-            },
+            Expr::None => true,
             Expr::Name(name)
                 if let Some(Shape::Binary { from, .. }) = (self.relation_params)
                     .and_then(|params| params.get(name))
                     .or_else(|| self.declared_shape(name)) =>
             {
-                of_sort(from == sort)
+                holds(self, RowKeys::Of(from.clone()))
             }
-            Expr::At(phase, inner) => self.state_checker(*phase).row_keys(inner, sort, bound),
-            Expr::Closure(edges) => self.row_keys(edges, sort, bound),
+            Expr::At(phase, inner) => (self.state_checker(*phase)).every_key(inner, bound, holds),
+            Expr::Closure(edges) => self.every_key(edges, bound, holds),
             // These keep some rows of the left relation. A join that is a
             // relation has one on its left.
             Expr::Binary(
                 SetOp::Difference | SetOp::SetDifference | SetOp::WithoutKeys | SetOp::Join,
                 left,
                 _,
-            ) => self.row_keys(left, sort, bound),
+            ) => self.every_key(left, bound, holds),
+            // Both sides are asked, whatever the first says: `holds` also
+            // notes the sorts it sees.
             Expr::Binary(SetOp::Intersection, left, right) => {
-                let (left, right) = (
-                    self.row_keys(left, sort, bound),
-                    self.row_keys(right, sort, bound),
-                );
-                RowKeys {
-                    inside: left.inside || right.inside,
-                    named: left.named || right.named,
-                }
+                self.every_key(left, bound, holds) | self.every_key(right, bound, holds)
             }
             Expr::Binary(SetOp::Union | SetOp::SetUnion | SetOp::Override, left, right)
             | Expr::If(_, left, right) => {
-                let (left, right) = (
-                    self.row_keys(left, sort, bound),
-                    self.row_keys(right, sort, bound),
-                );
-                RowKeys {
-                    inside: left.inside && right.inside,
-                    named: left.named || right.named,
-                }
+                self.every_key(left, bound, holds) & self.every_key(right, bound, holds)
             }
-            Expr::Binary(SetOp::Product, keys, _) | Expr::Map(_, _, keys, _) => RowKeys {
-                inside: self.inside(keys, sort, bound),
-                named: self.sort_of(keys, bound).as_deref() == Some(sort),
+            Expr::Binary(SetOp::Product, keys, _) | Expr::Map(_, _, keys, _) => {
+                holds(self, RowKeys::In(keys))
+            }
+            _ => match self.type_of(relation, bound) {
+                Some(Type::Pair(from, _)) => holds(self, RowKeys::Of(from)),
+                _ => false,
             },
-            _ => of_sort(matches!(
-                self.type_of(relation, bound),
-                Some(Type::Pair(from, _)) if from == sort
-            )),
         }
     }
     /// Refuses a key written as a number outside the range sort that the
     /// keys of `relation` have by their type `from` (#433) or by how the
-    /// relation is built (#435): the row it reads or removes is never there.
-    /// A number that a call puts in a derive is not written as a key. Nor is
-    /// a key looked at again with the ends that a config pins: another
-    /// config may have its row.
+    /// relation is built (#435, #437): the row it reads or removes is never
+    /// there. A number that a call puts in a derive is not written as a key.
+    /// Nor is a key looked at again with the ends that a config pins:
+    /// another config may have its row.
     fn check_written_keys(
         &self,
         key: &Expr,
@@ -6683,56 +6690,105 @@ impl Checker<'_> {
             return Ok(());
         }
         self.written_keys(key, from)?;
-        if !numeric_sort(from) {
-            return Ok(());
+        let mut numbers = Vec::new();
+        if self.model.is_integer_sort(from) {
+            Self::written_numbers(key, &mut numbers);
         }
-        // Only a range that refuses the key is looked for in the relation.
-        for range in &self.model.ranges {
-            let refused = self.written_keys(key, &range.name);
-            if refused.is_err() {
-                let keys = self.row_keys(relation, &range.name, bound);
-                if keys.inside && keys.named {
-                    return refused;
+        for number in numbers {
+            let excludes = |sort: &str| {
+                (self.model.range_bounds(sort))
+                    .is_some_and(|(low, high)| !(low..=high).contains(&number))
+            };
+            // The range sorts of the relations that give rows.
+            let mut sorts: Vec<String> = Vec::new();
+            let missing = self.every_key(relation, bound, &mut |checker, keys| {
+                let (sort, missing) = match keys {
+                    RowKeys::Of(from) => {
+                        let missing = excludes(&from);
+                        (Some(from), missing)
+                    }
+                    RowKeys::In(keys) => (
+                        checker.sort_of(keys, bound),
+                        (self.model.ranges.iter()).any(|range| {
+                            excludes(&range.name) && checker.inside(keys, &range.name, bound)
+                        }),
+                    ),
+                };
+                if let Some(sort) = sort
+                    && excludes(&sort)
+                    && !sorts.contains(&sort)
+                {
+                    sorts.push(sort);
                 }
+                missing
+            });
+            if missing && !sorts.is_empty() {
+                return Err(self.no_such_key(number, &sorts));
             }
         }
         Ok(())
     }
     /// Refuses the numbers written in a key that are outside a range sort.
     fn written_keys(&self, key: &Expr, sort: &str) -> Result<(), Error> {
-        match key {
-            Expr::Literal(value) => match self.model.range_bounds(sort) {
-                Some((low, high)) if !(low..=high).contains(value) => Err(Error::kind(format!(
-                    "{value} is outside entity {sort} = {low}..{high}, so no row has this key"
-                ))),
-                _ => Ok(()),
-            },
-            Expr::Range(low, high) => match (&**low, &**high) {
-                (Expr::Literal(first), Expr::Literal(last)) if first <= last => {
-                    self.written_keys(low, sort)?;
-                    self.written_keys(high, sort)
-                }
-                _ => Ok(()),
-            },
-            Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) => {
-                self.written_keys(left, sort)?;
-                self.written_keys(right, sort)
+        if let Expr::Record(name, values) = key
+            && let Some(record) = self.model.record(name)
+        {
+            for ((field, sort), value) in record.fields.iter().zip(values) {
+                self.written_keys(value, sort)
+                    .map_err(|error| match value {
+                        Expr::Record(..) => error,
+                        _ => Error::kind(format!("{field}: {}", error.message)),
+                    })?;
             }
-            Expr::Record(name, values) => {
-                let Some(record) = self.model.record(name) else {
-                    return Ok(());
-                };
-                for ((field, sort), value) in record.fields.iter().zip(values) {
-                    self.written_keys(value, sort)
-                        .map_err(|error| match value {
-                            Expr::Record(..) => error,
-                            _ => Error::kind(format!("{field}: {}", error.message)),
-                        })?;
-                }
-                Ok(())
-            }
-            _ => Ok(()),
+            return Ok(());
         }
+        if let Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) = key {
+            self.written_keys(left, sort)?;
+            return self.written_keys(right, sort);
+        }
+        let Some((low, high)) = self.model.range_bounds(sort) else {
+            return Ok(());
+        };
+        let mut numbers = Vec::new();
+        Self::written_numbers(key, &mut numbers);
+        match numbers
+            .iter()
+            .find(|number| !(low..=high).contains(*number))
+        {
+            Some(number) => Err(self.no_such_key(*number, &[sort.to_owned()])),
+            None => Ok(()),
+        }
+    }
+    /// The numbers written in a set of integers: of a range, its ends.
+    fn written_numbers(set: &Expr, numbers: &mut Vec<i64>) {
+        match set {
+            Expr::Literal(value) => numbers.push(*value),
+            Expr::Range(low, high) => {
+                if let (Expr::Literal(first), Expr::Literal(last)) = (&**low, &**high)
+                    && first <= last
+                {
+                    numbers.extend([*first, *last]);
+                }
+            }
+            Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) => {
+                Self::written_numbers(left, numbers);
+                Self::written_numbers(right, numbers);
+            }
+            _ => {}
+        }
+    }
+    /// Why no row has a number for its key: it is outside these range sorts.
+    fn no_such_key(&self, number: i64, sorts: &[String]) -> Error {
+        let ranges: Vec<String> = (sorts.iter())
+            .filter_map(|sort| {
+                let (low, high) = self.model.range_bounds(sort)?;
+                Some(format!("entity {sort} = {low}..{high}"))
+            })
+            .collect();
+        Error::kind(format!(
+            "{number} is outside {}, so no row has this key",
+            ranges.join(" and ")
+        ))
     }
     /// Whether an integer fixed before any state is one of a range sort.
     fn fixed_inside(&self, value: &Expr, sort: &str) -> bool {
@@ -6875,8 +6931,8 @@ impl Checker<'_> {
                 Rows {
                     lone: yes.lone && no.lone,
                     every: match (yes.every, no.every) {
-                        (Some(a), Some(b)) if self.model.subsort(&a, &b) => Some(a),
-                        (Some(a), Some(b)) if self.model.subsort(&b, &a) => Some(b),
+                        (Some(a), Some(b)) if self.within(&a, &b) => Some(a),
+                        (Some(a), Some(b)) if self.within(&b, &a) => Some(b),
                         _ => None,
                     },
                 }
@@ -6902,7 +6958,7 @@ impl Checker<'_> {
                 SetOp::Override => {
                     let (left, right) = (self.rows(left, bound), self.rows(right, bound));
                     Rows {
-                        every: left.every.or(right.every),
+                        every: self.either(left.every, right.every),
                         lone: left.lone && right.lone,
                     }
                 }
@@ -6929,7 +6985,7 @@ impl Checker<'_> {
                     }
                     let (left, right) = (self.rows(left, bound), self.rows(right, bound));
                     Rows {
-                        every: left.every.or(right.every),
+                        every: self.either(left.every, right.every),
                         lone: false,
                     }
                 }
@@ -9085,7 +9141,8 @@ impl Checker<'_> {
         inner.insert(variable.clone(), sort.to_owned());
         // Only integers and the values of a sum may be fewer than their sort.
         if let Some(domain) = domain
-            && (numeric_sort(sort) || self.model.sums.iter().any(|(sum, _)| sum == sort))
+            && (self.model.is_integer_sort(sort)
+                || self.model.sums.iter().any(|(sum, _)| sum == sort))
         {
             let mut within = checker.clone();
             within.lies_in(&Expr::Name(variable.clone()), domain);
