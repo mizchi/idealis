@@ -5977,9 +5977,15 @@ impl Checker<'_> {
             let position = index + 1;
             let wanted = Self::shape(&param.shape);
             let found = self.expecting(argument, &wanted, bound, vars)?;
-            if !self.fits(&found, &wanted) {
+            let fits = self.fits_argument(argument, &found, &wanted, bound);
+            if let Some(outside) = self.outside(argument, &wanted, fits, bound) {
+                return Err(Error::kind(format!(
+                    "{name}: argument {position} {outside}"
+                )));
+            }
+            if !fits {
                 // An expanded derive has no state to check the argument
-                // against, unlike storing the integer, so the type decides.
+                // against, unlike storing the integer.
                 let hint = match (&found, &param.shape) {
                     (
                         Type::Set(sort) | Type::Pair(_, sort),
@@ -5990,15 +5996,24 @@ impl Checker<'_> {
                         && found.arity() == wanted.arity() =>
                     {
                         let integers = match &param.shape {
-                            Shape::Unary { .. } => INT.to_owned(),
+                            Shape::Unary {
+                                mult: Mult::One, ..
+                            } => INT.to_owned(),
+                            Shape::Unary { mult, .. } => format!("{} {INT}", mult.word()),
                             Shape::Binary { from, mult, .. } => {
                                 format!("{from} -> {} {INT}", mult.word())
                             }
                         };
-                        format!(
-                            "; only storage checks an integer against {target}, so declare {}: {integers} to pass any integer",
-                            param.name
-                        )
+                        let declare =
+                            format!("declare {}: {integers} to pass any integer", param.name);
+                        // `Int` alone is no help to a body that reads a row.
+                        if self.model.range(target).is_some() && wanted.arity() == Some(1) {
+                            format!("; check that it is in {target} first, or {declare}")
+                        } else {
+                            format!(
+                                "; only storage checks an integer against {target}, so {declare}"
+                            )
+                        }
                     }
                     _ => String::new(),
                 };
@@ -6109,9 +6124,28 @@ impl Checker<'_> {
             let position = index + 1;
             let wanted = Type::Set(sort.clone());
             let found = self.expecting(argument, &wanted, bound, true)?;
-            if !self.fits(&found, &wanted) {
+            let fits = self.fits_argument(argument, &found, &wanted, bound);
+            if let Some(outside) = self.outside(argument, &wanted, fits, bound) {
                 return Err(Error::kind(format!(
-                    "{behavior}: argument {position} of {target} is {}, but {param} is {}",
+                    "{behavior}: argument {position} of {target} {outside}"
+                )));
+            }
+            if !fits {
+                let hint = match &found {
+                    Type::Set(found)
+                        if self.integers(found, sort) && !self.model.subsort(found, sort) =>
+                    {
+                        let place = if header {
+                            format!("`when {{ … }} includes {target}(…)`")
+                        } else {
+                            "the guard or the `when` condition".to_owned()
+                        };
+                        format!("; check that it is in {sort} in {place}")
+                    }
+                    _ => String::new(),
+                };
+                return Err(Error::kind(format!(
+                    "{behavior}: argument {position} of {target} is {}, but {param} is {}{hint}",
                     found.describe(),
                     wanted.describe()
                 )));
@@ -6336,6 +6370,41 @@ impl Checker<'_> {
             }
             _ => false,
         }
+    }
+    /// Whether an argument fits a parameter: by its type, or as integers
+    /// known to be in the range sort of the parameter (#438), as they are
+    /// where a row is read. The body is checked again with the argument in
+    /// it, so what it reads is known there, too.
+    fn fits_argument(&self, argument: &Expr, found: &Type, wanted: &Type, bound: &Bound) -> bool {
+        self.fits(found, wanted)
+            || matches!((found, wanted), (Type::Set(from), Type::Set(sort))
+                if self.integers(from, sort)
+                    && self.model.range(sort).is_some()
+                    && self.inside(argument, sort, bound))
+    }
+    /// What an argument has that its parameter never takes: a fixed number
+    /// outside the range sort. Like a key (#433), it is refused whatever is
+    /// checked around it, unless another call has put it there.
+    fn outside(&self, argument: &Expr, wanted: &Type, fits: bool, bound: &Bound) -> Option<String> {
+        let Type::Set(sort) = wanted else {
+            return None;
+        };
+        if fits && !self.as_written() {
+            return None;
+        }
+        let (low, high) = self.model.range_bounds(sort)?;
+        let mut numbers = Vec::new();
+        self.written_numbers(argument, bound, &mut numbers);
+        let number = numbers.into_iter().find_map(|(first, last)| {
+            if first < low || first > high {
+                Some(first)
+            } else {
+                (last > high).then_some(high + 1)
+            }
+        })?;
+        Some(format!(
+            "has {number}, which is outside entity {sort} = {low}..{high}"
+        ))
     }
     fn fits_storage(&self, value: &Type, expected: &Type) -> bool {
         self.fits(value, expected)
@@ -6685,6 +6754,11 @@ impl Checker<'_> {
             },
         }
     }
+    /// Whether what is checked stands in the source as it is: a call puts
+    /// its arguments in the body of a derive, and a config its values.
+    fn as_written(&self) -> bool {
+        self.written && self.expanded_binders.is_none()
+    }
     /// Refuses a key fixed to a number (#439) outside the range sort that the
     /// keys of `relation` have by their type `from` (#433) or by how the
     /// relation is built (#435, #437): the row it reads or removes is never
@@ -6698,7 +6772,7 @@ impl Checker<'_> {
         from: &str,
         bound: &Bound,
     ) -> Result<(), Error> {
-        if !self.written || self.expanded_binders.is_some() {
+        if !self.as_written() {
             return Ok(());
         }
         self.written_keys(key, from, bound)?;

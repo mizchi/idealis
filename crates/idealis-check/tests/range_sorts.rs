@@ -369,11 +369,11 @@ fn range_sorts_report_their_errors() {
             "3:3: Type: entity S = lo..hi: each end is fixed before any state",
         ),
         (
-            // A derive parameter is checked by type, as `Int` is for a `Nat`
-            // parameter; only storage is checked against the range.
+            // `x + 1` may be 4, and an expanded derive has no state to check
+            // it against (#438).
             "argument",
             "model M {\n  entity S = 1..3\n  derive gap(m: S, n: S) = n - m\n  var x: one S\n  init { x = 1 }\n  invariant G { gap(x, x + 1) = 1 }\n  scope Int = 0..4\n}\n",
-            "gap: argument 2 is Set[Int], but n is Set[S]; only storage checks an integer against S, so declare n: Int to pass any integer",
+            "gap: argument 2 is Set[Int], but n is Set[S]; check that it is in S first, or declare n: Int to pass any integer",
         ),
         (
             "config",
@@ -1030,6 +1030,93 @@ fn a_key_computed_from_fixed_numbers_answers_like_its_value() {
         verdicts,
         [
             "holds", "violated", "violated", "holds", "violated", "holds"
+        ]
+    );
+}
+
+/// An integer known to be in the range of a parameter is passed to it, and
+/// answers like the body with the integer in it (#438).
+#[test]
+fn an_integer_passed_to_a_range_parameter_answers_like_the_expanded_body() {
+    let model = |formula: &str, stock: &str, bump: &str| {
+        format!(
+            "model Shelf {{
+  entity Slot = 1..3
+  entity Wide = 1..5
+  var count: Slot -> one Nat
+  var tally: Wide -> one Nat
+  var n: one Nat
+  init {{ count = Slot -> 0, tally = Wide -> 0, n = 1 }}
+  derive low(w: Wide) = w.tally < 2
+  derive total(ws: set Wide) = sum(w: ws | w.tally)
+  {stock}
+  behavior bump(to: Slot) {{
+    guard {{ n < 5 to.count < 2 {bump}
+  }}
+  invariant Counted {{ {formula} }}
+  scope Int = 0..6, steps = 3
+}}\n"
+        )
+    };
+    let passed = [
+        "behavior mark(w: Wide) { guard { w.tally < 2 } update { tally[w] = w.tally + 1 } }
+  behavior stock(s: Slot) includes mark(s) { update { count[s] = 1 } }",
+        "}
+    when { n in Wide } includes mark(n)
+    update { n = n + 1 }",
+    ];
+    // An included behavior is no step of its own, so this model has no mark.
+    let expanded = [
+        "behavior stock(s: Slot) { guard { s.tally < 2 } update { count[s] = 1 tally[s] = s.tally + 1 } }",
+        "n in Wide n.tally < 2 }
+    update { n = n + 1 tally[n] = n.tally + 1 }",
+    ];
+    let mut verdicts = Vec::new();
+    for (index, (formula, body)) in [
+        ("all s: Slot | low(s)", "all s: Slot | s.tally < 2"),
+        ("low(2) and low(5)", "2.tally < 2 and 5.tally < 2"),
+        ("total(Slot) < 7", "sum(s: Slot | s.tally) < 7"),
+        ("total({1, 2}) < 3", "sum(s: {1, 2} | s.tally) < 3"),
+        ("n in Wide implies low(n)", "n in Wide implies n.tally < 2"),
+        (
+            "n > 3 and n in Wide implies low(n)",
+            "n > 3 and n in Wide implies n.tally < 2",
+        ),
+        (
+            "all s: Slot | s + 2 in Wide and low(s + 2)",
+            "all s: Slot | s + 2 in Wide and (s + 2).tally < 2",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let source = model(formula, passed[0], passed[1]);
+        let called = answers(&write(&format!("passed-{index}"), &source), "Counted");
+        let written = answers(
+            &write(
+                &format!("passed-body-{index}"),
+                &model(body, expanded[0], expanded[1]),
+            ),
+            "Counted",
+        );
+        for checker in ["reference", "explicit", "rprob"] {
+            assert_eq!(
+                verdict(&called, checker),
+                verdict(&written, checker),
+                "{formula}"
+            );
+        }
+        let reference = verdict(&called, "reference");
+        verdicts.push(reference.split(' ').nth(1).unwrap().to_owned());
+
+        let ir = idealis_check::ir::to_ir(&idealis_model::parse(&source).unwrap()).unwrap();
+        let read = idealis_check::ir::from_ir(&ir).unwrap();
+        assert_eq!(idealis_check::ir::to_ir(&read).unwrap(), ir, "{formula}");
+    }
+    assert_eq!(
+        verdicts,
+        [
+            "violated", "violated", "holds", "violated", "violated", "holds", "violated"
         ]
     );
 }
