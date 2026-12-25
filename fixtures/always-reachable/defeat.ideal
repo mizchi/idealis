@@ -1,0 +1,42 @@
+// 負けが決まっていない間は、まだ勝てるかを問う（#442）。
+// 負けた後の状態は `unless` で除く。書かないと `giveUp` の1手がいつも反例になる。
+model Quest {
+  const earning: one Bool
+
+  var gold: one Nat
+  var won: one Bool
+  var lost: one Bool
+
+  init { gold = 2, won = false, lost = false }
+
+  behavior giveUp() {
+    guard { not won, not lost }
+    update { lost = true }
+  }
+
+  behavior spend() {
+    guard { gold > 0, not won, not lost }
+    update { gold = gold - 1 }
+  }
+
+  behavior earn() {
+    guard { earning, gold < 2, not won, not lost }
+    update { gold = gold + 1 }
+  }
+
+  behavior win() {
+    guard { gold > 1, not lost }
+    update { won = true }
+  }
+
+  always reachable Winnable { won } unless { lost }
+  // 負けた後も含めて問う。直した構成でも変わらない。
+  always reachable WinnableEvenLost expect violated { won }
+  // 終われることだけを問う。詰みは見つからない。
+  always reachable Ends { won or lost }
+
+  scope Int = 0..2
+
+  config trap { earning = false } expect { Winnable violated }
+  config fixed { earning = true }
+}

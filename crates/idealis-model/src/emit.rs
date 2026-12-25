@@ -1185,7 +1185,7 @@ fn alloy_unlowered_integers(model: &Model) -> Option<&'static str> {
         .facts
         .iter()
         .chain(&model.init)
-        .chain(model.checks.iter().map(|check| &check.formula))
+        .chain(model.checks.iter().flat_map(Check::formulas))
         .chain(model.transitions.iter().flat_map(|check| &check.formulas))
         .chain(model.temporal.iter().flat_map(temporal_conditions))
         .chain(model.actions.iter().flat_map(|action| &action.guards))
@@ -1798,7 +1798,7 @@ fn tla_listed_sorts<'a>(
         .facts
         .iter()
         .chain(&model.init)
-        .chain(model.checks.iter().map(|check| &check.formula))
+        .chain(model.checks.iter().flat_map(Check::formulas))
         .chain(model.transitions.iter().flat_map(|check| &check.formulas))
     {
         formula(model, value, &mut sorts);
@@ -1859,10 +1859,11 @@ pub fn to_tla(model: &Model, check: &str) -> Result<(String, String), Error> {
     lower_tla(model, check, None)
 }
 
-/// A TLA+ module of an `always reachable` check (#441), whose one invariant
+/// A TLA+ module of an `always reachable` check (#441), whose first invariant
 /// is the condition to reach. It is the goal of a search that keeps the
 /// state graph (`SafetyProgram::check_always_reachable`), not a condition of
-/// every state, so TLC cannot answer the check from it.
+/// every state, so TLC cannot answer the check from it. `LeftOut`, the second
+/// one, is the check's `unless` where it has one (#442).
 pub fn to_tla_goal(model: &Model, check: &str) -> Result<(String, String), Error> {
     if !seeks_goal(model, check) {
         return Err(Error::kind(format!(
@@ -1975,11 +1976,18 @@ fn lower_tla(
             ..
         })
     );
-    let config = if !weak_until && matches!(target, Target::Temporal(_) | Target::Transition(_)) {
+    let mut config = if !weak_until && matches!(target, Target::Temporal(_) | Target::Transition(_))
+    {
         format!("SPECIFICATION Spec\nPROPERTY {}\n", alloy_label(check))
     } else {
         format!("INIT Init\nNEXT Next\nINVARIANT {}\n", alloy_label(check))
     };
+    if let Target::Check(Check {
+        unless: Some(_), ..
+    }) = target
+    {
+        config.push_str("INVARIANT LeftOut\n");
+    }
     let mut emitter = Tla {
         model,
         fresh: 0,
@@ -3079,6 +3087,10 @@ impl Tla<'_> {
                         format!("({valid} => ({}))", enabled.join(" \\/ "))
                     }
                 };
+                if let Some(unless) = &check.unless {
+                    let left_out = self.formula(unless, &empty);
+                    out.push_str(&format!("LeftOut == ({valid} => {left_out})\n"));
+                }
                 (check.name.as_str(), body)
             }
         };
@@ -4328,7 +4340,7 @@ fn chosen_sorts(model: &Model) -> std::collections::BTreeSet<&str> {
         .facts
         .iter()
         .chain(&model.init)
-        .chain(model.checks.iter().map(|check| &check.formula))
+        .chain(model.checks.iter().flat_map(Check::formulas))
         .chain(model.transitions.iter().flat_map(|check| &check.formulas))
         .chain(model.temporal.iter().flat_map(temporal_conditions))
         .chain(model.actions.iter().flat_map(|action| &action.guards))
@@ -4531,7 +4543,7 @@ fn collection_features(model: &Model, transitions_only: bool) -> CollectionFeatu
             .facts
             .iter()
             .chain(&model.init)
-            .chain(model.checks.iter().map(|check| &check.formula))
+            .chain(model.checks.iter().flat_map(Check::formulas))
             // Only `until` and `unless` have an Alloy command (#323).
             .chain(
                 model

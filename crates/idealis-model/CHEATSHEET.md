@@ -541,7 +541,7 @@ invariant Capped { score(owned) <= 4 }
 | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | 初期状態を含む、到達可能なすべての状態で成立するか | `invariant 名前 { 条件 }`                                                                                                                      |
 | 条件を満たす状態にたどり着けるか                   | `reachable 名前 { 条件 }`                                                                                                                      |
-| どの状態からも、まだ条件を満たす状態へ行けるか     | `always reachable 名前 { 条件 }`。[行ける道が残っているか](#行ける道が残っているか)                                                            |
+| どの状態からも、まだ条件を満たす状態へ行けるか     | `always reachable 名前 { 条件 }`。問わない状態は `unless { … }` で除く。[行ける道が残っているか](#行ける道が残っているか)                      |
 | 完了前に実行できる操作が尽きないか                 | `deadlock 名前 unless { 完了条件 }`。[停止の性質](#停止の性質)                                                                                 |
 | 有効な各操作の直前と直後を比較したい               | `transition 名前 { 条件 }`。式は `before(e)`・`after(e)` で時点を指定する。                                                                    |
 | 同じ式の値が操作をまたいで保たれるか               | `unchanged(e)` は `before(e) = after(e)` に展開する試作構文。引数には位相指定を含まない状態式を書く。                                          |
@@ -673,12 +673,23 @@ model Quest {
 | `eventually 名前 { 条件 }`      | すべての実行がいつか条件を満たすことを求める。道が残っていても、その道を選ばない実行が反例になる |
 
 - 公平性（`fairness`・`with`）は読まない。道があるかだけを問うので、答えに関係しない。
-- 条件を満たした後の状態からも、もう一度行けることを求める。勝ちと負けの両方で終わるゲームでは、負けた後の状態が反例になる。`always reachable Ends { won or lost }` と書けば、どの状態からもどちらかの終わりへ行けることを検査する。
+- 条件を満たした後の状態からも、もう一度行けることを求める。勝ちと負けの両方で終わるゲームでは、負けた後の状態が反例になるので、下の `unless` で除く。`always reachable Ends { won or lost }` は、どの状態からもどちらかの終わりへ行けることを検査し、勝てなくなる手は知らせない。
 - 参照評価器と explicit が答える。rprob は `rprob does not answer always reachable properties`、SAT は `the SAT lowering does not compile always reachable properties` で、この性質だけ対応外になる。
 - 整数の範囲の外に出る手と、宣言に反する手がある状態は、行けるかもしれない状態として数える。それでも行けない状態があれば `violated`、なければ `unknown`（`scope_exit`・`declaration_violation`）。`scope steps` の深さの上限では答えない。
 - `always` は予約語ではない。同じ行の次の語が `reachable` のときだけ、性質の始まりとして読む。引数は書けない。
 
-[構成で判定が変わるクエスト](../../fixtures/always-reachable/quest.ideal)
+問わなくてよい状態は、条件の後の `unless { … }` で除く（#442）。次の性質は「負けていない限り、いつでも勝てる」と読む。
+
+```text
+always reachable Winnable { won } unless { lost }
+```
+
+- `unless` の条件が成り立つ状態は、条件へ行けなくても反例にせず、`detail` の数にも入れない（``2 of the states found have no path to the condition, not counting those `unless` leaves out``）。
+- 決めるのは、どの状態に問うかだけ。条件への道は、除いた状態を通ってもよい。負けた後にやり直して勝てるなら、負ける前の状態からも行けると数える。
+- `unless` の条件は、条件へ行けない状態でだけ評価する。評価エラーになった状態は反例にせず、ほかに反例がなければエラーを返す。
+- `unless` の後に名前を書くと、時相の性質 `unless 名前 { … } { … } { … }` になる。
+
+[構成で判定が変わるクエスト](../../fixtures/always-reachable/quest.ideal) · [負けのあるクエスト](../../fixtures/always-reachable/defeat.ideal)
 
 ## 値を扱う
 

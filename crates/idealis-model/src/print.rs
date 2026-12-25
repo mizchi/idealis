@@ -132,8 +132,11 @@ impl QuintLike<'_> {
                 CheckKind::Deadlock => "deadlock",
                 CheckKind::AlwaysReachable => "always reachable",
             };
+            let unless = (check.unless.as_ref())
+                .map(|unless| format!(" unless {}", self.formula(unless)))
+                .unwrap_or_default();
             out.push_str(&format!(
-                "  {keyword} {} = {}\n",
+                "  {keyword} {} = {}{unless}\n",
                 check.name,
                 self.formula(&check.formula)
             ));

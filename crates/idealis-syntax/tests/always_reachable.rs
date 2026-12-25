@@ -130,3 +130,72 @@ fn an_error_points_at_the_declaration() {
     let message = error("reachable always Winnable { won }");
     assert!(message.contains("always reachable"), "{message}");
 }
+
+/// `unless { … }` after the condition (#442) leaves out the states where it
+/// holds, as it does for a deadlock property.
+#[test]
+fn unless_names_the_states_left_out() {
+    let model = parse(
+        "derive rich = gold > 1\n  always reachable Winnable expect violated { won } unless { gold = 0, not rich }\n  \
+         always reachable Plain { won }",
+    );
+    assert_eq!(
+        kinds(&model),
+        [
+            ("Winnable", CheckKind::AlwaysReachable),
+            ("Plain", CheckKind::AlwaysReachable)
+        ]
+    );
+    let left_out = model.checks[0].unless.as_ref().expect("a condition");
+    // Checked like the condition itself: the derive is written out.
+    let text = format!("{left_out:?}");
+    assert!(text.contains("gold") && !text.contains("rich"), "{text}");
+    assert_eq!(model.checks[0].formulas().count(), 2);
+    assert!(model.checks[1].unless.is_none());
+    assert_eq!(model.checks[1].formulas().count(), 1);
+    // It may start the next line.
+    let model = parse("always reachable Winnable { won }\n    unless { gold = 0 }");
+    assert!(model.checks[0].unless.is_some());
+}
+
+/// `unless` before a name starts a temporal property (#323), also right
+/// after a property that takes an `unless { … }` but has none.
+#[test]
+fn a_property_named_after_unless_is_not_a_clause() {
+    for before in [
+        "always reachable Winnable { won }",
+        "always reachable Winnable { won } unless { gold = 0 }",
+        "deadlock Stuck",
+        "deadlock Stuck unless { won }",
+    ] {
+        let model = parse(&format!(
+            "{before}\n  unless Rich {{ gold = 2 }} {{ gold > 0 }} {{ won }}"
+        ));
+        assert_eq!(model.checks.len(), 1, "{before}");
+        assert_eq!(model.temporal[0].name, "Rich", "{before}");
+    }
+}
+
+#[test]
+fn a_misplaced_unless_says_where_it_goes() {
+    let message = error("always reachable Winnable unless { gold = 0 } { won }");
+    assert!(
+        message.contains("always reachable Winnable { … } unless { … }"),
+        "{message}"
+    );
+    for body in [
+        "reachable Win { won } unless { gold = 0 }",
+        "invariant Rich { gold > 0 } unless { won }",
+        "always reachable Winnable { won } unless { gold = 0 } unless { gold = 1 }",
+    ] {
+        let message = error(body);
+        assert!(
+            message.contains("unless { … } follows") && message.contains("deadlock"),
+            "{body}: {message}"
+        );
+    }
+    let message = error("always reachable Winnable { won } unless { gld = 0 }");
+    assert!(message.contains("gld"), "{message}");
+    let message = error("always reachable Winnable { won } unless { gold' = 0 }");
+    assert!(message.contains("a state expression"), "{message}");
+}

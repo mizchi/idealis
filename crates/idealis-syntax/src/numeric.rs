@@ -170,7 +170,7 @@ impl<'a> Arithmetic<'a> {
             .facts
             .iter()
             .chain(&self.model.init)
-            .chain(self.model.checks.iter().map(|check| &check.formula))
+            .chain(self.model.checks.iter().flat_map(crate::Check::formulas))
             .chain(self.model.temporal.iter().flat_map(|check| {
                 std::iter::once(&check.formula)
                     .chain(&check.trigger)

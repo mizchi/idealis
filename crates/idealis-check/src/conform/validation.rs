@@ -496,9 +496,9 @@ pub(super) fn verify_witness(
             == Some(question.name.as_str());
     }
     if question.kind == Kind::AlwaysReachable {
-        verified_step = !validator
+        verified_step = validator
             .runtime
-            .leads_to_condition(&session.configuration, &session.state, &question.name, work)
+            .is_trapped(&session.configuration, &session.state, &question.name, work)
             .map_err(LassoError::Unverified)?;
     }
     // The question's own formula failed on the trace (#320): an error is

@@ -317,6 +317,16 @@ impl Generated {
                 text: format!("always reachable Escape0 {{ {condition} }}"),
             });
         }
+        // Drawn after that for the same reason (#442).
+        if random.chance(60) {
+            let condition = context.condition(&mut random);
+            let unless = context.condition(&mut random);
+            properties.push(Property {
+                action: None,
+                name: "Escape1".into(),
+                text: format!("always reachable Escape1 {{ {condition} }} unless {{ {unless} }}"),
+            });
+        }
         model.properties = properties;
         model
     }

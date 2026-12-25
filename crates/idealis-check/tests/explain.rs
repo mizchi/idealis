@@ -337,6 +337,8 @@ fn a_syntax_error_in_an_unless_condition_explains_the_condition_layout() {
     // `unless` on the declaration's line and on its own line read the same.
     for layout in [
         "always reachable Ends { done = }",
+        "always reachable Ends { done } unless { done = }",
+        "always reachable Ends { done }\n  unless { done = }",
         "deadlock Stuck unless { done = }",
         "deadlock Stuck\n  unless { done = }",
     ] {
