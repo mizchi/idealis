@@ -36,10 +36,11 @@ fn closes(text: &str) -> bool {
     matches!(text, "}" | ")" | "]")
 }
 
-/// Whether a line that starts with this word is a declaration, and so not
-/// the next line of the one before it.
-fn declares(word: &str) -> bool {
+/// Whether a line that starts with this word, followed by `next`, is a
+/// declaration, and so not the next line of the one before it.
+fn declares(word: &str, next: Option<&str>) -> bool {
     DECLARATIONS.contains(&word)
+        || (word == "always" && next == Some("reachable"))
         || matches!(
             word,
             "config"
@@ -149,13 +150,15 @@ pub fn format(source: &str) -> Result<String, String> {
             });
             continue;
         };
+        let next = line_tokens.get(1).map(|token| token.text.as_str());
+        let declares = declares(&first.text, next);
         let column = if closes(&first.text) {
             stack.last().copied().unwrap_or(0)
         } else if let Some(column) = continued(&first.text) {
             column
         } else if let Some((_, start)) = derive
             .as_ref()
-            .filter(|(at, start)| *at == depth && written > start.written && !declares(&first.text))
+            .filter(|(at, start)| *at == depth && written > start.written && !declares)
         {
             start.column + (written - start.written)
         } else {

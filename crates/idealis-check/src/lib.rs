@@ -26,6 +26,21 @@ pub enum Kind {
     Reachable,
     /// `deadlock Name unless { … }` (issue #272): `holds` or `violated`.
     Deadlock,
+    /// `always reachable Name { … }` (#441): `holds` or `violated`.
+    #[serde(rename = "always_reachable")]
+    AlwaysReachable,
+}
+
+impl Kind {
+    /// Whether the traces of at most `steps` transitions answer the question
+    /// within that bound (issue #246). They do not where the answer rests on
+    /// what follows the last state.
+    fn is_bounded(self) -> bool {
+        match self {
+            Self::Transition | Self::Invariant | Self::Reachable => true,
+            Self::Temporal | Self::Deadlock | Self::AlwaysReachable => false,
+        }
+    }
 }
 
 /// How far a checker's answer reaches.
@@ -252,6 +267,7 @@ pub fn questions(model: &idealis_model::Model) -> Vec<Question> {
                 idealis_model::CheckKind::Invariant => Kind::Invariant,
                 idealis_model::CheckKind::Reachable => Kind::Reachable,
                 idealis_model::CheckKind::Deadlock => Kind::Deadlock,
+                idealis_model::CheckKind::AlwaysReachable => Kind::AlwaysReachable,
             },
         })
         .chain(model.temporal.iter().map(|check| Question {
@@ -515,7 +531,7 @@ fn validate_answer(
     // A checker that declares complete coverage may fall back to the model's
     // depth bound when its complete search does not finish (issue #246).
     let fallback = coverage == Coverage::Complete
-        && !matches!(question.kind, Kind::Temporal | Kind::Deadlock)
+        && question.kind.is_bounded()
         && model
             .scope
             .steps

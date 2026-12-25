@@ -1412,6 +1412,9 @@ pub struct Report {
     /// The checks whose own formula failed to evaluate (#320), with the
     /// error. Their outcome is `Unknown`: an error is never a verdict.
     pub errors: BTreeMap<String, String>,
+    /// How many of the states found have no path to the condition of each
+    /// violated `always reachable` check (#441).
+    pub trapped: BTreeMap<String, usize>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2624,6 +2627,69 @@ fn encode_witness(machine: &Machine<'_>, raw: RawWitness) -> Witness {
     }
 }
 
+/// The states of one configuration and the steps between them, kept only
+/// for `always reachable` checks (#441): such a check judges a state by the
+/// states it leads to, so it is answered once every one is known.
+struct Graph {
+    ids: BTreeMap<Vec<Value>, usize>,
+    /// By state, in breadth-first order: its depth.
+    depths: Vec<usize>,
+    /// By state: the states with a step to it.
+    before: Vec<Vec<usize>>,
+    /// By `always reachable` check of the model: the states where its
+    /// condition holds, or may hold past a step that was not followed.
+    goals: BTreeMap<usize, Vec<usize>>,
+}
+
+impl Graph {
+    fn new(model: &Model) -> Option<Self> {
+        let goals: BTreeMap<_, _> = model
+            .checks
+            .iter()
+            .enumerate()
+            .filter(|(_, check)| check.kind == CheckKind::AlwaysReachable)
+            .map(|(index, _)| (index, Vec::new()))
+            .collect();
+        (!goals.is_empty()).then(|| Self {
+            ids: BTreeMap::new(),
+            depths: Vec::new(),
+            before: Vec::new(),
+            goals,
+        })
+    }
+
+    fn clear(&mut self) {
+        self.ids.clear();
+        self.depths.clear();
+        self.before.clear();
+        self.goals.values_mut().for_each(Vec::clear);
+    }
+
+    /// The number of a state, which is new at this depth or known.
+    fn state(&mut self, state: &[Value], depth: usize) -> usize {
+        if let Some(&id) = self.ids.get(state) {
+            return id;
+        }
+        let id = self.depths.len();
+        self.ids.insert(state.to_vec(), id);
+        self.depths.push(depth);
+        self.before.push(Vec::new());
+        id
+    }
+
+    /// The states without a path to a goal of the check, nearest first.
+    fn trapped(&self, check: usize) -> Vec<usize> {
+        let mut reaches = vec![false; self.depths.len()];
+        let mut pending = self.goals[&check].clone();
+        while let Some(id) = pending.pop() {
+            if !std::mem::replace(&mut reaches[id], true) {
+                pending.extend(&self.before[id]);
+            }
+        }
+        (0..reaches.len()).filter(|&id| !reaches[id]).collect()
+    }
+}
+
 enum InitialCandidates {
     // Keep checker comparison budgets comparable to rprob.
     Enumerate,
@@ -2672,6 +2738,10 @@ fn explore_within<'model>(
     let mut enabled = vec![false; model.actions.len()];
     let mut broken: Option<usize> = None;
     let mut escaped: Option<usize> = None;
+    // A path past the bound may lead to the condition, so a search within
+    // `steps` says nothing of an `always reachable` check.
+    let mut graph = steps.is_none().then(|| Graph::new(model)).flatten();
+    let mut trapped = BTreeMap::new();
     let unknown = |model: &Model| {
         model
             .checks
@@ -2695,6 +2765,7 @@ fn explore_within<'model>(
             .map(|a| (a.name.clone(), None))
             .collect(),
         errors: BTreeMap::new(),
+        trapped: BTreeMap::new(),
     };
     if let Some((action, sort)) = universe.large_parameter(false) {
         return stopped(StopReason::ArgumentEnumerationLimit {
@@ -2794,6 +2865,9 @@ fn explore_within<'model>(
         // when it generates it, so it has checked exactly these when the
         // error stops it.
         let mut draining = false;
+        if let Some(graph) = &mut graph {
+            graph.clear();
+        }
         if let Some(search) = search.as_deref_mut() {
             search.parents.clear();
             if let Some(pair) = &mut search.pair {
@@ -2827,6 +2901,9 @@ fn explore_within<'model>(
             }
             if holds && seen.insert(state.clone()) {
                 initial = true;
+                if let Some(graph) = &mut graph {
+                    graph.state(&state, 0);
+                }
                 queue.push_back((state, 0));
             }
         }
@@ -2847,7 +2924,23 @@ fn explore_within<'model>(
                 bound: &none,
                 carried: None,
             };
+            let here = graph.as_mut().map(|graph| graph.state(&state, depth));
             for (index, check) in model.checks.iter().enumerate() {
+                if check.kind == CheckKind::AlwaysReachable {
+                    if let (Some(graph), Some(here)) = (&mut graph, here) {
+                        let holds = universe.formula(&check.formula, &scene);
+                        let fault = universe.take_fault();
+                        // A state that cannot reach the condition whatever
+                        // its value here is a counterexample all the same.
+                        if holds || fault.is_some() {
+                            graph.goals.get_mut(&index).expect("known").push(here);
+                        }
+                        if let Some(message) = fault {
+                            failed[index].get_or_insert((depth, message));
+                        }
+                    }
+                    continue;
+                }
                 if failed[index].is_some() {
                     continue;
                 }
@@ -2856,6 +2949,7 @@ fn explore_within<'model>(
                     CheckKind::Reachable => universe.formula(&check.formula, &scene),
                     // Judged after the state's steps, below.
                     CheckKind::Deadlock => false,
+                    CheckKind::AlwaysReachable => unreachable!("judged above"),
                 };
                 if let Some(message) = universe.take_fault() {
                     failed[index] = Some((depth, message));
@@ -3005,6 +3099,15 @@ fn explore_within<'model>(
                         // The catalogue uses the same binding order.
                         reached[instance] = Some(true);
                     }
+                    // The condition may hold past a step that is not
+                    // followed.
+                    if let (Some(graph), Some(here)) = (&mut graph, here)
+                        && !(inside && valid)
+                    {
+                        for goals in graph.goals.values_mut() {
+                            goals.push(here);
+                        }
+                    }
                     // A state with an integer outside the scope is not
                     // explored: the search is no longer complete (plan 0103).
                     if !inside {
@@ -3111,6 +3214,12 @@ fn explore_within<'model>(
                             }
                         }
                     }
+                    if let (Some(graph), Some(here)) = (&mut graph, here) {
+                        let next = graph.state(&next, depth + 1);
+                        if graph.before[next].last() != Some(&here) {
+                            graph.before[next].push(here);
+                        }
+                    }
                     if seen.insert(next.clone()) {
                         if let Some(search) = search.as_deref_mut() {
                             search.parents.insert(
@@ -3164,6 +3273,32 @@ fn explore_within<'model>(
         if draining {
             break 'configurations;
         }
+        // Every state of the configuration is known now.
+        if let Some(graph) = &graph {
+            for &index in graph.goals.keys() {
+                let states = graph.trapped(index);
+                let Some(&first) = states.first() else {
+                    continue;
+                };
+                let name = &model.checks[index].name;
+                *trapped.entry(name.clone()).or_insert(0) += states.len();
+                let depth = graph.depths[first];
+                if found[index].is_some_and(|known| known <= depth) {
+                    continue;
+                }
+                found[index] = Some(depth);
+                if let Some(search) = search.as_deref_mut()
+                    && search.targets_question(name)
+                {
+                    let (state, _) = graph
+                        .ids
+                        .iter()
+                        .find(|(_, id)| **id == first)
+                        .expect("a state of the graph");
+                    search.record(&configuration, state, None);
+                }
+            }
+        }
     }
     // A failure the checks above did not take, such as one in a witness
     // search's own evaluation, still stops the answer (#320).
@@ -3201,15 +3336,25 @@ fn explore_within<'model>(
             outcome: match (check.kind, found, complete) {
                 (_, None, _) if errors.contains_key(&check.name) => Outcome::Unknown,
                 (_, None, true) if !initial => Outcome::Empty,
-                (CheckKind::Invariant | CheckKind::Deadlock, Some(depth), _) => {
-                    Outcome::Violated { depth }
-                }
+                (
+                    CheckKind::Invariant | CheckKind::Deadlock | CheckKind::AlwaysReachable,
+                    Some(depth),
+                    _,
+                ) => Outcome::Violated { depth },
                 (CheckKind::Reachable, Some(depth), _) => Outcome::Reachable { depth },
                 (_, None, false) => Outcome::Unknown,
                 // The states of the last level within `steps` are not
                 // examined for enabled steps.
-                (CheckKind::Deadlock, None, true) if steps.is_some() => Outcome::Unknown,
-                (CheckKind::Invariant | CheckKind::Deadlock, None, true) => Outcome::Holds,
+                (CheckKind::Deadlock | CheckKind::AlwaysReachable, None, true)
+                    if steps.is_some() =>
+                {
+                    Outcome::Unknown
+                }
+                (
+                    CheckKind::Invariant | CheckKind::Deadlock | CheckKind::AlwaysReachable,
+                    None,
+                    true,
+                ) => Outcome::Holds,
                 (CheckKind::Reachable, None, true) => Outcome::Unreachable,
             },
         })
@@ -3252,6 +3397,7 @@ fn explore_within<'model>(
             })
             .collect(),
         errors,
+        trapped,
     }
 }
 
@@ -3778,6 +3924,79 @@ impl<'a> Runtime<'a> {
                 check.kind == CheckKind::Deadlock && !self.universe.formula(&check.formula, &scene)
             })
             .map(|check| check.name.as_str()))
+    }
+
+    /// Whether a path of zero or more steps leads from a valid state to one
+    /// where the condition of an `always reachable` check holds (#441). Each
+    /// argument binding tried costs one unit of `work`. Running out is an
+    /// error, and so is finding no such path past a step out of the scope or
+    /// an update that breaks a declaration: what follows it is not known.
+    pub fn leads_to_condition(
+        &self,
+        configuration: &Snapshot,
+        state: &Snapshot,
+        check: &str,
+        mut work: u64,
+    ) -> Result<bool, String> {
+        let check = self
+            .model
+            .checks
+            .iter()
+            .find(|known| known.name == check && known.kind == CheckKind::AlwaysReachable)
+            .ok_or_else(|| format!("no always reachable property named {check}"))?;
+        let mut seen = BTreeSet::from([state.clone()]);
+        let mut pending = vec![state.clone()];
+        let mut left = false;
+        while let Some(state) = pending.pop() {
+            let relations = self.relations(&configuration.0, &state.0);
+            let scene = Scene {
+                relations: &relations,
+                after: None,
+                bound: &BTreeMap::new(),
+                carried: None,
+            };
+            if self.universe.formula(&check.formula, &scene) {
+                return Ok(true);
+            }
+            for action in &self.model.actions {
+                let plan = GuardPlan::new(action);
+                if !plan.before_binding(&self.universe, &scene) {
+                    continue;
+                }
+                let calls: Box<dyn Iterator<Item = _>> =
+                    match domain_bindings(&self.universe, action, &relations) {
+                        Some(bound) => Box::new(bound),
+                        None => Box::new(bindings(&self.universe, &action.params)),
+                    };
+                for bound in calls {
+                    work = work
+                        .checked_sub(1)
+                        .ok_or("always reachable verification work budget exhausted")?;
+                    let scene = Scene {
+                        bound: &bound,
+                        ..scene
+                    };
+                    if !plan.after_binding(&self.universe, &scene) {
+                        continue;
+                    }
+                    match self.advance(action, &scene, &state) {
+                        Next::State(next) => {
+                            if seen.insert(next.clone()) {
+                                pending.push(next);
+                            }
+                        }
+                        Next::Outside(_) | Next::Broken(_) => left = true,
+                    }
+                }
+            }
+        }
+        if left {
+            return Err(format!(
+                "a path from the state leaves the scope or breaks a declaration, so {} may hold beyond it",
+                check.name
+            ));
+        }
+        Ok(false)
     }
 
     /// The first false unscoped property of an accepted, well-formed step.

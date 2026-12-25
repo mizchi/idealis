@@ -32,6 +32,14 @@ const EXPECTED: &[(&str, &[(&str, Outcome)])] = &[
         ],
     ),
     (
+        "Quest",
+        &[
+            ("Win", Reachable { depth: 1 }),
+            ("Stuck", Holds),
+            ("Winnable", Violated { depth: 1 }),
+        ],
+    ),
+    (
         "TraceCounter",
         &[
             ("TraceDone", Reachable { depth: 2 }),

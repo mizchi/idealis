@@ -16,10 +16,13 @@ const KINDS: &str = "model K {
   MARK4eventually always Stays { n = 2 }
   MARK5leads_to Next { n = 0 } { n = 1 }
   MARK6deadlock Stuck unless { n = 2 }
+  MARK7always reachable Ends { n = 2 }
   scope Int = 0..3
 }\n";
 
-const NAMES: [&str; 7] = ["Small", "Two", "Grows", "Done", "Stays", "Next", "Stuck"];
+const NAMES: [&str; 8] = [
+    "Small", "Two", "Grows", "Done", "Stays", "Next", "Stuck", "Ends",
+];
 
 fn kinds(marked: &[usize]) -> String {
     (0..NAMES.len()).fold(KINDS.to_owned(), |text, index| {
@@ -76,14 +79,14 @@ fn a_question_is_asked_without_the_unchecked_properties() {
     let model = parse(&kinds(&[0, 1, 2, 3]));
     let asked = model.asking("Next");
     let checks: Vec<&str> = asked.checks.iter().map(|c| c.name.as_str()).collect();
-    assert_eq!(checks, ["Stuck"]);
+    assert_eq!(checks, ["Stuck", "Ends"]);
     assert!(asked.transitions.is_empty());
     let temporal: Vec<&str> = asked.temporal.iter().map(|c| c.name.as_str()).collect();
     assert_eq!(temporal, ["Stays", "Next"]);
     // The question itself stays, even when it is unchecked.
     let asked = model.asking("Small");
     let checks: Vec<&str> = asked.checks.iter().map(|c| c.name.as_str()).collect();
-    assert_eq!(checks, ["Small", "Stuck"]);
+    assert_eq!(checks, ["Small", "Stuck", "Ends"]);
 }
 
 const CONFIGS: &str = "model M {
@@ -177,7 +180,7 @@ fn unchecked_on_anything_but_a_property_is_an_error_at_the_marker() {
         let message = error.error.to_string();
         assert!(
             message.contains(&format!(
-                "unchecked marks a property (invariant, reachable, transition, eventually, leads_to or deadlock), not {found:?}"
+                "unchecked marks a property (invariant, reachable, always reachable, transition, eventually, leads_to or deadlock), not {found:?}"
             )),
             "{written}: {message}"
         );

@@ -35,7 +35,9 @@ pub(super) fn report(model: &idealis_model::Model) -> Value {
                 .iter()
                 .map(|checker| {
                     let name = checker.name();
-                    let support = if name == "rprob" && question.kind != Kind::Temporal {
+                    let support = if name == "rprob"
+                        && !matches!(question.kind, Kind::Temporal | Kind::AlwaysReachable)
+                    {
                         finite_rprob.clone()
                     } else {
                         checker.supports(&model.asking(&question.name), &question)

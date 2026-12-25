@@ -80,11 +80,14 @@ pub fn state_impact(path: &str, state: &str) -> Result<StateImpact, String> {
         .checks
         .iter()
         .filter_map(|property| {
-            // Whether a state is stuck depends on every guard (issue #272).
-            let via_actions = if property.kind == idealis_model::CheckKind::Deadlock {
-                affected.iter().map(|&action| action.to_owned()).collect()
-            } else {
-                BTreeSet::new()
+            use idealis_model::CheckKind;
+            // Whether a state is stuck depends on every guard (issue #272),
+            // and where its paths lead on every action (#441).
+            let via_actions = match property.kind {
+                CheckKind::Deadlock | CheckKind::AlwaysReachable => {
+                    affected.iter().map(|&action| action.to_owned()).collect()
+                }
+                CheckKind::Invariant | CheckKind::Reachable => BTreeSet::new(),
             };
             check(&property.name, via_actions)
         })

@@ -45,6 +45,7 @@
 - [x] 参照評価器（`reference::evaluate`）: scopeの中を全列挙して、意味論の正本として判定を返す。空・成り立つ・破れる・到達できる・到達できない・未確定を区別し、破れる・到達できるには最短の深さを付ける（0097）。
 - [x] 停止状態の探索では、ガードの有効性と、合法な状態変化の有無を選んで検査できる。状態変化を調べるモードでも、スコープ外や宣言違反があれば診断を残す。[バリアの回帰試験](../idealis-check/tests/deadlock.rs)
 - [x] `deadlock 名前 unless { 条件 }` の性質。TLA+ 変換は `valid => (unless \/ \E 引数 : ガード \/ …)` の不変条件にする（`Next` の足踏みの手があるので TLC の停止検査は使わない）。Alloy 変換はこの性質の命令を出さない（#272）。[回帰試験](../idealis-check/tests/deadlock.rs)
+- [x] `always reachable 名前 { 条件 }` の性質。TLA+ の時相式は実行1本ごとの式で書けないので、`to_tla` はこの性質を断る。`to_tla_goal` は条件を状態の式として書いた TLA+ を返し、explicit が到達グラフの上で判定する。Alloy 変換はこの性質の命令を出さない（#441）。[回帰試験](../idealis-check/tests/always_reachable.rs)
 - [x] 参照評価器と操作の再生は、初期の候補列挙上限を超える関係でも、`fact` または `init` が閉じた式で値を固定していれば値を直接束縛する。値の領域・多重度と元の条件を検査する。操作の再生では上限に達する前でも固定値を優先する。[原本の切り替え](../../examples/model-patterns/lease/resync-source.ideal)・[回帰試験](../idealis-check/tests/witness.rs)。
 
 - [x] sortの静的な型検査（集合と二項関係のsort、join・比較・代入のsortの一致）。多重度を破る遷移は組み込みのcheck `Declarations`で違反として報告し、違反した状態からは遷移しない（0099）。

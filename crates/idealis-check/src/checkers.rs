@@ -61,13 +61,10 @@ impl Checker for Reference {
 /// The model's depth bound for a state or transition question (issue #246).
 /// Temporal properties need whole runs, so a prefix answers nothing for them.
 /// Nor does it for a deadlock property: the states of the last level are not
-/// searched for enabled steps.
+/// searched for enabled steps. A path beyond the prefix may lead to the
+/// condition of an `always reachable` property.
 fn depth_bound(model: &idealis_model::Model, question: &Question) -> Option<usize> {
-    if matches!(question.kind, Kind::Temporal | Kind::Deadlock) {
-        None
-    } else {
-        model.scope.steps
-    }
+    model.scope.steps.filter(|_| question.kind.is_bounded())
 }
 
 /// An unknown answer from a complete search, answered again within the
@@ -95,6 +92,13 @@ fn within_steps(
         },
         _ => answer,
     }
+}
+
+/// How far a violated `always reachable` property (#441) reaches beyond the
+/// first state its trace ends in.
+fn trapped_states(count: usize) -> String {
+    let have = if count == 1 { "has" } else { "have" };
+    format!("{count} of the states found {have} no path to the condition")
 }
 
 fn finite_answer(
@@ -159,6 +163,11 @@ fn finite_answer(
     }
     Answer {
         depth,
+        detail: report
+            .trapped
+            .get(&question.name)
+            .filter(|_| verdict == Verdict::Violated)
+            .map(|count| trapped_states(*count)),
         diagnostics,
         ..answer(checker, question, Coverage::Complete, verdict)
     }
@@ -181,6 +190,9 @@ impl Checker for Rprob {
     fn supports(&self, model: &idealis_model::Model, question: &Question) -> Support {
         if let Some(reason) = unscoped(model) {
             return Support::No(reason);
+        }
+        if question.kind == Kind::AlwaysReachable {
+            return Support::No(rprob::NO_ALWAYS_REACHABLE.to_owned());
         }
         match if question.kind == Kind::Temporal {
             rprob::temporal_support(model, &question.name)
@@ -243,7 +255,11 @@ impl Checker for Explicit {
     }
     fn answer(&self, model: &idealis_model::Model, question: &Question, budget: Budget) -> Answer {
         self.answer_lowered(model, question, budget, || {
-            idealis_model::to_tla(model, &question.name)
+            if question.kind == Kind::AlwaysReachable {
+                idealis_model::to_tla_goal(model, &question.name)
+            } else {
+                idealis_model::to_tla(model, &question.name)
+            }
         })
     }
 }
@@ -410,14 +426,22 @@ impl Explicit {
         };
         #[cfg(test)]
         SEARCHES.with(|searches| searches.set(searches.get() + 1));
-        let result = match program.check(idealis_core::SafetyBounds {
+        let bounds = idealis_core::SafetyBounds {
             max_depth: steps.map_or(1_000, |steps| u32::try_from(steps).unwrap_or(u32::MAX)),
             max_states: u32::try_from(budget.states).unwrap_or(u32::MAX),
             max_work: budget.work,
             max_temporal_nodes: (question.kind == Kind::Temporal)
                 .then_some(u32::try_from(budget.states).unwrap_or(u32::MAX)),
-        }) {
-            Ok(result) => result,
+        };
+        let searched = if question.kind == Kind::AlwaysReachable {
+            program
+                .check_always_reachable(bounds)
+                .map(|found| (found.result, found.trapped))
+        } else {
+            program.check(bounds).map(|result| (result, 0))
+        };
+        let (result, trapped) = match searched {
+            Ok(searched) => searched,
             Err(error) => return failed(error.message),
         };
         let found = result.violation.is_some();
@@ -429,17 +453,11 @@ impl Explicit {
             .as_ref()
             .map(|violation| violation.trace.len().saturating_sub(1));
         let mut verdict = match (result.status.as_str(), found, question.kind) {
-            (_, true, Kind::Invariant | Kind::Temporal | Kind::Transition | Kind::Deadlock) => {
-                Verdict::Violated
-            }
             (_, true, Kind::Reachable) => Verdict::Reachable,
+            (_, true, _) => Verdict::Violated,
             ("empty", _, _) => Verdict::Empty,
-            (
-                "complete",
-                _,
-                Kind::Invariant | Kind::Temporal | Kind::Transition | Kind::Deadlock,
-            ) => Verdict::Holds,
             ("complete", _, Kind::Reachable) => Verdict::Unreachable,
+            ("complete", _, _) => Verdict::Holds,
             _ => Verdict::Unknown,
         };
         let mut clean = match (&result.violation, result.status.as_str()) {
@@ -449,7 +467,11 @@ impl Explicit {
             (None, _) if result.reason.as_deref() == Some("depth") => result.depth as usize + 1,
             (None, _) => result.depth as usize,
         };
-        let mut detail = (verdict == Verdict::Unknown).then(|| result.status.clone());
+        let mut detail = match verdict {
+            Verdict::Unknown => Some(result.status.clone()),
+            Verdict::Violated if trapped > 0 => Some(trapped_states(trapped)),
+            _ => None,
+        };
         let mut diagnostics = Vec::new();
         if verdict == Verdict::Unknown
             && let Some(reason) = result.reason
@@ -598,6 +620,11 @@ impl Checker for Sat {
         if question.kind == Kind::Deadlock {
             return Support::No("the SAT lowering does not compile deadlock properties".into());
         }
+        if question.kind == Kind::AlwaysReachable {
+            return Support::No(
+                "the SAT lowering does not compile always reachable properties".into(),
+            );
+        }
         let transitions = idealis_model::alloy_transition_supports(model);
         let emit_transitions = transitions.is_ok();
         let support = if question.kind == Kind::Transition {
@@ -635,7 +662,7 @@ impl Checker for Sat {
                 + model
                     .checks
                     .iter()
-                    .filter(|check| check.kind != idealis_model::CheckKind::Deadlock)
+                    .filter(|check| idealis_model::alloy_compiles(check.kind))
                     .count()
                 + if emit_transitions {
                     model.transitions.len()

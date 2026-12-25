@@ -85,6 +85,7 @@ fn kind_name(kind: Kind) -> &'static str {
         Kind::Invariant => "invariant",
         Kind::Reachable => "reachable",
         Kind::Deadlock => "deadlock",
+        Kind::AlwaysReachable => "always reachable",
     }
 }
 

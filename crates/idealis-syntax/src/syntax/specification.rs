@@ -198,7 +198,9 @@ impl Parser {
         };
         // `deadlock D unless { … }` continues a property; `unless U` starts
         // one (#323).
-        RULE_PROPERTIES.contains(&keyword) && !(keyword == "unless" && self.peek_at(at + 1) == "{")
+        (RULE_PROPERTIES.contains(&keyword)
+            && !(keyword == "unless" && self.peek_at(at + 1) == "{"))
+            || super::always_reachable_at(&self.tokens, self.position + at)
     }
 
     /// Whether `unchecked` here marks the property that follows it on the
@@ -212,10 +214,11 @@ impl Parser {
         if self.peek_at(ahead) != UNCHECKED || !self.property_starts_at(ahead) {
             return false;
         }
-        let (Some(&at), Some(&next)) = (
-            self.offsets.get(self.position + ahead),
-            self.offsets.get(self.position + ahead + 1),
-        ) else {
+        self.on_one_line(self.position + ahead)
+    }
+    /// Whether the token at `at` and the one after it are on the same line.
+    fn on_one_line(&self, at: usize) -> bool {
+        let (Some(&at), Some(&next)) = (self.offsets.get(at), self.offsets.get(at + 1)) else {
             return false;
         };
         let first_break = self.newlines.partition_point(|&line| line < at);
@@ -226,6 +229,18 @@ impl Parser {
                 .is_none_or(|&line| line > next)
     }
 
+    /// Whether a line starts here with `always reachable` (#441). After a
+    /// list's trailing `|`, that makes it a declaration; elsewhere on a line,
+    /// or above a `reachable` property, `always` is a member of the list.
+    pub(super) fn always_reachable_on_line(&self) -> bool {
+        super::always_reachable_at(&self.tokens, self.position)
+            && self.on_one_line(self.position)
+            && !self
+                .position
+                .checked_sub(1)
+                .is_some_and(|before| self.on_one_line(before))
+    }
+
     /// Reads the `unchecked` marker (#304) when it is here: whether it was.
     /// A marker before anything but a property is an error at the marker.
     pub(super) fn unchecked_marker(&mut self) -> Result<bool, Error> {
@@ -233,9 +248,11 @@ impl Parser {
             return Ok(false);
         }
         let marked = self.peek_at(1);
-        if !RULE_PROPERTIES.contains(&marked) {
+        if !RULE_PROPERTIES.contains(&marked)
+            && !super::always_reachable_at(&self.tokens, self.position + 1)
+        {
             return Err(Error::syntax(format!(
-                "unchecked marks a property (invariant, reachable, transition, eventually, leads_to or deadlock), not {marked:?}"
+                "unchecked marks a property (invariant, reachable, always reachable, transition, eventually, leads_to or deadlock), not {marked:?}"
             )));
         }
         self.position += 1;

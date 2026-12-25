@@ -367,6 +367,7 @@ const TOP: &[&str] = &[
     "fact",
     "invariant",
     "reachable",
+    "always",
     "deadlock",
     "transition",
     "leads_to",
@@ -402,6 +403,9 @@ fn header_grammar(block: &str, line: &str) -> Option<(&'static str, &'static str
         }
         "reachable" => {
             "`reachable Name [expect reachable|unreachable] { … }`: `expect` comes right after the name, before the body."
+        }
+        "always" => {
+            "`always reachable Name [expect holds|violated] { … }`: `expect` comes right after the name, before the body."
         }
         "transition" => {
             "`transition Name [expect holds|violated] [on behavior] { … }`: `expect` comes right after the name, then `on`, then the body."
@@ -440,7 +444,8 @@ fn block_grammar(block: &str) -> &'static str {
         "update" => {
             "In `update`, write assignments `name = expression` separated by newlines or commas. `let name = expression` lines come first. Assignments are not separated by `and`."
         }
-        "guard" | "where" | "if" | "fact" | "invariant" | "reachable" | "transition" | "unless" => {
+        "guard" | "where" | "if" | "fact" | "invariant" | "reachable" | "always" | "transition"
+        | "unless" => {
             "Conditions are separated by newlines or commas and combined with `and`, `or`, `not`, `implies`, `iff`. Compare with `=`, `!=`, `<`, `<=`, `>`, `>=`; test sets with `in`, `no`, `some`, `one`, `lone`."
         }
         "init" => {
@@ -456,7 +461,7 @@ fn block_grammar(block: &str) -> &'static str {
             "A behavior body holds `guard { … }` and `update { … }`, and `return value` at the end where the header declares a result."
         }
         _ => {
-            "At the top level, write declarations: `model`, `enum`, `variant`, `data`, `var`, `init`, `behavior`, `invariant`, `reachable`, `deadlock`, `transition`, `leads_to`, `eventually`, `fairness`, `scope`."
+            "At the top level, write declarations: `model`, `enum`, `variant`, `data`, `var`, `init`, `behavior`, `invariant`, `reachable`, `always reachable`, `deadlock`, `transition`, `leads_to`, `eventually`, `fairness`, `scope`."
         }
     }
 }

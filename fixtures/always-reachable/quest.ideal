@@ -1,0 +1,40 @@
+// 勝てる道がいつまでも残っているかを問う（#441）。
+// 金を使い切ると勝てない。稼げる構成では、使っても取り戻せる。
+model Quest {
+  const earning: one Bool
+
+  var gold: one Nat
+  var won: one Bool
+
+  init { gold = 2, won = false }
+
+  behavior spend() {
+    guard { gold > 0, not won }
+    update { gold = gold - 1 }
+  }
+
+  // 何も変えない手があるので、`deadlock` では詰みを見つけられない。
+  behavior wait() {
+    guard { not won }
+    update { gold = gold }
+  }
+
+  behavior earn() {
+    guard { earning, gold < 2, not won }
+    update { gold = gold + 1 }
+  }
+
+  behavior win() {
+    guard { gold > 1 }
+    update { won = true }
+  }
+
+  reachable Win { won }
+  deadlock Stuck unless { won }
+  always reachable Winnable { won }
+
+  scope Int = 0..2
+
+  config broke { earning = false } expect { Winnable violated }
+  config earns { earning = true }
+}

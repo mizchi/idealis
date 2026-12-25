@@ -163,7 +163,7 @@ model Relay {
 }
 
 #[test]
-fn a_deadlock_property_depends_on_every_action_that_uses_the_state() {
+fn a_deadlock_or_always_reachable_property_depends_on_every_action_that_uses_the_state() {
     let directory =
         std::env::temp_dir().join(format!("idealis-impact-deadlock-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
@@ -173,7 +173,8 @@ fn a_deadlock_property_depends_on_every_action_that_uses_the_state() {
         "model Root {\nvar served: one Nat\nvar open: one Bool\ninit { served = 0, open }\n\
          behavior serve() { guard { open, served < 1 } update { served = served + 1 } }\n\
          behavior close() { guard { open } update { open = false } }\n\
-         deadlock Stops unless { served = 1 }\nscope Int = 0..2\n}\n",
+         deadlock Stops unless { served = 1 }\n\
+         always reachable Serves { served = 1 }\nscope Int = 0..2\n}\n",
     )
     .unwrap();
     let output = impact(&[model.to_str().unwrap(), "open"]);
@@ -186,6 +187,12 @@ fn a_deadlock_property_depends_on_every_action_that_uses_the_state() {
         json!([{
             "name": "Stops",
             "location": format!("{}:7:1", model.display()),
+            "reads": false,
+            "viaActions": ["close", "serve"],
+        }, {
+            // Nor is it in the condition to reach (#441).
+            "name": "Serves",
+            "location": format!("{}:8:1", model.display()),
             "reads": false,
             "viaActions": ["close", "serve"],
         }])

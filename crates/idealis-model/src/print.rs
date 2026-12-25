@@ -130,6 +130,7 @@ impl QuintLike<'_> {
                 // `deadlock D = c`: every reachable state enables an
                 // action or satisfies `c`.
                 CheckKind::Deadlock => "deadlock",
+                CheckKind::AlwaysReachable => "always reachable",
             };
             out.push_str(&format!(
                 "  {keyword} {} = {}\n",

@@ -133,6 +133,7 @@ pub(super) fn is_composition(source: &str) -> bool {
                 if depth == 0
                     && (at(index + 1) == "model"
                         || at(index + 1) == ORDERED
+                        || at(index + 1) == ALWAYS && at(index + 2) == "reachable"
                         || TYPES.contains(&at(index + 1))
                         || DECLARATIONS.contains(&at(index + 1))) =>
             {
@@ -260,6 +261,9 @@ const PROPERTIES: &[&str] = &[
 ];
 /// The word before `enum` that gives its members their order (#388).
 const ORDERED: &str = "ordered";
+/// The word before `reachable` that asks it of every state (#441). A name
+/// anywhere else.
+const ALWAYS: &str = "always";
 const TYPES: &[&str] = &[
     "enum", "variant", "data", "record", "sequence", "type", "sig", "entity",
 ];
@@ -553,7 +557,10 @@ impl Composition {
                 }
                 "export" => {
                     // `export ordered enum …` (#388) exports the enum.
-                    let keyword = index + 1 + usize::from(text(index + 1) == ORDERED);
+                    let mut keyword = index + 1 + usize::from(text(index + 1) == ORDERED);
+                    if text(keyword) == ALWAYS && text(keyword + 1) == "reachable" {
+                        keyword += 1;
+                    }
                     let mut name_at = keyword + 1;
                     if text(name_at) == "#" {
                         name_at += 1;
@@ -876,7 +883,10 @@ impl Composition {
                 }
                 "export" => {
                     // `export unchecked invariant …` (#304) exports the property.
-                    let keyword = index + 1 + usize::from(text(index + 1) == "unchecked");
+                    let mut keyword = index + 1 + usize::from(text(index + 1) == "unchecked");
+                    if text(keyword) == ALWAYS && text(keyword + 1) == "reachable" {
+                        keyword += 1;
+                    }
                     let mut name_at = keyword + 1;
                     if text(name_at) == "#" {
                         name_at += 1;

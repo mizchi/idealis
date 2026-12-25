@@ -381,6 +381,13 @@ fn search_witness(
     budget: SearchBudget,
     force_argument_search: bool,
 ) -> Result<WitnessResult, Unsupported> {
+    if model
+        .checks
+        .iter()
+        .any(|check| check.name == question && crate::is_always_reachable(check))
+    {
+        return Err(Unsupported::new(crate::NO_ALWAYS_REACHABLE));
+    }
     let unrolled = crate::written_out(model)?;
     let model = unrolled.as_ref();
     let target = if question == idealis_syntax::DECLARATIONS {

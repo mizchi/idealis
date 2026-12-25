@@ -13,6 +13,7 @@
 | `explicit`  | TLA+ の値を具体化する上限を超える                                                                                                     | `size`                        |
 | `reference` | 時相の性質（状態の性質だけに答える）                                                                                                  | `temporal`                    |
 | `rprob`     | 空でないと示されていない集合からの `choose`、宇宙の原子が上限（64）を超える、`set`・`some` と宣言した関係の候補が上限（20組）を超える | `choose-may-be-empty`、`size` |
+| `rprob`     | `always reachable`（同じモデルのほかの性質には答える）                                                                                | `always-reachable`            |
 
 - `explicit` は構文の上で拒否するものがなく、拒否は大きさだけです。核のすべての問いに、時相の性質も含めて答えます。
 - `reference` は時相の性質のほかは拒否しません。
@@ -38,6 +39,7 @@
 | record（値の意味論）                                    | `records`             |
 | `until`・`unless` 以外の時相の性質                      | `temporal`            |
 | `deadlock`                                              | `deadlock`            |
+| `always reachable`                                      | `always-reachable`    |
 | 整数の `max`・`min`                                     | `extremum`            |
 | 割り算と余り（`/`・`%`）                                | `division`            |
 | 範囲の`entity`（`entity X = lo..hi`）                   | `range-sorts`         |

@@ -460,11 +460,13 @@ pub fn to_alloy(model: &Model) -> String {
         .collect();
     // A deadlock property has no Alloy command: a trace of at most `steps`
     // transitions does not say whether its last state enables a behavior.
-    // A property the config skips (#283) gets no command either.
+    // Nor has an `always reachable` one, which asks about every trace from
+    // a state (#441). A property the config skips (#283) gets no command
+    // either.
     for check in model
         .checks
         .iter()
-        .filter(|check| check.kind != CheckKind::Deadlock && model.skipped(&check.name).is_none())
+        .filter(|check| alloy_compiles(check.kind) && model.skipped(&check.name).is_none())
     {
         let formula = alloy_formula(model, &check.formula, &empty);
         let (kind, temporal) = match check.kind {
@@ -986,6 +988,14 @@ fn alloy_extent(model: &Model, bound: &AlloyBound, value: &Expr) -> Extent {
         Expr::SetLiteral(_) | Expr::Call(..) | Expr::With(..) | Expr::Match(..) | Expr::Row(..) => {
             unreachable!("removed by type checking")
         }
+    }
+}
+
+/// Whether checks of this kind have a command in the Alloy lowering.
+pub fn alloy_compiles(kind: CheckKind) -> bool {
+    match kind {
+        CheckKind::Invariant | CheckKind::Reachable => true,
+        CheckKind::Deadlock | CheckKind::AlwaysReachable => false,
     }
 }
 
@@ -1837,10 +1847,37 @@ fn tla_listed_sorts<'a>(
     listed
 }
 
-/// A TLA+ module and TLC configuration checking one check of the model.
+/// A TLA+ module and TLC configuration checking one check of the model. No
+/// TLA+ formula asks an `always reachable` check: see [`to_tla_goal`].
 pub fn to_tla(model: &Model, check: &str) -> Result<(String, String), Error> {
+    if seeks_goal(model, check) {
+        return Err(Error::kind(format!(
+            "{check}: no TLA+ formula asks an always reachable property"
+        )));
+    }
     not_skipped(model, check)?;
     lower_tla(model, check, None)
+}
+
+/// A TLA+ module of an `always reachable` check (#441), whose one invariant
+/// is the condition to reach. It is the goal of a search that keeps the
+/// state graph (`SafetyProgram::check_always_reachable`), not a condition of
+/// every state, so TLC cannot answer the check from it.
+pub fn to_tla_goal(model: &Model, check: &str) -> Result<(String, String), Error> {
+    if !seeks_goal(model, check) {
+        return Err(Error::kind(format!(
+            "{check} is not an always reachable property"
+        )));
+    }
+    not_skipped(model, check)?;
+    lower_tla(model, check, None)
+}
+
+fn seeks_goal(model: &Model, name: &str) -> bool {
+    model
+        .checks
+        .iter()
+        .any(|check| check.name == name && check.kind == CheckKind::AlwaysReachable)
 }
 
 /// A property the config the model was lowered from does not select (#283)
@@ -3001,7 +3038,11 @@ impl Tla<'_> {
             Target::Check(check) => {
                 let formula = self.formula(&check.formula, &empty);
                 let body = match check.kind {
-                    CheckKind::Invariant => format!("({valid} => {formula})"),
+                    // A state past the scope has no steps here, so it counts
+                    // as one that may lead to the condition (#441).
+                    CheckKind::Invariant | CheckKind::AlwaysReachable => {
+                        format!("({valid} => {formula})")
+                    }
                     CheckKind::Reachable => format!("~({valid} /\\ {formula})"),
                     // The reference evaluator's deadlock (issue #272): a
                     // behavior is enabled when its guards hold for some

@@ -169,6 +169,9 @@ fn candidates<'m>(
         (_, Some(CheckKind::Deadlock), _) => Err(ExampleError::Unsupported(format!(
             "{target}: a deadlock property has no examples; use a witness"
         ))),
+        (_, Some(CheckKind::AlwaysReachable), _) => Err(ExampleError::Unsupported(format!(
+            "{target}: an always reachable property has no examples; use a witness"
+        ))),
         (None, Some(CheckKind::Invariant), _) => Ok(model
             .checks
             .iter()

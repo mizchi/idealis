@@ -23,6 +23,7 @@ ProB の集合・関係モデルに着想を得た試作。入力は rmodel の�
 - [x] 空、予算切れ、完了、最短の違反・到達深さを区別する。予算は参照評価器と同じく構成、初期候補、到達状態を数える。予算切れは共通の探索レポートの `stop` にも記録する。対応外の入力にはエラーを返す。
 - [x] `analyze_safety_within` は初期状態から `steps` 回までの遷移の経路だけを探す。上限の外の状態は展開しない。idealis-check が完全な探索の `unknown` を有界の答えに置き換えるときに使う（#246、#284）。[遷移の数の試験](../idealis-check/tests/sat_steps.rs) · [回帰試験](../idealis-check/tests/depth_bound.rs)
 - [x] `deadlock` の性質を、状態の操作（トグルの組、事前に絞り込んだ実体、引数を探す操作）がどれも `Disabled` で、`unless` の述語が偽の状態として検査する。経路も `witness` で返す。`steps` の上限の探索で違反がなければ `unknown`（#272）。[回帰試験](../idealis-check/tests/deadlock.rs)
+- [ ] `always reachable` の性質（#441）。`rprob does not answer always reachable properties` で断り、`--safety` では `unsupported (always reachable)` と表示して、同じモデルのほかの性質に答える。[回帰試験](../idealis-check/tests/always_reachable.rs)
 - [x] `unless` と `until`（#323）を、到達グラフの節点と「待ちが開いているか」の組の幅優先探索で検査し、続く条件が偽になる状態までの最短の有限の経路を返す（`loopStart` なし）。`until` は違反がなければ `leads_to` の形で公平な閉路を探す。[回帰試験](../idealis-check/tests/until.rs)
 - [x] 通常の CLI 検査・安全性検査・経路探索では、候補列挙に先立って `fact` が固定する設定値と `init` が固定する状態値を束縛する。認識する制約は無条件の等式と空集合。残る条件と多重度を検査し、候補が空の場合と予算切れを区別する。[参照評価器との差分試験](tests/reference.rs)
 - [x] ほかの関係から計算する初期値 `r = e` を、更新の代入と同じ変換で保存する値として読み、候補ごとに1回計算する。条件としては表せない、計算した整数を値に持つ関係も扱う（#389）。[参照評価器・明示検査器との比較](../idealis-check/tests/computed_init.rs)

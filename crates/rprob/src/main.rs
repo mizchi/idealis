@@ -30,6 +30,7 @@ fn main() -> ExitCode {
         Ok(SafetyAnalysis {
             report,
             omitted_temporal,
+            omitted_always_reachable,
         }) => {
             println!(
                 "Scope: {:?}\nDeclarations: {:?}",
@@ -40,6 +41,9 @@ fn main() -> ExitCode {
             }
             for name in omitted_temporal {
                 println!("{name}: unsupported (temporal)");
+            }
+            for name in omitted_always_reachable {
+                println!("{name}: unsupported (always reachable)");
             }
             for (action, enabled) in report.enabled {
                 println!("action {action}: {enabled:?}");

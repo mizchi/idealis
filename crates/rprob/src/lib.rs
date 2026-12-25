@@ -40,18 +40,53 @@ impl fmt::Display for Unsupported {
 
 impl std::error::Error for Unsupported {}
 
+/// Why no `always reachable` question (#441) is answered here.
+pub const NO_ALWAYS_REACHABLE: &str = "rprob does not answer always reachable properties";
+
+fn is_always_reachable(check: &idealis_syntax::Check) -> bool {
+    check.kind == idealis_syntax::CheckKind::AlwaysReachable
+}
+
 /// The model as the lowering reads it, with each `fold` written out as the
-/// value of its last step (#386).
+/// value of its last step (#386), and without the `always reachable`
+/// questions, whose conditions must not keep it from the others.
 fn written_out(
     model: &idealis_syntax::Model,
 ) -> Result<std::borrow::Cow<'_, idealis_syntax::Model>, Unsupported> {
-    idealis_semantics::written_out(model).map_err(Unsupported::new)
+    if !model.checks.iter().any(is_always_reachable) {
+        return idealis_semantics::written_out(model).map_err(Unsupported::new);
+    }
+    let mut asked = model.clone();
+    asked.checks.retain(|check| !is_always_reachable(check));
+    let unrolled = idealis_semantics::written_out(&asked).map_err(Unsupported::new)?;
+    Ok(std::borrow::Cow::Owned(unrolled.into_owned()))
 }
 
-/// Analysis of state and transition questions, with temporal questions named separately.
+/// Analysis of state and transition questions. The questions it leaves out,
+/// temporal and `always reachable`, are named separately.
 pub struct SafetyAnalysis {
     pub report: Report,
     pub omitted_temporal: Vec<String>,
+    pub omitted_always_reachable: Vec<String>,
+}
+
+impl SafetyAnalysis {
+    fn new(model: &idealis_syntax::Model, report: Report) -> Self {
+        Self {
+            report,
+            omitted_temporal: model
+                .temporal
+                .iter()
+                .map(|check| check.name.clone())
+                .collect(),
+            omitted_always_reachable: model
+                .checks
+                .iter()
+                .filter(|check| is_always_reachable(check))
+                .map(|check| check.name.clone())
+                .collect(),
+        }
+    }
 }
 
 /// Check the finite state graph without evaluating temporal properties or fairness.
@@ -59,16 +94,8 @@ pub fn analyze_safety(
     model: &idealis_syntax::Model,
     max_states: usize,
 ) -> Result<SafetyAnalysis, Unsupported> {
-    let unrolled = written_out(model)?;
-    let model = unrolled.as_ref();
-    Ok(SafetyAnalysis {
-        report: compile::lower_safety(model)?.analyze(max_states),
-        omitted_temporal: model
-            .temporal
-            .iter()
-            .map(|check| check.name.clone())
-            .collect(),
-    })
+    let compiled = compile::lower_safety(written_out(model)?.as_ref())?;
+    Ok(SafetyAnalysis::new(model, compiled.analyze(max_states)))
 }
 
 /// `analyze_safety` over the traces of at most `steps` transitions
@@ -78,16 +105,11 @@ pub fn analyze_safety_within(
     max_states: usize,
     steps: usize,
 ) -> Result<SafetyAnalysis, Unsupported> {
-    let unrolled = written_out(model)?;
-    let model = unrolled.as_ref();
-    Ok(SafetyAnalysis {
-        report: compile::lower_safety(model)?.analyze_within(max_states, steps),
-        omitted_temporal: model
-            .temporal
-            .iter()
-            .map(|check| check.name.clone())
-            .collect(),
-    })
+    let compiled = compile::lower_safety(written_out(model)?.as_ref())?;
+    Ok(SafetyAnalysis::new(
+        model,
+        compiled.analyze_within(max_states, steps),
+    ))
 }
 
 /// Check whether the model can be lowered for finite safety exploration.
@@ -320,6 +342,9 @@ impl Compiled {
             return Err(Unsupported::new(
                 "temporal obligations are outside the finite atom fragment",
             ));
+        }
+        if model.checks.iter().any(is_always_reachable) {
+            return Err(Unsupported::new(NO_ALWAYS_REACHABLE));
         }
         compile::lower(written_out(model)?.as_ref())
     }
@@ -722,6 +747,7 @@ impl Compiled {
             scope: escaped.map_or(coverage, |depth| Outcome::Violated { depth }),
             stop: (!complete).then_some(stop),
             errors: std::collections::BTreeMap::new(),
+            trapped: std::collections::BTreeMap::new(),
             enabled: self
                 .actions
                 .iter()

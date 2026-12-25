@@ -105,6 +105,7 @@
 - [x] `idealis-check deadlock` は操作の全引数のガードを調べ、有効な操作がない到達状態の経路を返す。`--unless` で完了条件を指定し、初期状態なし・未確定・宣言違反を区別する。[回帰試験](tests/deadlock.rs)
 - [x] `deadlock --ignore-stutter` は有効な操作が同じ状態を返す場合も停止候補にする。状態が変わる操作、範囲外への遷移、宣言違反を生む遷移が残っていれば、その状態を停止と判定しない。[再利用バリアの対照](tests/deadlock.rs)
 - [x] モデルの `deadlock` の性質を、すべての構成で参照評価器・explicit・rprob が検査する。SAT は `the SAT lowering does not compile deadlock properties` で対応外。`steps` の上限では答え直さない。`deadlock` コマンドは同じ探索で答え、`--config` を受け付ける。IR の検査の `kind` は `deadlock`。外部の検査器の反例は最後の状態に有効な操作がないことを再生して確かめる。`impact` は状態を読み書きする操作を、その性質に影響する操作として返す。部品の `deadlock` はインスタンスの名前空間に移り、合成したモデル全体で検査する（#272）。[回帰試験](tests/deadlock.rs) · [外部の反例](tests/external_checker.rs) · [影響の試験](tests/impact.rs)
+- [x] モデルの `always reachable` の性質を、すべての構成で参照評価器と explicit が検査し、判定・深さ・行けない状態の数（`detail`）が一致する。rprob と SAT はこの性質だけ対応外で、同じモデルのほかの性質には答える。IR の検査の `kind` は `always_reachable`。外部の検査器の反例は、最後の状態から条件を満たす状態へ行けないことを探索して確かめ、範囲の外へ出る手があって分からなければ `reported` にする。`impact` は状態を読み書きする操作を返す。部品の中にも、`export` を付けても書ける（#441）。[回帰試験](tests/always_reachable.rs) · [外部の反例](tests/external_checker.rs) · [影響の試験](tests/impact.rs) · [乱数モデルの照合](tests/agreement/generator.rs)
 - [x] `idealis-check witness MODEL QUESTION --checker rprob` は有限 atom・整数・関係の探索が得た状態・遷移・宣言の経路を共通の JSON 形式で返す。[rprob の再生試験](../rprob/tests/witness.rs)
 - [x] `idealis-check branches` はソースの条件付き更新群と入れ子の前提を追い、成立・不成立の各枝への経路または到達不能・空・未確定を返す。[CLI の回帰試験](tests/branches.rs)
 - [x] `idealis-check impact` は接続後の状態名から、操作・導出式・検査の静的な参照をソース位置付きで逆引きする。仕様を渡すと規則とモデル単位の実装・テストへのリンクも返す。[回帰試験](tests/impact.rs)

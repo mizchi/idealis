@@ -111,6 +111,8 @@ struct Search<'a, 'cache, R: Recording = NoCoverage> {
     store: StateStore,
     result: SafetyResult,
     graph: Option<Vec<Vec<GraphEdge>>>,
+    /// The program's invariant is a goal to reach, judged after the search.
+    seeks_goal: bool,
     roots: Vec<usize>,
     coverage: R,
     symmetry: Option<Symmetry>,
@@ -159,6 +161,24 @@ pub struct SafetyGraph {
     pub states: Vec<Vec<Value>>,
     pub initial: Vec<usize>,
     pub successors: Vec<Vec<usize>>,
+}
+
+/// The answer of [`SafetyProgram::check_always_reachable`].
+#[derive(Clone, Debug)]
+pub struct AlwaysReachable {
+    /// The violation is a shortest trace to a state without a path to the
+    /// goal.
+    pub result: SafetyResult,
+    /// How many of the reachable states have no such path.
+    pub trapped: usize,
+}
+
+/// What a complete search does with the state graph it kept.
+enum GraphUse<'a> {
+    Export(&'a mut SafetyGraph),
+    /// Judge every state by its paths to the program's invariant, and count
+    /// those without one.
+    Goal(&'a mut usize),
 }
 
 pub struct PreparedSafetyProgram {
@@ -348,6 +368,29 @@ impl SafetyProgram {
             cache,
         )
     }
+    /// Whether every reachable state has a path of zero or more Next steps to
+    /// a state where the program's only invariant holds. The invariant is the
+    /// goal here, not a condition of every state, and no fairness is assumed.
+    /// Only a complete search answers.
+    pub fn check_always_reachable(
+        &self,
+        bounds: SafetyBounds,
+    ) -> Result<AlwaysReachable, CoreError> {
+        if self.invariants.len() != 1 || self.symmetry.is_some() {
+            return Err(CoreError::protocol(
+                "A goal check requires one invariant and unreduced states",
+            ));
+        }
+        let mut trapped = 0;
+        let result = self.check_measured::<NoCoverage>(
+            bounds,
+            SafetyOptions::default(),
+            None,
+            Some(GraphUse::Goal(&mut trapped)),
+            None,
+        )?;
+        Ok(AlwaysReachable { result, trapped })
+    }
     /// Export only after a complete, unreduced check of this program.
     pub fn reachable_graph(&self, bounds: SafetyBounds) -> Result<SafetyGraph, CoreError> {
         if self.symmetry.is_some() {
@@ -360,7 +403,7 @@ impl SafetyProgram {
             bounds,
             SafetyOptions::default(),
             None,
-            Some(&mut graph),
+            Some(GraphUse::Export(&mut graph)),
             None,
         )?;
         if result.status != "complete" {
@@ -382,7 +425,7 @@ impl SafetyProgram {
         bounds: SafetyBounds,
         options: SafetyOptions,
         preparation: Option<&PreparedSafetyProgram>,
-        graph_output: Option<&mut SafetyGraph>,
+        mut graph_use: Option<GraphUse<'_>>,
         cache: Option<&mut SafetyExpansionCache>,
     ) -> Result<R::Output, CoreError> {
         if preparation.is_none() {
@@ -412,7 +455,8 @@ impl SafetyProgram {
             program: self,
             bounds,
             nodes: vec![],
-            graph: (graph_output.is_some() || !self.properties.is_empty()).then(Vec::new),
+            graph: (graph_use.is_some() || !self.properties.is_empty()).then(Vec::new),
+            seeks_goal: matches!(graph_use, Some(GraphUse::Goal(_))),
             roots: vec![],
             store: StateStore::new(self.variables.len()),
             coverage: R::new(self),
@@ -435,7 +479,13 @@ impl SafetyProgram {
                 violation: None,
             },
         };
-        let outcome = search.run(&mut arena, options.workers);
+        let mut outcome = search.run(&mut arena, options.workers);
+        if outcome.is_ok()
+            && search.result.status == "complete"
+            && let Some(GraphUse::Goal(trapped)) = &mut graph_use
+        {
+            outcome = search.judge_goal(&mut arena).map(|count| **trapped = count);
+        }
         if let Err(error) = outcome {
             if error.code != "budget"
                 && error.code != "temporal-budget"
@@ -456,7 +506,7 @@ impl SafetyProgram {
             );
         }
         if search.result.status == "complete"
-            && let Some(output) = graph_output
+            && let Some(GraphUse::Export(output)) = graph_use
         {
             output.states = (0..search.nodes.len())
                 .map(|i| search.portable(i, &arena))
@@ -552,20 +602,31 @@ impl<'program, R: Recording> Search<'program, '_, R> {
         crate::safety_expressions::register_branch_memberships(&program.next, &mut |expression| {
             arena.register_memberships(expression)
         });
-        for predicate in program.invariants.iter().chain(&program.initial_properties) {
+        let goals = if self.seeks_goal {
+            program.invariants.len()
+        } else {
+            0
+        };
+        let predicates = program.invariants.iter().chain(&program.initial_properties);
+        for (index, predicate) in predicates.enumerate() {
             if !self.validated && metadata.is_none() {
                 predicate
                     .expression
                     .validate(program.variables.len(), 2, 0)?;
             }
             arena.register_memberships(&predicate.expression);
-            if metadata.as_ref().map_or_else(
-                || predicate.expression.is_constant(),
-                |metadata| metadata.is_constant(&predicate.expression),
-            ) && !predicate
-                .expression
-                .eval(EvalContext::new(&[], &[]), arena)?
-                .boolean()?
+            let is_constant = || {
+                metadata.as_ref().map_or_else(
+                    || predicate.expression.is_constant(),
+                    |metadata| metadata.is_constant(&predicate.expression),
+                )
+            };
+            if index >= goals
+                && is_constant()
+                && !predicate
+                    .expression
+                    .eval(EvalContext::new(&[], &[]), arena)?
+                    .boolean()?
             {
                 return Err(CoreError::protocol(
                     "Constant invariant or property is false",
@@ -1015,8 +1076,9 @@ impl<'program, R: Recording> Search<'program, '_, R> {
                     self.result.reason = Some("depth".into());
                     return Ok(());
                 }
+                let is_new = !self.seeks_goal;
                 if let Some((status, name)) =
-                    check_properties(self.program, &current, parent, &self.store, true, arena)?
+                    check_properties(self.program, &current, parent, &self.store, is_new, arena)?
                 {
                     let mut trace = parent
                         .map(|index| self.trace(index, arena))
@@ -1103,7 +1165,8 @@ impl<'program, R: Recording> Search<'program, '_, R> {
             }
             return Ok(());
         }
-        let checks_candidate = (existing.is_none() && !self.program.invariants.is_empty())
+        let checks_invariants = existing.is_none() && !self.seeks_goal;
+        let checks_candidate = (checks_invariants && !self.program.invariants.is_empty())
             || if parent.is_some() {
                 !self.program.action_properties.is_empty()
             } else {
@@ -1115,7 +1178,7 @@ impl<'program, R: Recording> Search<'program, '_, R> {
                 self.store.state(index),
                 parent,
                 &self.store,
-                existing.is_none(),
+                checks_invariants,
                 arena,
             )?
         {
@@ -1140,7 +1203,55 @@ impl<'program, R: Recording> Search<'program, '_, R> {
         }
         Ok(())
     }
-    #[cfg(not(target_arch = "wasm32"))]
+    /// Judges every stored state by its paths to the goal and counts those
+    /// without one. States are numbered in breadth-first order, so the first
+    /// of them ends a shortest trace.
+    fn judge_goal(&mut self, arena: &mut Arena<'program>) -> Result<usize, CoreError> {
+        let program = self.program;
+        let goal = &program.invariants[0];
+        let graph = self.graph.take().expect("a goal check keeps the graph");
+        let mut before = vec![Vec::new(); graph.len()];
+        for (source, edges) in graph.iter().enumerate() {
+            for edge in edges {
+                before[edge.target].push(source);
+            }
+        }
+        let mut pending = Vec::new();
+        let mut fault = None;
+        for index in 0..self.nodes.len() {
+            let context = EvalContext::new(self.store.state(index), &[]);
+            let holds = goal
+                .expression
+                .eval(context, arena)
+                .and_then(|value| value.boolean());
+            match holds {
+                Ok(false) => continue,
+                Ok(true) => {}
+                Err(error) if matches!(error.code, "budget" | "evaluation-budget") => {
+                    return Err(error);
+                }
+                // A state that cannot reach the goal whatever its value here
+                // is a violation all the same.
+                Err(error) => {
+                    fault.get_or_insert(error);
+                }
+            }
+            pending.push(index);
+        }
+        let mut reaches = vec![false; before.len()];
+        while let Some(index) = pending.pop() {
+            if !std::mem::replace(&mut reaches[index], true) {
+                pending.extend(&before[index]);
+            }
+        }
+        let trapped = reaches.iter().filter(|reaches| !**reaches).count();
+        if let Some(first) = reaches.iter().position(|reaches| !reaches) {
+            self.violate("goal-violation", &goal.name, first, arena)?;
+        } else if let Some(error) = fault {
+            return Err(error);
+        }
+        Ok(trapped)
+    }
     fn violate(
         &mut self,
         status: &str,

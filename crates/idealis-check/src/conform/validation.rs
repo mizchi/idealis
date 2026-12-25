@@ -495,6 +495,12 @@ pub(super) fn verify_witness(
             .map_err(LassoError::Unverified)?
             == Some(question.name.as_str());
     }
+    if question.kind == Kind::AlwaysReachable {
+        verified_step = !validator
+            .runtime
+            .leads_to_condition(&session.configuration, &session.state, &question.name, work)
+            .map_err(LassoError::Unverified)?;
+    }
     // The question's own formula failed on the trace (#320): an error is
     // not a violation.
     if let Some(message) = validator.runtime.evaluation_error() {

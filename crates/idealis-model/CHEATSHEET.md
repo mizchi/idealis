@@ -18,6 +18,7 @@
 | モデル全体の引数の組も点検する               | `idealis-check coverage model.ideal --instances`。[集計と上限](../idealis-check/README.md#audit-reachability-across-a-model)                                                                    |
 | 完了前に実行できる操作が尽きるか調べる       | `idealis-check deadlock model.ideal --unless 完了条件`。完了条件は `reachable` の名前。[ロックの例](../idealis-check/README.md#find-a-state-with-no-enabled-operation)                          |
 | 完了前の停止を構成ごとに検査する             | モデルに `deadlock 名前 unless { 完了条件 }` を書く。[停止の性質](#停止の性質)                                                                                                                  |
+| どの状態からも、まだ完了できるか検査する     | モデルに `always reachable 名前 { 完了条件 }` を書く。[行ける道が残っているか](#行ける道が残っているか)                                                                                         |
 | 待機確認はできるが状態が進まないか調べる     | `idealis-check deadlock model.ideal --unless 完了条件 --ignore-stutter`。[再利用バリア](../../examples/model-patterns/worker-barrier/reuse.ideal)                                               |
 | 違反や到達の操作列を取り出す                 | `idealis-check witness model.ideal 名前`。`--states` で各手の後の状態と変わった変数を加える                                                                                                     |
 | 前後条件を満たす操作までの経路を探す         | `idealis-check witness-step model.ideal 操作名 '前後条件'`。[記述例](../idealis-check/README.md#find-a-step-satisfying-a-predicate)                                                             |
@@ -223,13 +224,13 @@ config naive  { atomic = false, cap = 1, scope Handler = 2, Int = 0..3 } expect 
 config atomic { atomic = true,  cap = 1, scope Handler = 2, Int = 0..3 }
 ```
 
-| 書くもの                             | 意味                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `rel = 値`                           | `rel` か `const` の値を固定する（`fact` と同じ意味）。値は閉じた式（リテラル、メンバー、sort と演算子。`if`・`select`・`sum`・`rel` の名前は誤り）。候補を列挙せずに束縛する。`var` や `rel` でない名前は誤り                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `R1.seq = 1, R2.seq = 2, R3.seq = 3` | 列挙型から始まる二項の `rel` をメンバーごとに固定する。`seq = R1 -> 1 + R2 -> 2 + R3 -> 3` と同じ。すべてのメンバーを書く。二つの enum が共有するメンバー名は、`rel` が始まる enum のものになる                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `scope …`                            | 固定の後に書く。モデルの `scope` を丸ごと置き換える（個体数、`Int`、`steps`）。書かない構成はモデルの `scope` を使う。構成があるとモデルの `scope` 行は省ける。必要な個体数がなければ誤り                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `expect { 性質 判定, … }`            | その構成だけ性質の期待を上書きする。ほかの構成は性質自身の `expect`（なければ既定）。構成のモデルでは部品の性質も `east.Inv` で書ける                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `checks { 性質, … }`                 | その構成で検査する性質を選ぶ（#283）。書かない構成はすべての性質を検査する。選ばない性質は検査せず、各検査器の答えが `skipped`（`detail` は `not selected by config 名前`、`coverage` は `{"kind": "none"}`）になる。`invariant`・`reachable`・`transition`・`deadlock`・時相の性質を書け、部品の性質は `east.Inv`。固定の前にも `scope` の後にも書け、ほかの項目とはコンマで区切る（`scope Int = 0..3, checks { A }`）。`deadlock` の性質も選べる（`deadlock` コマンドの `--unless` の問いは影響を受けない）。答えられない検査器は選ばない構成でも `unsupported` のまま。存在しない名前、同じ名前の重複、空の `checks {}`、`Declarations`（常に検査する）、選ばない性質への構成の `expect` は誤り |
+| 書くもの                             | 意味                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rel = 値`                           | `rel` か `const` の値を固定する（`fact` と同じ意味）。値は閉じた式（リテラル、メンバー、sort と演算子。`if`・`select`・`sum`・`rel` の名前は誤り）。候補を列挙せずに束縛する。`var` や `rel` でない名前は誤り                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `R1.seq = 1, R2.seq = 2, R3.seq = 3` | 列挙型から始まる二項の `rel` をメンバーごとに固定する。`seq = R1 -> 1 + R2 -> 2 + R3 -> 3` と同じ。すべてのメンバーを書く。二つの enum が共有するメンバー名は、`rel` が始まる enum のものになる                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `scope …`                            | 固定の後に書く。モデルの `scope` を丸ごと置き換える（個体数、`Int`、`steps`）。書かない構成はモデルの `scope` を使う。構成があるとモデルの `scope` 行は省ける。必要な個体数がなければ誤り                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `expect { 性質 判定, … }`            | その構成だけ性質の期待を上書きする。ほかの構成は性質自身の `expect`（なければ既定）。構成のモデルでは部品の性質も `east.Inv` で書ける                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `checks { 性質, … }`                 | その構成で検査する性質を選ぶ（#283）。書かない構成はすべての性質を検査する。選ばない性質は検査せず、各検査器の答えが `skipped`（`detail` は `not selected by config 名前`、`coverage` は `{"kind": "none"}`）になる。`invariant`・`reachable`・`always reachable`・`transition`・`deadlock`・時相の性質を書け、部品の性質は `east.Inv`。固定の前にも `scope` の後にも書け、ほかの項目とはコンマで区切る（`scope Int = 0..3, checks { A }`）。`deadlock` の性質も選べる（`deadlock` コマンドの `--unless` の問いは影響を受けない）。答えられない検査器は選ばない構成でも `unsupported` のまま。存在しない名前、同じ名前の重複、空の `checks {}`、`Declarations`（常に検査する）、選ばない性質への構成の `expect` は誤り |
 
 `const` はすべての構成が固定する。固定を書き忘れた構成は、モデルを読むときにその構成の位置のエラーになり、`--config` でほかの構成を選んでも検査を始めない（TLC が CONSTANT に値のない cfg を拒否するのと同じ）。`rel` で書いて固定を忘れると、検査器はその `rel` のすべての値を探し、`reachable` は意図しない値で成り立ちうる。[固定漏れの例](../../fixtures/constants/unpinned.ideal)
 
@@ -248,7 +249,7 @@ config b    { mode = false, scope Int = 0..2 }
 config note { mode = true,  scope Int = 0..2, checks { Note } } expect { Note violated }
 ```
 
-`unchecked` の性質は、`checks { … }` がその性質を挙げる構成だけが検査する。構成のない実行、`checks` のない構成（上の `a`・`b`）、挙げない `checks` の構成では `skipped`（`detail` は `unchecked, and no config's checks names it`、`checks` のある構成では `not selected by config 名前`）になり、性質の `expect` を使わない。`invariant`・`reachable`・`transition`・`eventually`・`leads_to`・`deadlock` のどれにも付けられ、部品の中の性質は `checks { east.Note }` で選ぶ。印のない性質はこれまでどおり検査する。性質でない宣言に付けると印の位置で誤りになり、`checks` のない構成の `expect` が `unchecked` の性質を挙げても誤り。`--question Note` を選ぶ構成なしで実行すると、選ばない構成の問いと同じく `skipped` を返し、すべてが `skipped` なら終了コード3。IR は印を `unchecked`（性質名の一覧）に載せ、印のない古い IR はすべての性質を検査する。`rule` の中の性質にも付けられる。`coverage`・`branches`・`dead-code`・`deadlock`・`explain` は検査しない性質（選ばない構成の性質も）を評価せず、その性質を消したモデルと同じ結果を返す。列挙の `|` の後の `unchecked` は、同じ行に性質の宣言が続けば印、行がそこで終わればメンバー（`enum E = A | B |` の次の行の `unchecked invariant X` は印、`enum E = A | unchecked` の次の行の `invariant X` は印のない性質）。[`unchecked` の例](../../fixtures/configs/unchecked.ideal)
+`unchecked` の性質は、`checks { … }` がその性質を挙げる構成だけが検査する。構成のない実行、`checks` のない構成（上の `a`・`b`）、挙げない `checks` の構成では `skipped`（`detail` は `unchecked, and no config's checks names it`、`checks` のある構成では `not selected by config 名前`）になり、性質の `expect` を使わない。`invariant`・`reachable`・`always reachable`・`transition`・`eventually`・`leads_to`・`deadlock` のどれにも付けられ、部品の中の性質は `checks { east.Note }` で選ぶ。印のない性質はこれまでどおり検査する。性質でない宣言に付けると印の位置で誤りになり、`checks` のない構成の `expect` が `unchecked` の性質を挙げても誤り。`--question Note` を選ぶ構成なしで実行すると、選ばない構成の問いと同じく `skipped` を返し、すべてが `skipped` なら終了コード3。IR は印を `unchecked`（性質名の一覧）に載せ、印のない古い IR はすべての性質を検査する。`rule` の中の性質にも付けられる。`coverage`・`branches`・`dead-code`・`deadlock`・`explain` は検査しない性質（選ばない構成の性質も）を評価せず、その性質を消したモデルと同じ結果を返す。列挙の `|` の後の `unchecked` は、同じ行に性質の宣言が続けば印、行がそこで終わればメンバー（`enum E = A | B |` の次の行の `unchecked invariant X` は印、`enum E = A | unchecked` の次の行の `invariant X` は印のない性質）。[`unchecked` の例](../../fixtures/configs/unchecked.ideal)
 
 ### 一つのファイルに複数のモデルを書く
 
@@ -540,6 +541,7 @@ invariant Capped { score(owned) <= 4 }
 | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | 初期状態を含む、到達可能なすべての状態で成立するか | `invariant 名前 { 条件 }`                                                                                                                      |
 | 条件を満たす状態にたどり着けるか                   | `reachable 名前 { 条件 }`                                                                                                                      |
+| どの状態からも、まだ条件を満たす状態へ行けるか     | `always reachable 名前 { 条件 }`。[行ける道が残っているか](#行ける道が残っているか)                                                            |
 | 完了前に実行できる操作が尽きないか                 | `deadlock 名前 unless { 完了条件 }`。[停止の性質](#停止の性質)                                                                                 |
 | 有効な各操作の直前と直後を比較したい               | `transition 名前 { 条件 }`。式は `before(e)`・`after(e)` で時点を指定する。                                                                    |
 | 同じ式の値が操作をまたいで保たれるか               | `unchanged(e)` は `before(e) = after(e)` に展開する試作構文。引数には位相指定を含まない状態式を書く。                                          |
@@ -640,6 +642,43 @@ model RepeatedRead {
 `deadlock 名前 unless { 条件 }` は、到達できるどの状態でも、ある操作が有効か `unless` の条件が成り立つことを検査する。操作が有効とは、ある引数でその操作のガードがすべて成り立つこと。同じ状態を返す操作や、範囲外・宣言違反になる操作も有効に数える。`unless` を省くと、有効な操作がない状態はすべて違反になる。`unless { … }` の条件の区切りは `invariant` と同じ。判定は `invariant` と同じく `holds`・`violated`・`empty`・`unknown` で、`expect` と構成の `expect` には `holds` か `violated` を書く。`violated` の経路は `idealis-check witness model.ideal 名前`（構成のあるモデルは `--config`）で取り出す。
 
 参照評価器・explicit・rprob が答え、SAT は `the SAT lowering does not compile deadlock properties` で対応外。`scope steps` の深さの上限では答えないので、全探索が予算切れ・範囲外（`scope_exit`）・宣言違反（`declaration_violation`）で終われば `unknown` のまま。`idealis-check deadlock --unless 完了条件` は同じ問いで、性質の `violated` が CLI の `reachable`、`holds` が `unreachable` に当たる。同じ状態を返す操作を有効に数えない `--ignore-stutter` は CLI だけにある。部品（`export model`）の中の `deadlock Stuck` は、部品の `invariant` と同じくインスタンスの名前空間に移って `fc_Stuck` になり、構成の `expect` では `fc.Stuck` と書く。部品の中に書いても、合成したモデル全体で有効な操作がなく `unless` が偽の状態を探す。[トレースのモデル](../../fixtures/deadlock/trace-replay.ideal)
+
+### 行ける道が残っているか
+
+```ideal
+model Quest {
+  var gold: one Nat
+  var won: one Bool
+  init { gold = 2, won = false }
+
+  behavior spend() { guard { gold > 0, not won } update { gold = gold - 1 } }
+  behavior wait() { guard { not won } update { gold = gold } }
+  behavior win() { guard { gold > 1 } update { won = true } }
+
+  reachable Win { won }
+  deadlock Stuck unless { won }
+  always reachable Winnable expect violated { won }
+  scope Int = 0..2
+}
+```
+
+金を使い切ると、もう勝てない。`Win` は勝つ道が1本あるので `reachable`、`Stuck` は `wait` がいつも打てるので `holds` になり、どちらも詰みを知らせない。`Winnable` は `spend` の1手で `violated` になる。
+
+`always reachable 名前 { 条件 }` は、到達できるどの状態からも、条件を満たす状態へ0手以上で行けることを検査する（#441）。判定は `holds`・`violated`・`empty`・`unknown` で、`expect` と構成の `expect` には `holds` か `violated` を書く。`violated` の `depth` は、行けない状態のうち最も近いものまでの手の数で、`detail` に行けない状態の数が付く（`2 of the states found have no path to the condition`）。経路は `idealis-check witness model.ideal 名前` で取り出す。
+
+| 似た性質                        | 違い                                                                                             |
+| ------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `reachable 名前 { 条件 }`       | 初期状態から行ける道が1本あればよい。その道を外れた後のことは問わない                            |
+| `deadlock 名前 unless { 条件 }` | 打てる手が1つもない状態だけを探す。何も進まない手や、同じ所を回る手が残る詰みは見つけない        |
+| `eventually 名前 { 条件 }`      | すべての実行がいつか条件を満たすことを求める。道が残っていても、その道を選ばない実行が反例になる |
+
+- 公平性（`fairness`・`with`）は読まない。道があるかだけを問うので、答えに関係しない。
+- 条件を満たした後の状態からも、もう一度行けることを求める。勝ちと負けの両方で終わるゲームでは、負けた後の状態が反例になる。`always reachable Ends { won or lost }` と書けば、どの状態からもどちらかの終わりへ行けることを検査する。
+- 参照評価器と explicit が答える。rprob は `rprob does not answer always reachable properties`、SAT は `the SAT lowering does not compile always reachable properties` で、この性質だけ対応外になる。
+- 整数の範囲の外に出る手と、宣言に反する手がある状態は、行けるかもしれない状態として数える。それでも行けない状態があれば `violated`、なければ `unknown`（`scope_exit`・`declaration_violation`）。`scope steps` の深さの上限では答えない。
+- `always` は予約語ではない。同じ行の次の語が `reachable` のときだけ、性質の始まりとして読む。引数は書けない。
+
+[構成で判定が変わるクエスト](../../fixtures/always-reachable/quest.ideal)
 
 ## 値を扱う
 

@@ -29,5 +29,5 @@ pub use ir::{
     SafetyActionCoverage, SafetyBounds, SafetyCoverage, SafetyCoverageReport, SafetyOptions,
     SafetyProgram, SafetyResult,
 };
-pub use safety::{PreparedSafetyProgram, SafetyGraph};
+pub use safety::{AlwaysReachable, PreparedSafetyProgram, SafetyGraph};
 pub use value::{CoreError, Value};

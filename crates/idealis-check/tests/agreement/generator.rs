@@ -300,6 +300,23 @@ impl Generated {
                 text: format!("deadlock Stuck0{unless}"),
             });
         }
+        // Drawn after those for the same reason (#441).
+        if random.chance(60) {
+            let condition = if random.chance(50) {
+                context.condition(&mut random)
+            } else {
+                format!(
+                    "{}, {}",
+                    context.condition(&mut random),
+                    context.condition(&mut random)
+                )
+            };
+            properties.push(Property {
+                action: None,
+                name: "Escape0".into(),
+                text: format!("always reachable Escape0 {{ {condition} }}"),
+            });
+        }
         model.properties = properties;
         model
     }

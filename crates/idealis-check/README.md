@@ -815,6 +815,13 @@ reports it unsupported. `witness MODEL TraceStuck` returns the path. For a
 model with configs, pass `--config NAME` to `deadlock` or `witness`.
 `--ignore-stutter` exists only on the command.
 
+A deadlock is a state with no operation left. To find a state where operations
+remain but none of them leads to completion, declare
+`always reachable NAME { condition }`: it holds when every reachable state has
+a path to the condition. The reference and explicit checkers answer it; SAT and
+rprob report it unsupported. `witness MODEL NAME` returns the shortest path to
+a state without one.
+
 ## Check whether a data type has values
 
 ```sh

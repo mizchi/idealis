@@ -42,6 +42,16 @@ const REFUSALS: &[(&str, &str, &str)] = &[
     ("sat", "records", "records: no Alloy lowering"),
     ("sat", "temporal", "compiles only until and unless temporal"),
     ("sat", "deadlock", "does not compile deadlock"),
+    (
+        "sat",
+        "always-reachable",
+        "does not compile always reachable properties",
+    ),
+    (
+        "rprob",
+        "always-reachable",
+        "does not answer always reachable properties",
+    ),
     ("sat", "division", "integer division has no Alloy lowering"),
     ("sat", "extremum", "max and min have no Alloy lowering"),
     ("sat", "range-sorts", "range sorts have no Alloy lowering"),

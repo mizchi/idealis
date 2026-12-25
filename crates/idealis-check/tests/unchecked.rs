@@ -605,7 +605,7 @@ fn unchecked_on_a_non_property_is_an_error_at_the_marker() {
     assert_eq!(code, Some(2), "{stderr}");
     assert!(stderr.contains(":8:3:"), "{stderr}");
     assert!(
-        stderr.contains("unchecked marks a property (invariant, reachable, transition, eventually, leads_to or deadlock), not \"var\""),
+        stderr.contains("unchecked marks a property (invariant, reachable, always reachable, transition, eventually, leads_to or deadlock), not \"var\""),
         "{stderr}"
     );
 }

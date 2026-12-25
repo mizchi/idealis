@@ -331,6 +331,10 @@ pub enum CheckKind {
     Reachable,
     /// `formula` is the `unless` condition, `false` without one (issue #272).
     Deadlock,
+    /// `formula` is the condition that a path from every reachable state
+    /// leads to (#441).
+    #[serde(rename = "always_reachable")]
+    AlwaysReachable,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1451,6 +1455,7 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
                         idealis_model::CheckKind::Invariant => CheckKind::Invariant,
                         idealis_model::CheckKind::Reachable => CheckKind::Reachable,
                         idealis_model::CheckKind::Deadlock => CheckKind::Deadlock,
+                        idealis_model::CheckKind::AlwaysReachable => CheckKind::AlwaysReachable,
                     },
                     formula: formula(&c.formula)?,
                 })
@@ -1782,6 +1787,7 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
                     CheckKind::Invariant => idealis_model::CheckKind::Invariant,
                     CheckKind::Reachable => idealis_model::CheckKind::Reachable,
                     CheckKind::Deadlock => idealis_model::CheckKind::Deadlock,
+                    CheckKind::AlwaysReachable => idealis_model::CheckKind::AlwaysReachable,
                 },
                 formula: formula_back(&c.formula),
             })

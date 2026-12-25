@@ -523,6 +523,9 @@ pub enum CheckKind {
     /// either enables some behavior, under the guards alone, or satisfies
     /// the check's formula, the `unless` condition (`false` without one).
     Deadlock,
+    /// `always reachable Name { … }` (#441): from every reachable state, a
+    /// path of zero or more steps leads to a state where the formula holds.
+    AlwaysReachable,
 }
 /// The verdict a property is expected to have: `invariant X expect violated`
 /// (plan 0164). Without `expect`, invariants, transitions and temporal
@@ -948,7 +951,9 @@ impl Model {
         }
         if let Some(check) = self.checks.iter().find(|check| check.name == name) {
             return Some(match check.kind {
-                CheckKind::Invariant | CheckKind::Deadlock => Expectation::Holds,
+                CheckKind::Invariant | CheckKind::Deadlock | CheckKind::AlwaysReachable => {
+                    Expectation::Holds
+                }
                 CheckKind::Reachable => Expectation::Reachable,
             });
         }
@@ -1433,6 +1438,13 @@ fn always_at(tokens: &[String], at: usize) -> bool {
             tokens.get(at + 1).map_or("", String::as_str),
             "" | "(" | "{" | "with" | "expect"
         )
+}
+
+/// Whether the token at `at` is the `always` of `always reachable Name`
+/// (#441). `always` is a name everywhere else.
+fn always_reachable_at(tokens: &[String], at: usize) -> bool {
+    tokens.get(at).is_some_and(|token| token == "always")
+        && tokens.get(at + 1).is_some_and(|token| token == "reachable")
 }
 
 fn valid_int_scope(low: i64, high: i64) -> bool {
@@ -2357,6 +2369,7 @@ impl Parser {
             .map_or("", String::as_str);
         self.peek().is_empty()
             || self.marker_on_line()
+            || self.always_reachable_on_line()
             // `ordered` starts a declaration only before `enum` (#388), so a
             // member may have the name.
             || (self.peek() == "ordered" && next == "enum")
@@ -2366,6 +2379,7 @@ impl Parser {
                     || matches!(next, "|" | "(")
                     || (DECLARATION_STARTS.contains(&next)
                         && (next != "ordered" || self.peek_at(2) == "enum"))
+                    || always_reachable_at(&self.tokens, self.position + 1)
                     || self.marker_on_line_at(1)))
     }
     fn name(&mut self) -> Result<String, Error> {
@@ -2964,14 +2978,37 @@ impl Parser {
                         named: None,
                     });
                 }
-                "invariant" | "reachable" => {
+                "invariant" | "reachable" | "always" => {
                     let kind = if self.take("invariant") {
                         CheckKind::Invariant
+                    } else if self.take("always") {
+                        if !self.take("reachable") {
+                            return Err(Error::syntax(format!(
+                                "always starts always reachable Name {{ … }} here, not always {:?}; \
+                                 eventually always Name {{ … }} asks for a condition that lasts",
+                                self.peek()
+                            )));
+                        }
+                        CheckKind::AlwaysReachable
                     } else {
                         self.position += 1;
                         CheckKind::Reachable
                     };
                     let name = self.symbol_name()?;
+                    if kind == CheckKind::Reachable
+                        && name == "always"
+                        && !matches!(self.peek(), "{" | "expect")
+                    {
+                        return Err(Error::syntax(format!(
+                            "write always reachable {} {{ … }}, with always first",
+                            self.peek()
+                        )));
+                    }
+                    if kind == CheckKind::AlwaysReachable && self.peek() == "(" {
+                        return Err(Error::syntax(format!(
+                            "always reachable {name} takes no parameters: declare one property for each value"
+                        )));
+                    }
                     let reachable = kind == CheckKind::Reachable;
                     self.expectation(&name, reachable, &mut model.expectations)?;
                     let formula = Formula::And(self.block()?);
@@ -3033,7 +3070,9 @@ impl Parser {
                 "fairness" | "description" | "config" | "not" => {}
                 kind => {
                     let mut name = start + 1;
-                    if kind == "eventually" && always_at(&self.tokens, name) {
+                    if kind == "eventually" && always_at(&self.tokens, name)
+                        || always_reachable_at(&self.tokens, start)
+                    {
                         name += 1;
                     }
                     if self.tokens[name] == "#" {

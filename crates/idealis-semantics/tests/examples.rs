@@ -248,6 +248,16 @@ fn reachability_and_unknown_properties_are_not_judged() {
         evaluate_example(&model, "RenCanBorrow", &state(&empty)),
         Err(ExampleError::Unsupported(_))
     ));
+    // One state says nothing of the paths that leave it (#441).
+    let source = LIBRARY.replace(
+        "  scope Copy",
+        "  always reachable Free { no borrower }\n  scope Copy",
+    );
+    let paths = idealis_syntax::parse(&source).unwrap();
+    assert!(matches!(
+        evaluate_example(&paths, "Free", &state(&empty)),
+        Err(ExampleError::Unsupported(reason)) if reason.contains("always reachable")
+    ));
     assert!(matches!(
         evaluate_example(&model, "NoSuchCheck", &state(&empty)),
         Err(ExampleError::Invalid(_))

@@ -19,6 +19,8 @@ fn main() {
     let mut checks: Vec<&str> = model
         .checks
         .iter()
+        // TLC cannot answer these (#441).
+        .filter(|check| check.kind != idealis_model::CheckKind::AlwaysReachable)
         .map(|check| check.name.as_str())
         .collect();
     checks.extend(model.temporal.iter().map(|check| check.name.as_str()));

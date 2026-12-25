@@ -17,6 +17,8 @@ temporal questions. It checks the same finite state graph and prints
 `unsupported (temporal)` for each omitted question. The default mode rejects
 models with temporal questions. The same explicit choice is available as
 `rprob::analyze_safety`, which returns the report and the omitted names.
+Both modes print `unsupported (always reachable)` for an `always reachable`
+question and answer the others.
 
 ```sh
 cargo run --locked --manifest-path crates/rprob/Cargo.toml -- --safety examples/model-patterns/crash-recovery/transaction.ideal

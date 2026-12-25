@@ -50,7 +50,7 @@ law #MICROBLOG-ACK-AFTER-WRITE {
 ```
 
 - `text`、`authority`、`limits`、`terms` と、`claim` 1件が必須です。`assumes` は任意です。
-- 例の本体は claim の種類で決まります。invariant は `state { ... }`、`transition ... on B` は `step B(arg = Atom) { before { ... } after { ... } }` です。reachable と時相性質の例は `unsupported` になります。
+- 例の本体は claim の種類で決まります。invariant は `state { ... }`、`transition ... on B` は `step B(arg = Atom) { before { ... } after { ... } }` です。reachable・always reachable・deadlock と時相性質の例は `unsupported` になります。
 - 値は `none`、原子、`->`、`+` で書きます。指定するのは、claim の式が読む関係だけです。読まない関係を書くと警告、読む関係が欠けると `invalid` になります。
 
 例はモデルの遷移を通さず、claim の式だけで判定します。guard で到達できない状態も例に書けます。

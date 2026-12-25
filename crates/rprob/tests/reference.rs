@@ -671,6 +671,67 @@ fn cli_accepts_a_model_and_refuses_an_unsupported_one() {
     );
 }
 
+/// The question is named as unanswered in both modes, next to the answers of
+/// the others (#441).
+#[test]
+fn an_always_reachable_question_is_omitted_by_name() {
+    let source = "model Fuse {
+  var lit: one Bool
+  var burnt: one Bool
+  var damp: one Bool
+  init { damp, not lit, not burnt }
+  behavior dry() { guard { damp } update { damp = false } }
+  behavior burn() { guard { not damp, not lit } update { burnt = true } }
+  behavior light() { guard { not burnt } update { lit = true } }
+  always reachable Lightable expect violated { lit }
+  invariant Whole expect violated { not burnt }
+  reachable Lit { lit }
+  transition Stays { before(burnt) implies after(burnt) }
+}
+";
+    let model = idealis_syntax::parse(source).unwrap();
+    let analysis = rprob::analyze_safety(&model, 100).unwrap();
+    assert_eq!(analysis.omitted_always_reachable, ["Lightable"]);
+    let answered: Vec<_> = analysis
+        .report
+        .verdicts
+        .iter()
+        .map(|verdict| verdict.check.as_str())
+        .collect();
+    assert_eq!(answered, ["Whole", "Lit", "Stays"]);
+    let Err(refusal) = rprob::witness(&model, "Lightable", 100) else {
+        panic!("a witness for a question rprob does not answer");
+    };
+    assert_eq!(refusal.to_string(), rprob::NO_ALWAYS_REACHABLE);
+    // The questions declared after it keep their own answers.
+    for (question, depth) in [("Whole", Some(2)), ("Lit", Some(1)), ("Stays", None)] {
+        let found = rprob::witness(&model, question, 100).unwrap();
+        assert_eq!(
+            found.witness.map(|witness| witness.commands.len()),
+            depth,
+            "{question}"
+        );
+    }
+
+    let path = std::env::temp_dir().join(format!("rprob-fuse-{}.ideal", std::process::id()));
+    std::fs::write(&path, source).unwrap();
+    for mode in [&[][..], &["--safety"]] {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_rprob"))
+            .args(mode)
+            .arg(&path)
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(
+            text.contains("Lit: Reachable { depth: 1 }")
+                && text.contains("Lightable: unsupported (always reachable)"),
+            "{text}"
+        );
+    }
+    std::fs::remove_file(path).unwrap();
+}
+
 #[test]
 fn versioned_adoption_rejects_old_success_and_accepts_current_evidence() {
     let source = include_str!("../../../spec/models/evidence-adoption.ideal");

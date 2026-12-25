@@ -497,3 +497,67 @@ fn an_external_deadlock_witness_is_replayed_to_a_state_without_enabled_behaviors
     );
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn an_external_trap_is_searched_for_a_way_out() {
+    let root = std::env::temp_dir().join(format!("idealis-external-trap-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let model = root.join("counter.ideal");
+    let write = |scope: &str| {
+        std::fs::write(
+            &model,
+            format!(
+                "model Counter {{\n  var n: one Nat\n  init {{ n = 1 }}\n  \
+                 behavior down() {{ guard {{ n > 0 }} update {{ n = n - 1 }} }}\n  \
+                 behavior up() {{ guard {{ n > 0 }} update {{ n = n + 1 }} }}\n  \
+                 behavior top() {{ guard {{ n = 3 }} update {{ n = 1 }} }}\n  \
+                 always reachable Three {{ n = 3 }}\n  scope Int = {scope}\n}}\n"
+            ),
+        )
+        .unwrap();
+    };
+    let path = model.to_str().unwrap();
+    let request = root.join("request.json");
+    let reply = root.join("reply.json");
+    let verify = |commands: Value, end: i64, status| {
+        let output = invoke(&["checker-request", path, "Three"], 0);
+        std::fs::write(&request, &output.stdout).unwrap();
+        let header: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(header["question"]["kind"], "always_reachable");
+        let body = json!({
+            "version":1,"requestId":header["requestId"],"verdict":"violated",
+            "coverage":{"kind":"complete"},
+            "witness":{"config":{},"initial":{"n":1},"commands":commands,"finalState":{"n":end}}
+        });
+        std::fs::write(&reply, body.to_string()).unwrap();
+        invoke(
+            &[
+                "checker-verify",
+                request.to_str().unwrap(),
+                reply.to_str().unwrap(),
+            ],
+            status,
+        )
+    };
+    write("0..4");
+    let report: Value =
+        serde_json::from_slice(&verify(json!([{"kind":"down"}]), 0, 0).stdout).unwrap();
+    assert_eq!(report["status"], "verified");
+    // 3 is two steps from the initial state.
+    assert!(
+        String::from_utf8_lossy(&verify(json!([]), 1, 2).stderr)
+            .contains("witness does not establish Three")
+    );
+    // Beyond 2, nothing is known.
+    write("0..2");
+    let report: Value = serde_json::from_slice(&verify(json!([]), 1, 3).stdout).unwrap();
+    assert_eq!(report["status"], "reported");
+    assert!(
+        report["verificationReason"]
+            .as_str()
+            .unwrap()
+            .contains("leaves the scope"),
+        "{report}"
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}

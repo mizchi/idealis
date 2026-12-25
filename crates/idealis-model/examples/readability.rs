@@ -79,6 +79,18 @@ fn main() {
                             "violated"
                         },
                     ),
+                    idealis_model::CheckKind::AlwaysReachable => (
+                        format!(
+                            "From every reachable state, does some path lead to a state satisfying {}, for every allowed value of the constants?",
+                            check.name
+                        ),
+                        "holds | violated | empty (no initial state exists)",
+                        if matches!(verdict.outcome, Outcome::Holds) {
+                            "holds"
+                        } else {
+                            "violated"
+                        },
+                    ),
                     idealis_model::CheckKind::Reachable => (
                         format!(
                             "Is a state satisfying {} reachable, for some allowed value of the constants?",
