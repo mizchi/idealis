@@ -1,6 +1,6 @@
 //! Whether every reachable state has a path to a goal (#441), the question a
 //! linear temporal formula cannot ask.
-use rtlc::{SafetyBounds, SafetyProgram, Value};
+use rtlc::{AlwaysReachable, CoreError, Goal, SafetyBounds, SafetyProgram, Value};
 use serde_json::{Value as Json, json};
 
 const BOUNDS: SafetyBounds = SafetyBounds {
@@ -46,10 +46,22 @@ fn is(value: i64) -> Json {
     json!({"op":"eq","left":x(),"right":int(value)})
 }
 
-fn answer(program: &SafetyProgram) -> (String, usize, Vec<i64>) {
-    let found = program.check_always_reachable(BOUNDS).unwrap();
-    let trace = found.result.violation.map_or(Vec::new(), |violation| {
-        assert_eq!(violation.name, "Goal");
+/// The one question of a program: its first invariant is the goal, and its
+/// second, if there is one, holds in the states left out.
+fn ask(program: &SafetyProgram, bounds: SafetyBounds) -> Result<AlwaysReachable, CoreError> {
+    let unless = (program.invariants.len() > 1).then_some(1);
+    program.check_always_reachable(
+        bounds,
+        &[Goal {
+            condition: 0,
+            unless,
+        }],
+    )
+}
+
+fn trace(found: &AlwaysReachable) -> Vec<i64> {
+    let violation = found.result.violation.as_ref();
+    violation.map_or(Vec::new(), |violation| {
         violation
             .trace
             .iter()
@@ -58,8 +70,20 @@ fn answer(program: &SafetyProgram) -> (String, usize, Vec<i64>) {
                 other => panic!("{other:?}"),
             })
             .collect()
-    });
-    (found.result.status, found.trapped, trace)
+    })
+}
+
+fn answer(program: &SafetyProgram) -> (String, usize, Vec<i64>) {
+    let found = ask(program, BOUNDS).unwrap();
+    let trace = trace(&found);
+    assert_eq!(found.violated, (!trace.is_empty()).then_some(0));
+    if let Some(violation) = &found.result.violation {
+        assert_eq!(violation.name, "Goal");
+    }
+    let [trapped] = found.trapped[..] else {
+        panic!("{:?}", found.trapped)
+    };
+    (found.result.status, trapped, trace)
 }
 
 #[test]
@@ -120,16 +144,16 @@ fn an_unfinished_search_does_not_answer() {
             "depth",
         ),
     ] {
-        let found = program.check_always_reachable(bounds).unwrap();
+        let found = ask(&program, bounds).unwrap();
         assert_eq!(found.result.status, "bounded");
         assert_eq!(found.result.reason.as_deref(), Some(reason));
         assert!(found.result.violation.is_none());
     }
     // Judging the states costs work too.
-    let whole = program.check_always_reachable(BOUNDS).unwrap().result.work;
+    let whole = ask(&program, BOUNDS).unwrap().result.work;
     for max_work in 1..whole {
         let bounds = SafetyBounds { max_work, ..BOUNDS };
-        let found = program.check_always_reachable(bounds).unwrap();
+        let found = ask(&program, bounds).unwrap();
         assert_eq!(
             (found.result.status.as_str(), found.result.reason.as_deref()),
             ("bounded", Some("work")),
@@ -147,7 +171,7 @@ fn a_goal_that_fails_to_evaluate_hides_no_trap() {
         "consequent":{"op":"eq","left":{"op":"div","left":int(1),"right":int(0)},"right":int(1)},
         "alternative":{"op":"literal","value":{"type":"bool","value":false}}});
     let reaches = program(&[(0, 2)], goal.clone());
-    assert!(reaches.check_always_reachable(BOUNDS).is_err());
+    assert!(ask(&reaches, BOUNDS).is_err());
     let trapped = program(&[(0, 2), (0, 1)], goal);
     assert_eq!(
         answer(&trapped),
@@ -210,11 +234,7 @@ fn a_state_whose_exemption_fails_is_not_reported() {
         answer(&leaving_out(&edges, is(3), fails_at(2, true))),
         ("complete".to_owned(), 0, vec![])
     );
-    assert!(
-        leaving_out(&edges, is(3), fails_at(1, false))
-            .check_always_reachable(BOUNDS)
-            .is_err()
-    );
+    assert!(ask(&leaving_out(&edges, is(3), fails_at(1, false)), BOUNDS).is_err());
     // 2 and 3 have no path to 1.
     assert_eq!(
         answer(&leaving_out(&edges, is(1), fails_at(2, false))),
@@ -222,11 +242,85 @@ fn a_state_whose_exemption_fails_is_not_reported() {
     );
 }
 
+/// Several goals share one search (#443): each state is judged for each of
+/// them, and the trace ends in the first state that lacks a path to one.
+fn asking(edges: &[(i64, i64)], conditions: &[Json], goals: &[(usize, Option<usize>)]) -> Found {
+    let mut program = serde_json::to_value(program(edges, is(0))).unwrap();
+    program["invariants"] = conditions
+        .iter()
+        .enumerate()
+        .map(|(index, condition)| json!({"name":format!("I{index}"),"expression":condition}))
+        .collect();
+    let program: SafetyProgram = serde_json::from_value(program).unwrap();
+    let goals: Vec<_> = goals
+        .iter()
+        .map(|&(condition, unless)| Goal { condition, unless })
+        .collect();
+    let found = program.check_always_reachable(BOUNDS, &goals)?;
+    let trace = trace(&found);
+    let name = found.result.violation.map(|violation| violation.name);
+    assert_eq!(
+        name,
+        found
+            .violated
+            .map(|goal| format!("I{}", goals[goal].condition))
+    );
+    Ok((found.violated, found.trapped, trace))
+}
+
+type Found = Result<(Option<usize>, Vec<usize>, Vec<i64>), CoreError>;
+
 #[test]
-fn no_more_than_two_invariants_are_read() {
-    let mut three = serde_json::to_value(leaving_out(&[(0, 1)], is(1), is(0))).unwrap();
-    let again = three["invariants"][1].clone();
-    three["invariants"].as_array_mut().unwrap().push(again);
-    let three: SafetyProgram = serde_json::from_value(three).unwrap();
-    assert!(three.check_always_reachable(BOUNDS).is_err());
+fn each_goal_is_judged_over_the_same_states() {
+    // 0 and 1 lead to each other; 2, two steps away, and 3 lead nowhere.
+    let edges = [(0, 1), (1, 0), (1, 2), (0, 3)];
+    let states = [is(0), is(1), is(2), is(3)];
+    let plain = |goals: &[usize]| -> Vec<_> { goals.iter().map(|&goal| (goal, None)).collect() };
+    // 3 is the nearest trap for the first three, and the first of them is
+    // the one reported; 2 is a trap for the last.
+    assert_eq!(
+        asking(&edges, &states, &plain(&[0, 1, 2, 3])).unwrap(),
+        (Some(0), vec![2, 2, 1, 1], vec![0, 3])
+    );
+    // A later goal with a nearer trap goes first.
+    assert_eq!(
+        asking(&edges, &states, &plain(&[3, 1])).unwrap(),
+        (Some(1), vec![1, 2], vec![0, 3])
+    );
+    assert_eq!(
+        asking(&edges, &states, &plain(&[3])).unwrap(),
+        (Some(0), vec![1], vec![0, 1, 2])
+    );
+    // Each has its own states left out, or none.
+    let dead = json!({"op":"lt","left":int(1),"right":x()});
+    let conditions = [is(0), is(3), dead, is(2)];
+    assert_eq!(
+        asking(&edges, &conditions, &[(0, Some(2)), (1, None)]).unwrap(),
+        (Some(1), vec![0, 1], vec![0, 1, 2])
+    );
+    assert_eq!(
+        asking(&edges, &conditions, &[(0, Some(2)), (1, Some(3))]).unwrap(),
+        (None, vec![0, 0], vec![])
+    );
+    // A question about no values at all.
+    assert_eq!(
+        asking(&edges, &conditions, &[]).unwrap(),
+        (None, vec![], vec![])
+    );
+    assert!(asking(&edges, &conditions, &[(4, None)]).is_err());
+    assert!(asking(&edges, &conditions, &[(0, Some(4))]).is_err());
+}
+
+/// A condition that fails to evaluate says nothing of the other goals.
+#[test]
+fn a_goal_that_fails_to_evaluate_leaves_the_others() {
+    let fails = json!({"op":"if","condition":is(1),
+        "consequent":{"op":"eq","left":{"op":"div","left":int(1),"right":int(0)},"right":int(1)},
+        "alternative":{"op":"literal","value":{"type":"bool","value":false}}});
+    let edges = [(0, 1)];
+    assert_eq!(
+        asking(&edges, &[fails.clone(), is(0)], &[(0, None), (1, None)]).unwrap(),
+        (Some(1), vec![0, 1], vec![0, 1])
+    );
+    assert!(asking(&edges, &[fails, is(1)], &[(0, None), (1, None)]).is_err());
 }

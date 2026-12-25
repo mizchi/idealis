@@ -435,15 +435,15 @@ pub fn links(spec: &Spec, root: &Path) -> Vec<Problem> {
             let Some(Some(model)) = models.get(claim.model.as_str()) else {
                 continue;
             };
-            let Some((kind, _)) = clauses::lookup_check(model, &claim.check) else {
+            let Some(claimed) = clauses::lookup_check(model, &claim.check) else {
                 problems.push(problem(
                     "D4",
                     format!("{}: {} has no check {}", rule.id, claim.model, claim.check),
                 ));
                 continue;
             };
-            if !kind.accepts(&claim.expect) {
-                let kind = kind.name();
+            if !claimed.kind.accepts(&claim.expect) {
+                let kind = claimed.kind.name();
                 problems.push(problem(
                     "D4",
                     format!(

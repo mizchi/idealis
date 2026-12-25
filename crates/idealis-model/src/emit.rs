@@ -1850,35 +1850,74 @@ fn tla_listed_sorts<'a>(
 /// A TLA+ module and TLC configuration checking one check of the model. No
 /// TLA+ formula asks an `always reachable` check: see [`to_tla_goal`].
 pub fn to_tla(model: &Model, check: &str) -> Result<(String, String), Error> {
-    if seeks_goal(model, check) {
+    if goal(model, check).is_some() {
         return Err(Error::kind(format!(
             "{check}: no TLA+ formula asks an always reachable property"
         )));
     }
     not_skipped(model, check)?;
-    lower_tla(model, check, None)
+    lower_tla(model, check, None, &[])
 }
 
-/// A TLA+ module of an `always reachable` check (#441), whose first invariant
-/// is the condition to reach. It is the goal of a search that keeps the
-/// state graph (`SafetyProgram::check_always_reachable`), not a condition of
-/// every state, so TLC cannot answer the check from it. `LeftOut`, the second
-/// one, is the check's `unless` where it has one (#442).
-pub fn to_tla_goal(model: &Model, check: &str) -> Result<(String, String), Error> {
-    if !seeks_goal(model, check) {
+/// A TLA+ module of an `always reachable` check (#441) and what it asks.
+pub struct GoalTla {
+    pub source: String,
+    /// Names, for each of `asked` in order, the invariant `Goal_N`, the
+    /// condition to reach, and `LeftOut_N` after it where the check has an
+    /// `unless` (#442). They are the goals of a search that keeps the state
+    /// graph (`SafetyProgram::check_always_reachable`), not conditions of
+    /// every state, so TLC cannot answer the check from them.
+    pub config: String,
+    /// The values of the parameters each question is about (#443), in the
+    /// order of their types: one question without values for a check without
+    /// parameters.
+    pub asked: Vec<Vec<(String, Data)>>,
+    pub leaves_out: bool,
+}
+
+/// The most values of its parameters an `always reachable` check lowers to
+/// TLA+ for: each is a formula of its own.
+const MAX_ASKED: usize = 4096;
+
+pub fn to_tla_goal(model: &Model, check: &str) -> Result<GoalTla, Error> {
+    let Some(goal) = goal(model, check) else {
         return Err(Error::kind(format!(
             "{check} is not an always reachable property"
         )));
-    }
+    };
     not_skipped(model, check)?;
-    lower_tla(model, check, None)
+    asks_few(model, goal).map_err(Error::kind)?;
+    let asked = crate::reference::arguments(model, &goal.params, MAX_ASKED).expect("counted above");
+    let (source, config) = lower_tla(model, check, None, &asked)?;
+    Ok(GoalTla {
+        source,
+        config,
+        asked,
+        leaves_out: goal.unless.is_some(),
+    })
 }
 
-fn seeks_goal(model: &Model, name: &str) -> bool {
-    model
-        .checks
-        .iter()
-        .any(|check| check.name == name && check.kind == CheckKind::AlwaysReachable)
+/// Whether [`to_tla_goal`] lowers the check of a model that `tla_supports`,
+/// or why not.
+pub fn tla_goal_supports(model: &Model, check: &str) -> Result<(), String> {
+    goal(model, check).map_or(Ok(()), |goal| asks_few(model, goal))
+}
+
+fn asks_few(model: &Model, goal: &Check) -> Result<(), String> {
+    let count = crate::reference::argument_count(model, &goal.params);
+    if count.is_some_and(|count| count <= MAX_ASKED) {
+        return Ok(());
+    }
+    Err(format!(
+        "{} asks about {} values of its parameters; the TLA+ lowering takes at most {MAX_ASKED}",
+        goal.name,
+        count.map_or("too many".into(), |count| count.to_string())
+    ))
+}
+
+fn goal<'a>(model: &'a Model, name: &str) -> Option<&'a Check> {
+    (model.checks.iter())
+        .find(|check| check.name == name && check.kind == CheckKind::AlwaysReachable)
 }
 
 /// A property the config the model was lowered from does not select (#283)
@@ -1936,7 +1975,7 @@ pub fn to_tla_temporal_witness(model: &Model, check: &str) -> Result<TemporalWit
             });
         }
     }
-    let (source, config) = lower_tla(model, check, Some(&actions))?;
+    let (source, config) = lower_tla(model, check, Some(&actions), &[])?;
     Ok(TemporalWitnessTla {
         source,
         config,
@@ -1948,6 +1987,7 @@ fn lower_tla(
     model: &Model,
     check: &str,
     grounded: Option<&[GroundAction]>,
+    asked: &[Vec<(String, Data)>],
 ) -> Result<(String, String), Error> {
     tla_supports(model).map_err(Error::kind)?;
     let target = if check == DECLARATIONS {
@@ -1958,6 +1998,8 @@ fn lower_tla(
         Target::Transition(property)
     } else if let Some(obligation) = model.temporal.iter().find(|p| p.name == check) {
         Target::Temporal(obligation)
+    } else if let Some(goal) = goal(model, check) {
+        Target::Goal(goal, asked)
     } else {
         Target::Check(
             model
@@ -1976,18 +2018,22 @@ fn lower_tla(
             ..
         })
     );
-    let mut config = if !weak_until && matches!(target, Target::Temporal(_) | Target::Transition(_))
-    {
-        format!("SPECIFICATION Spec\nPROPERTY {}\n", alloy_label(check))
-    } else {
-        format!("INIT Init\nNEXT Next\nINVARIANT {}\n", alloy_label(check))
+    let config = match target {
+        Target::Temporal(_) | Target::Transition(_) if !weak_until => {
+            format!("SPECIFICATION Spec\nPROPERTY {}\n", alloy_label(check))
+        }
+        Target::Goal(goal, asked) => {
+            let mut config = "INIT Init\nNEXT Next\n".to_owned();
+            for number in 0..asked.len() {
+                config.push_str(&format!("INVARIANT Goal_{number}\n"));
+                if goal.unless.is_some() {
+                    config.push_str(&format!("INVARIANT LeftOut_{number}\n"));
+                }
+            }
+            config
+        }
+        _ => format!("INIT Init\nNEXT Next\nINVARIANT {}\n", alloy_label(check)),
     };
-    if let Target::Check(Check {
-        unless: Some(_), ..
-    }) = target
-    {
-        config.push_str("INVARIANT LeftOut\n");
-    }
     let mut emitter = Tla {
         model,
         fresh: 0,
@@ -2004,6 +2050,8 @@ enum Target<'a> {
     Declarations,
     Scope,
     Check(&'a Check),
+    /// An `always reachable` check and the values it asks about.
+    Goal(&'a Check, &'a [Vec<(String, Data)>]),
     Temporal(&'a TemporalCheck),
     Transition(&'a TransitionCheck),
 }
@@ -2948,6 +2996,24 @@ impl Tla<'_> {
             ));
         }
         let (name, body) = match check {
+            Target::Goal(check, asked) => {
+                // A state past the scope has no steps here, so it counts as
+                // one that may lead to the condition (#441), and as one left
+                // out.
+                for (number, values) in asked.iter().enumerate() {
+                    let scope = values
+                        .iter()
+                        .map(|(name, value)| (name.clone(), format!("{{{}}}", self.literal(value))))
+                        .collect();
+                    let parts = std::iter::once(("Goal", &check.formula))
+                        .chain(check.unless.iter().map(|unless| ("LeftOut", unless)));
+                    for (part, condition) in parts {
+                        let condition = self.formula(condition, &scope);
+                        out.push_str(&format!("{part}_{number} == ({valid} => {condition})\n"));
+                    }
+                }
+                (check.name.as_str(), "TRUE".to_owned())
+            }
             Target::Declarations if model.has_values() => {
                 (DECLARATIONS, "(InScope => TypeOK)".to_owned())
             }
@@ -3046,11 +3112,8 @@ impl Tla<'_> {
             Target::Check(check) => {
                 let formula = self.formula(&check.formula, &empty);
                 let body = match check.kind {
-                    // A state past the scope has no steps here, so it counts
-                    // as one that may lead to the condition (#441).
-                    CheckKind::Invariant | CheckKind::AlwaysReachable => {
-                        format!("({valid} => {formula})")
-                    }
+                    CheckKind::Invariant => format!("({valid} => {formula})"),
+                    CheckKind::AlwaysReachable => unreachable!("lowered as a goal"),
                     CheckKind::Reachable => format!("~({valid} /\\ {formula})"),
                     // The reference evaluator's deadlock (issue #272): a
                     // behavior is enabled when its guards hold for some
@@ -3087,10 +3150,6 @@ impl Tla<'_> {
                         format!("({valid} => ({}))", enabled.join(" \\/ "))
                     }
                 };
-                if let Some(unless) = &check.unless {
-                    let left_out = self.formula(unless, &empty);
-                    out.push_str(&format!("LeftOut == ({valid} => {left_out})\n"));
-                }
                 (check.name.as_str(), body)
             }
         };

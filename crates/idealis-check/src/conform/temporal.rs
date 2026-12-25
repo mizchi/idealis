@@ -39,7 +39,7 @@ pub(super) fn witness(
             states,
             ..Budget::default()
         },
-        || Ok((lowered.source, lowered.config)),
+        || Ok((lowered.source, lowered.config).into()),
     );
     if answer.verdict == Verdict::Error {
         return Err(answer

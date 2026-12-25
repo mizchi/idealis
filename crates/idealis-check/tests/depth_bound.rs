@@ -265,6 +265,7 @@ impl idealis_check::Checker for Fallback {
             verdict: Verdict::Holds,
             coverage: self.0,
             depth: None,
+            args: serde_json::Map::new(),
             detail: None,
             diagnostics: Vec::new(),
             lasso: None,

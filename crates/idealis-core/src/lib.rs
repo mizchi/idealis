@@ -1,7 +1,7 @@
 mod finite;
 pub use rtla_compiler::{CompileOptions, IrVersion};
 pub use rtlc::{
-    CoreError, ExpansionOptions, ExpansionStats, PreparedSafetyProgram, SafetyActionCoverage,
+    CoreError, ExpansionOptions, ExpansionStats, Goal, PreparedSafetyProgram, SafetyActionCoverage,
     SafetyBounds, SafetyCoverage, SafetyCoverageReport, SafetyExpansionCache, SafetyOptions,
     SafetyProgram, SafetyResult, Value,
 };

@@ -327,6 +327,29 @@ impl Generated {
                 text: format!("always reachable Escape1 {{ {condition} }} unless {{ {unless} }}"),
             });
         }
+        // Drawn after that for the same reason: one question for each atom
+        // of a sort (#443).
+        if !model.sorts.is_empty() && random.chance(60) {
+            let sort = random.range(0, model.sorts.len() - 1);
+            let context = Context {
+                model: &model,
+                param: Some(sort),
+            };
+            let condition = context.condition(&mut random);
+            let unless = if random.chance(50) {
+                format!(" unless {{ {} }}", context.condition(&mut random))
+            } else {
+                String::new()
+            };
+            properties.push(Property {
+                action: None,
+                name: "Escape2".into(),
+                text: format!(
+                    "always reachable Escape2({}: {}) {{ {condition} }}{unless}",
+                    PARAMS[sort], SORTS[sort]
+                ),
+            });
+        }
         model.properties = properties;
         model
     }

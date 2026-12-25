@@ -109,6 +109,10 @@ pub struct Answer {
     /// witness for SAT, which need not be the shortest (issue #300).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub depth: Option<usize>,
+    /// The values of an `always reachable` property's parameters (#443) that a
+    /// violation is about, written as a command's arguments are.
+    #[serde(skip_serializing_if = "serde_json::Map::is_empty")]
+    pub args: serde_json::Map<String, serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -495,6 +499,7 @@ fn skipped(
                 verdict: Verdict::Skipped,
                 coverage: Coverage::None,
                 depth: None,
+                args: serde_json::Map::new(),
                 detail: Some(reason.clone()),
                 diagnostics: Vec::new(),
                 lasso: None,
@@ -566,6 +571,7 @@ fn validate_answer(
         verdict: Verdict::Error,
         coverage: Coverage::None,
         depth: None,
+        args: serde_json::Map::new(),
         detail: Some(problem.into()),
         diagnostics: Vec::new(),
         lasso: None,

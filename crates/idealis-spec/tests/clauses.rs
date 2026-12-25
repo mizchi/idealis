@@ -190,10 +190,10 @@ fn named_shipment_clauses_cover_the_aggregate_in_the_fixed_model() {
     }
 }
 
-/// Changing the states an `always reachable` property leaves out changes
-/// what a reviewed clause is linked to (#442).
+/// Changing the states an `always reachable` property leaves out (#442), or
+/// its parameters, changes what a reviewed clause is linked to.
 #[test]
-fn a_review_follows_the_states_an_always_reachable_check_leaves_out() {
+fn a_review_follows_everything_an_always_reachable_check_asks() {
     use idealis_spec::ReviewStatus;
     use serde_json::json;
 
@@ -219,6 +219,15 @@ fn a_review_follows_the_states_an_always_reachable_check_leaves_out() {
     assert_eq!(review(&source).0, ReviewStatus::Reviewed);
     for changed in ["unless { not is(status, Shipped) }", ""] {
         write(&format!("always reachable Ships {{ true }} {changed}"));
+        assert_eq!(review(&source).0, ReviewStatus::NeedsReview, "{changed}");
+    }
+    // So do the values it asks about (#443).
+    write("always reachable Ships(yes: Bool) { true }");
+    let (_, revision) = review(&source);
+    shipment(&mut source)["clauses"][1]["reviewed"] = json!(revision);
+    assert_eq!(review(&source).0, ReviewStatus::Reviewed);
+    for changed in ["(yes: Carrier)", "(yes: Bool, other: Bool)", ""] {
+        write(&format!("always reachable Ships{changed} {{ true }}"));
         assert_eq!(review(&source).0, ReviewStatus::NeedsReview, "{changed}");
     }
     std::fs::remove_dir_all(directory).unwrap();

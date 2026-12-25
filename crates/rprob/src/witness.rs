@@ -425,6 +425,7 @@ fn search_witness(
         scope: report.scope,
         declarations: report.declarations,
         stop: report.stop,
+        args: Vec::new(),
         witness: search
             .found
             .map(|path| layout.decode(model, path))

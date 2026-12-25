@@ -120,7 +120,7 @@ primed_assignment = hash_name "'" "=" value ;
 ```ebnf
 property    = "invariant" hash_name [ expectation ] block
             | "reachable" hash_name [ expectation ] block
-            | "always" "reachable" hash_name [ expectation ] block [ "unless" block ]   (* どの状態からも行けるか（#441、#442） *)
+            | "always" "reachable" hash_name [ parameters ] [ expectation ] block [ "unless" block ]   (* どの状態からも行けるか（#441、#442、#443） *)
             | "deadlock" hash_name [ expectation ] [ "unless" block ]
             | "transition" hash_name [ expectation ] [ "on" name ] "{" { let } conditions "}"
             | "eventually" [ "always" ] hash_name [ parameters ] [ expectation ] [ fairness_set ] block

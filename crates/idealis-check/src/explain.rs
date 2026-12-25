@@ -286,8 +286,16 @@ impl<'a> Source<'a> {
                 '{' => {
                     let head: String = characters[..index].iter().collect();
                     let head = head.trim_end();
+                    let first = head
+                        .rsplit('\n')
+                        .next()
+                        .unwrap_or_default()
+                        .split_whitespace()
+                        .next();
                     if head.ends_with(')') {
-                        return "behavior".into();
+                        // A property may take parameters too (#443).
+                        let always = first.filter(|word| *word == "always");
+                        return always.unwrap_or("behavior").into();
                     }
                     let word: String = head
                         .chars()
@@ -303,12 +311,6 @@ impl<'a> Source<'a> {
                     {
                         return "record".into();
                     }
-                    let first = head
-                        .rsplit('\n')
-                        .next()
-                        .unwrap_or_default()
-                        .split_whitespace()
-                        .next();
                     return match word.as_str() {
                         "guard" | "update" | "init" | "with" | "where" | "if" | "fact"
                         | "unless" => word,
@@ -405,7 +407,7 @@ fn header_grammar(block: &str, line: &str) -> Option<(&'static str, &'static str
             "`reachable Name [expect reachable|unreachable] { … }`: `expect` comes right after the name, before the body."
         }
         "always" => {
-            "`always reachable Name [expect holds|violated] { … } [unless { … }]`: `expect` comes right after the name, before the body, and `unless` after it."
+            "`always reachable Name[(params)] [expect holds|violated] { … } [unless { … }]`: `expect` comes after the name and its parameters, before the body, and `unless` after it."
         }
         "transition" => {
             "`transition Name [expect holds|violated] [on behavior] { … }`: `expect` comes right after the name, then `on`, then the body."
@@ -928,7 +930,8 @@ fn dotted_pair(line: &str, vars: &[String]) -> Option<(String, String)> {
 
 type Parents = BTreeMap<Snapshot, Option<(Snapshot, String, Vec<(String, String)>)>>;
 
-fn render(data: &Data) -> String {
+/// A value as a model's source writes it.
+pub(crate) fn render(data: &Data) -> String {
     match data {
         Data::Atom(name) => name.clone(),
         Data::Int(value) => value.to_string(),

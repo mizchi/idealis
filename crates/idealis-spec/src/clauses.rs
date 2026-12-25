@@ -110,10 +110,18 @@ impl ClaimKind {
     }
 }
 
+/// What a claim is linked to in a model.
+pub(crate) struct Claimed<'m> {
+    pub(crate) kind: ClaimKind,
+    /// The values an `always reachable` property asks about (#443).
+    params: &'m [(String, String)],
+    formulas: Vec<&'m idealis_syntax::Formula>,
+}
+
 pub(crate) fn lookup_check<'m>(
     model: &'m idealis_syntax::Model,
     name: &str,
-) -> Option<(ClaimKind, Vec<&'m idealis_syntax::Formula>)> {
+) -> Option<Claimed<'m>> {
     if let Some(check) = model.checks.iter().find(|check| check.name == name) {
         let kind = match check.kind {
             idealis_syntax::CheckKind::Invariant => ClaimKind::Invariant,
@@ -121,13 +129,21 @@ pub(crate) fn lookup_check<'m>(
             idealis_syntax::CheckKind::Deadlock => ClaimKind::Deadlock,
             idealis_syntax::CheckKind::AlwaysReachable => ClaimKind::AlwaysReachable,
         };
-        return Some((kind, check.formulas().collect()));
+        return Some(Claimed {
+            kind,
+            params: &check.params,
+            formulas: check.formulas().collect(),
+        });
     }
     model
         .transitions
         .iter()
         .find(|check| check.name == name)
-        .map(|check| (ClaimKind::Transition, check.formulas.iter().collect()))
+        .map(|check| Claimed {
+            kind: ClaimKind::Transition,
+            params: &[],
+            formulas: check.formulas.iter().collect(),
+        })
 }
 
 struct EvaluatedModel {
@@ -148,18 +164,15 @@ impl EvaluatedModel {
         })
     }
 
-    fn claim(
-        &self,
-        claim: &Claim,
-    ) -> Result<(&'static str, Vec<&idealis_syntax::Formula>, Outcome), String> {
-        let (kind, formulas) = lookup_check(&self.model, &claim.check)
+    fn claim(&self, claim: &Claim) -> Result<(Claimed<'_>, Outcome), String> {
+        let claimed = lookup_check(&self.model, &claim.check)
             .ok_or_else(|| format!("{}: no supported check {}", claim.model, claim.check))?;
-        if !kind.accepts(&claim.expect) {
+        if !claimed.kind.accepts(&claim.expect) {
             return Err(format!(
                 "{}: invalid expectation {} for {}",
                 claim.check,
                 claim.expect,
-                kind.name()
+                claimed.kind.name()
             ));
         }
         let outcome = self
@@ -167,7 +180,7 @@ impl EvaluatedModel {
             .iter()
             .find(|verdict| verdict.check == claim.check)
             .map_or(Outcome::Unknown, |verdict| verdict.outcome);
-        Ok((kind.name(), formulas, outcome))
+        Ok((claimed, outcome))
     }
 }
 
@@ -179,11 +192,14 @@ fn revision(
     rule: &Rule,
     clause: &crate::Clause,
     claim: &Claim,
-    kind: &str,
-    formulas: &[&idealis_syntax::Formula],
+    claimed: &Claimed<'_>,
     model: &idealis_syntax::Model,
 ) -> String {
-    let formulas: Vec<String> = formulas.iter().map(|one| format!("{one:?}")).collect();
+    let formulas: Vec<String> = claimed
+        .formulas
+        .iter()
+        .map(|one| format!("{one:?}"))
+        .collect();
     let terms = rule
         .terms
         .iter()
@@ -224,7 +240,7 @@ fn revision(
         claim.model,
         claim.check,
         claim.expect,
-        kind,
+        claimed.kind.name(),
         formulas.join("; "),
         declarations,
     ]);
@@ -233,6 +249,12 @@ fn revision(
             .as_array_mut()
             .expect("clause payload is an array")
             .push(json!(model.entity_translations));
+    }
+    if !claimed.params.is_empty() {
+        payload
+            .as_array_mut()
+            .expect("clause payload is an array")
+            .push(json!({"params": claimed.params}));
     }
     let bytes = serde_json::to_vec(&payload).expect("JSON values serialize");
     format!("v1:{:x}", Sha256::digest(bytes))
@@ -278,8 +300,8 @@ pub fn clause_report(
                 let evaluated = evaluated
                     .as_ref()
                     .map_err(|error| format!("{}: {error}", claim.model))?;
-                let (kind, formulas, outcome) = evaluated.claim(claim)?;
-                let key = revision(spec, rule, clause, claim, kind, &formulas, &evaluated.model);
+                let (claimed, outcome) = evaluated.claim(claim)?;
+                let key = revision(spec, rule, clause, claim, &claimed, &evaluated.model);
                 Ok((key, ModelCheck::new(claim, outcome)))
             });
         let (link, review, revision, check, diagnostic) = match evidence {

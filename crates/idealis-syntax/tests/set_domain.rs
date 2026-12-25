@@ -171,6 +171,14 @@ eventually Done(j: queue) { no queue }",
         "behavior tick() { update { u = u } }
 eventually Done(j: Open + Closed) { no queue }",
     );
+    assert!(
+        message.contains("needs a type, not a set expression: write j: Open"),
+        "{message}"
+    );
+    let message = error(
+        "behavior tick() { update { u = u } }
+eventually Done(j: Open k: Open) { no queue }",
+    );
     assert!(message.contains("expected )"), "{message}");
 }
 

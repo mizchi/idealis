@@ -1,0 +1,36 @@
+// 気密室の扉は同時に2つ開けない。どの扉も、いつでもまた開けられるかを、
+// 扉ごとに問う（#443）。`all d: Door | d in open` と書くと「2つとも開いた
+// 状態に着けるか」という別の問いになり、直した構成でも違反する。
+model Airlock {
+  entity Door { Outer, Inner }
+  // 閉めたあと、二度と開かなくなる扉。
+  const jams: set Door
+
+  var open: set Door
+  var jammed: set Door
+
+  init { open = none, jammed = none }
+
+  behavior openDoor(d: Door) {
+    guard { no open, d not in jammed }
+    update { open = open + d }
+  }
+
+  behavior closeDoor(d: Door) {
+    guard { d in open }
+    update {
+      open = open - d,
+      jammed = jammed + (d & jams)
+    }
+  }
+
+  always reachable Opens(d: Door) { d in open }
+  // 故障した扉だけを除いて問う。
+  always reachable OpensUnlessJammed(d: Door) { d in open } unless { d in jammed }
+  // 値をまとめた条件は、それぞれ別のことを問う。
+  always reachable AllOpen expect violated { all d: Door | d in open }
+  always reachable SomeOpen { some open }
+
+  config works { jams = none }
+  config jams { jams = {Inner} } expect { Opens violated }
+}

@@ -18,7 +18,7 @@
 | モデル全体の引数の組も点検する               | `idealis-check coverage model.ideal --instances`。[集計と上限](../idealis-check/README.md#audit-reachability-across-a-model)                                                                    |
 | 完了前に実行できる操作が尽きるか調べる       | `idealis-check deadlock model.ideal --unless 完了条件`。完了条件は `reachable` の名前。[ロックの例](../idealis-check/README.md#find-a-state-with-no-enabled-operation)                          |
 | 完了前の停止を構成ごとに検査する             | モデルに `deadlock 名前 unless { 完了条件 }` を書く。[停止の性質](#停止の性質)                                                                                                                  |
-| どの状態からも、まだ完了できるか検査する     | モデルに `always reachable 名前 { 完了条件 }` を書く。[行ける道が残っているか](#行ける道が残っているか)                                                                                         |
+| どの状態からも、まだ完了できるか検査する     | モデルに `always reachable 名前 { 完了条件 }` を書く。扉ごと、依頼ごとに問うなら `always reachable 名前(d: Door) { … }`。[行ける道が残っているか](#行ける道が残っているか)                      |
 | 待機確認はできるが状態が進まないか調べる     | `idealis-check deadlock model.ideal --unless 完了条件 --ignore-stutter`。[再利用バリア](../../examples/model-patterns/worker-barrier/reuse.ideal)                                               |
 | 違反や到達の操作列を取り出す                 | `idealis-check witness model.ideal 名前`。`--states` で各手の後の状態と変わった変数を加える                                                                                                     |
 | 前後条件を満たす操作までの経路を探す         | `idealis-check witness-step model.ideal 操作名 '前後条件'`。[記述例](../idealis-check/README.md#find-a-step-satisfying-a-predicate)                                                             |
@@ -537,15 +537,15 @@ invariant Capped { score(owned) <= 4 }
 
 ## 性質の選び方
 
-| 知りたいこと                                       | 宣言                                                                                                                                           |
-| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| 初期状態を含む、到達可能なすべての状態で成立するか | `invariant 名前 { 条件 }`                                                                                                                      |
-| 条件を満たす状態にたどり着けるか                   | `reachable 名前 { 条件 }`                                                                                                                      |
-| どの状態からも、まだ条件を満たす状態へ行けるか     | `always reachable 名前 { 条件 }`。問わない状態は `unless { … }` で除く。[行ける道が残っているか](#行ける道が残っているか)                      |
-| 完了前に実行できる操作が尽きないか                 | `deadlock 名前 unless { 完了条件 }`。[停止の性質](#停止の性質)                                                                                 |
-| 有効な各操作の直前と直後を比較したい               | `transition 名前 { 条件 }`。式は `before(e)`・`after(e)` で時点を指定する。                                                                    |
-| 同じ式の値が操作をまたいで保たれるか               | `unchanged(e)` は `before(e) = after(e)` に展開する試作構文。引数には位相指定を含まない状態式を書く。                                          |
-| 条件が起きるまで別の条件が続くか                   | `unless 名前 { 前件 } { 続く条件 } { 終わりの条件 }`。終わりが必ず来ることも求めるなら `until`。[条件が続く間](#条件が続く間を書くunlessuntil) |
+| 知りたいこと                                       | 宣言                                                                                                                                                        |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 初期状態を含む、到達可能なすべての状態で成立するか | `invariant 名前 { 条件 }`                                                                                                                                   |
+| 条件を満たす状態にたどり着けるか                   | `reachable 名前 { 条件 }`                                                                                                                                   |
+| どの状態からも、まだ条件を満たす状態へ行けるか     | `always reachable 名前 { 条件 }`。値ごとに問うなら `名前(d: Door)`。問わない状態は `unless { … }` で除く。[行ける道が残っているか](#行ける道が残っているか) |
+| 完了前に実行できる操作が尽きないか                 | `deadlock 名前 unless { 完了条件 }`。[停止の性質](#停止の性質)                                                                                              |
+| 有効な各操作の直前と直後を比較したい               | `transition 名前 { 条件 }`。式は `before(e)`・`after(e)` で時点を指定する。                                                                                 |
+| 同じ式の値が操作をまたいで保たれるか               | `unchanged(e)` は `before(e) = after(e)` に展開する試作構文。引数には位相指定を含まない状態式を書く。                                                       |
+| 条件が起きるまで別の条件が続くか                   | `unless 名前 { 前件 } { 続く条件 } { 終わりの条件 }`。終わりが必ず来ることも求めるなら `until`。[条件が続く間](#条件が続く間を書くunlessuntil)              |
 
 ```ideal
 model Shipment {
@@ -676,7 +676,7 @@ model Quest {
 - 条件を満たした後の状態からも、もう一度行けることを求める。勝ちと負けの両方で終わるゲームでは、負けた後の状態が反例になるので、下の `unless` で除く。`always reachable Ends { won or lost }` は、どの状態からもどちらかの終わりへ行けることを検査し、勝てなくなる手は知らせない。
 - 参照評価器と explicit が答える。rprob は `rprob does not answer always reachable properties`、SAT は `the SAT lowering does not compile always reachable properties` で、この性質だけ対応外になる。
 - 整数の範囲の外に出る手と、宣言に反する手がある状態は、行けるかもしれない状態として数える。それでも行けない状態があれば `violated`、なければ `unknown`（`scope_exit`・`declaration_violation`）。`scope steps` の深さの上限では答えない。
-- `always` は予約語ではない。同じ行の次の語が `reachable` のときだけ、性質の始まりとして読む。引数は書けない。
+- `always` は予約語ではない。同じ行の次の語が `reachable` のときだけ、性質の始まりとして読む。
 
 問わなくてよい状態は、条件の後の `unless { … }` で除く（#442）。次の性質は「負けていない限り、いつでも勝てる」と読む。
 
@@ -689,7 +689,20 @@ always reachable Winnable { won } unless { lost }
 - `unless` の条件は、条件へ行けない状態でだけ評価する。評価エラーになった状態は反例にせず、ほかに反例がなければエラーを返す。
 - `unless` の後に名前を書くと、時相の性質 `unless 名前 { … } { … } { … }` になる。
 
-[構成で判定が変わるクエスト](../../fixtures/always-reachable/quest.ideal) · [負けのあるクエスト](../../fixtures/always-reachable/defeat.ideal)
+値ごとに問うときは、名前の後に引数を書く（#443）。気密室の扉は同時に2つ開けないとして、次の性質は「どの扉も、どの状態からでもまた開けられる」と読む。
+
+```text
+always reachable Opens(d: Door) { d in open }
+```
+
+- 引数の値1つと状態1つの組のうち、どれか1つでも道がなければ `violated`。`always reachable AllOpen { all d: Door | d in open }` は「全部が同時に開いた状態へ行けるか」、`{ some open }` は「どれかが開くか」という別の問いになる。
+- 反例は手の数が最も少ない状態。同じ手の数なら、型の順で先の値を選ぶ。どの値の反例かは、`idealis-check` の答えと `witness` の出力の `args`（`{"d": "Inner"}`）に入る。`detail` は `with d = Inner, 2 of the states found have no path to the condition; 1 of the 2 values of d has such a state` で、状態の数は `args` の値についての数。
+- 引数の型は、個体・`enum`・範囲の型・`Int`・`Nat`・`Bool`・それらだけのレコード。式の集合は書けない。`(d in locked)` の代わりに `(d: Door)` と書き、`unless { d not in locked }` で除く。
+- `unless` の条件でも引数を読める。`always reachable Opens(d: Door) { d in open } unless { d in jammed }` は、故障した扉だけを除く。
+- 引数の型に値が1つもない構成では `holds`。
+- 参照評価器は、状態と値の組が 2,000,000（`witness` では `--max-arguments`）を超えると、この性質だけ `unknown`（`arguments`）にする。explicit は値が 4,096 を超える性質を対応外にする。同じモデルのほかの性質には答える。
+
+[構成で判定が変わるクエスト](../../fixtures/always-reachable/quest.ideal) · [負けのあるクエスト](../../fixtures/always-reachable/defeat.ideal) · [扉ごとに問う気密室](../../fixtures/always-reachable/airlock.ideal)
 
 ## 値を扱う
 

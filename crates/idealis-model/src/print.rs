@@ -132,14 +132,28 @@ impl QuintLike<'_> {
                 CheckKind::Deadlock => "deadlock",
                 CheckKind::AlwaysReachable => "always reachable",
             };
+            for (param, _) in &check.params {
+                self.atoms.insert(param.clone());
+            }
+            let params: Vec<String> = (check.params.iter())
+                .map(|(name, sort)| format!("{name}: {sort}"))
+                .collect();
+            let params = if params.is_empty() {
+                String::new()
+            } else {
+                format!("({})", params.join(", "))
+            };
             let unless = (check.unless.as_ref())
                 .map(|unless| format!(" unless {}", self.formula(unless)))
                 .unwrap_or_default();
             out.push_str(&format!(
-                "  {keyword} {} = {}{unless}\n",
+                "  {keyword} {}{params} = {}{unless}\n",
                 check.name,
                 self.formula(&check.formula)
             ));
+            for (param, _) in &check.params {
+                self.atoms.remove(param);
+            }
         }
         let mut scope: Vec<String> = model
             .scope

@@ -718,3 +718,392 @@ fn the_formatter_keeps_unless_with_its_property() {
     assert_eq!(code, Some(0), "{stderr}\n{stdout}");
     std::fs::remove_file(path).unwrap();
 }
+
+fn airlock() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/always-reachable/airlock.ideal")
+}
+
+/// The one answer both graph checkers give, but for its `checker`.
+fn agreed(path: &Path, question: &str, extra: &[&str]) -> Value {
+    let [mut first, mut second] = BOTH.map(|checker| answer(path, question, checker, extra));
+    first["checker"].take();
+    second["checker"].take();
+    assert_eq!(first, second, "{question}");
+    first
+}
+
+/// A property with parameters (#443) is asked of each of their values.
+#[test]
+fn each_value_of_a_parameter_needs_its_own_path() {
+    let path = airlock();
+    for config in ["works", "jams"] {
+        for question in ["Opens", "OpensUnlessJammed", "SomeOpen"] {
+            let answer = agreed(&path, question, &["--config", config]);
+            if (config, question) == ("jams", "Opens") {
+                assert_eq!(answer["verdict"], "violated", "{answer}");
+                assert_eq!(answer["depth"], 2, "{answer}");
+                assert_eq!(answer["args"], json!({"d": "Inner"}), "{answer}");
+                assert_eq!(
+                    answer["detail"],
+                    "with d = Inner, 2 of the states found have no path to the condition; \
+                     1 of the 2 values of d has such a state"
+                );
+            } else {
+                assert_eq!(answer["verdict"], "holds", "{config}: {answer}");
+                assert!(answer.get("args").is_none(), "{answer}");
+            }
+        }
+        // A condition on all the values at once is another question.
+        let all = agreed(&path, "AllOpen", &["--config", config]);
+        assert_eq!(all["verdict"], "violated", "{all}");
+        assert!(all.get("args").is_none(), "{all}");
+    }
+}
+
+#[test]
+fn the_witness_names_the_value_without_a_path() {
+    let path = airlock();
+    let path = path.to_str().unwrap();
+    let (code, stdout, stderr) = run(&["witness", path, "Opens", "--config", "jams"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let report: Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(report["args"], json!({"d": "Inner"}), "{report}");
+    assert_eq!(
+        report["trace"]["commands"],
+        json!([{"kind": "openDoor", "d": "Inner"}, {"kind": "closeDoor", "d": "Inner"}])
+    );
+    let (code, stdout, stderr) = run(&["witness", path, "Opens", "--config", "works"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let report: Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(report["verdict"], "holds");
+    assert!(report.get("args").is_none(), "{report}");
+}
+
+/// The counterexample has the fewest steps over all values, and among these
+/// the first value in the order of the parameters' types.
+#[test]
+fn the_nearest_state_and_then_the_first_value_is_shown() {
+    let source = |property: &str| {
+        format!(
+            "model Lost {{\n  entity Item {{ A, B, C }}\n  enum Side = Left | Right\n  \
+             var gone: set Item\n  var n: one Nat\n  init {{ gone = none, n = 0 }}\n  \
+             behavior step() {{ guard {{ n < 2 }} update {{ n = n + 1 }} }}\n  \
+             behavior loseA() {{ guard {{ n = 2 }} update {{ gone = gone + A }} }}\n  \
+             behavior loseLater(i: Item) {{ guard {{ n = 1, i != A }} update {{ gone = gone + i }} }}\n  \
+             {property}\n  scope Int = 0..2\n}}\n"
+        )
+    };
+    let path = write(
+        "nearest",
+        "ideal",
+        &source("always reachable Kept(i: Item) { i not in gone }"),
+    );
+    let answer = agreed(&path, "Kept", &[]);
+    assert_eq!(answer["depth"], 2, "{answer}");
+    assert_eq!(answer["args"], json!({"i": "B"}), "{answer}");
+    assert!(
+        (answer["detail"].as_str().unwrap())
+            .ends_with("; 3 of the 3 values of i have such a state"),
+        "{answer}"
+    );
+    // The last parameter varies fastest.
+    let pairs = "always reachable Kept(s: Side, i: Item) { i not in gone or s = Left }";
+    std::fs::write(&path, source(pairs)).unwrap();
+    let answer = agreed(&path, "Kept", &[]);
+    assert_eq!(answer["args"], json!({"s": "Right", "i": "B"}), "{answer}");
+    let detail = answer["detail"].as_str().unwrap();
+    assert!(detail.starts_with("with s = Right, i = B, "), "{answer}");
+    assert!(
+        detail.ends_with("; 3 of the 6 values of (s, i) have such a state"),
+        "{answer}"
+    );
+    std::fs::remove_file(path).unwrap();
+}
+
+/// One question over the values gives the answer of a model that picks a
+/// value at the start and asks about it, and the states of that value.
+#[test]
+fn it_asks_what_a_constant_for_the_value_would() {
+    let source = |constant: &str, property: &str| {
+        format!(
+            "model Rooms {{\n  entity Room {{ A, B, C }}\n  rel door: Room -> set Room\n  {constant}\n  \
+             var at: one Room\n  init {{ at = A }}\n  \
+             behavior walk(to: Room) {{ guard {{ to in at.door }} update {{ at = to }} }}\n  \
+             {property}\n}}\n"
+        )
+    };
+    let asked = write(
+        "asked",
+        "ideal",
+        &source("", "always reachable Visits(r: Room) { at = r }"),
+    );
+    let picked = write(
+        "picked",
+        "ideal",
+        &source("rel r: one Room", "always reachable Visits { at = r }"),
+    );
+    let (asked_answer, picked_answer) = (
+        agreed(&asked, "Visits", &[]),
+        agreed(&picked, "Visits", &[]),
+    );
+    for field in ["verdict", "depth", "coverage"] {
+        assert_eq!(asked_answer[field], picked_answer[field], "{field}");
+    }
+    assert_eq!(asked_answer["verdict"], "violated");
+    assert_eq!(asked_answer["args"], json!({"r": "B"}));
+    std::fs::remove_file(asked).unwrap();
+    std::fs::remove_file(picked).unwrap();
+}
+
+#[test]
+fn a_parameter_ranges_over_every_kind_of_value() {
+    let source = |param: &str, condition: &str| {
+        format!(
+            "model Values {{\n  entity Item {{ A, B }}\n  entity Slot = 1..3\n  \
+             data Cell = {{ item: Item, slot: Slot }}\n  \
+             var n: one Nat\n  init {{ n = 0 }}\n  \
+             behavior up() {{ guard {{ n < 2 }} update {{ n = n + 1 }} }}\n  \
+             always reachable Goal(p: {param}) {{ {condition} }}\n  scope Int = -1..3\n}}\n"
+        )
+    };
+    let path = write("values", "ideal", "");
+    for (param, condition, args, shown) in [
+        ("Slot", "n >= p", json!(3), "p = 3"),
+        ("Int", "n = p", json!(-1), "p = -1"),
+        ("Nat", "n >= p", json!(3), "p = 3"),
+        ("Bool", "p", json!(false), "p = false"),
+        (
+            "Cell",
+            "p.item = A or n >= p.slot",
+            json!({"item": "B", "slot": 3}),
+            "p = Cell { item: B, slot: 3 }",
+        ),
+    ] {
+        std::fs::write(&path, source(param, condition)).unwrap();
+        let answer = agreed(&path, "Goal", &[]);
+        assert_eq!(answer["verdict"], "violated", "{param}: {answer}");
+        assert_eq!(answer["args"], json!({"p": args}), "{param}: {answer}");
+        let detail = answer["detail"].as_str().unwrap();
+        assert!(
+            detail.starts_with(&format!("with {shown}, ")),
+            "{param}: {detail}"
+        );
+    }
+    std::fs::remove_file(path).unwrap();
+}
+
+/// Without a value there is nothing to ask.
+#[test]
+fn a_type_without_values_holds() {
+    let path = write(
+        "no-values",
+        "ideal",
+        "model Slots {\n  const last: one Nat\n  entity Slot = 1..last\n  var n: one Nat\n  \
+         init { n = 0 }\n  \
+         behavior up() { guard { n < 1 } update { n = n + 1 } }\n  \
+         always reachable Never(k: Slot) { n = 9 }\n  scope Int = 0..2\n  \
+         config empty { last = 0 }\n  config two { last = 2 }\n}\n",
+    );
+    for (config, verdict) in [("empty", "holds"), ("two", "violated")] {
+        let answer = agreed(&path, "Never", &["--config", config]);
+        assert_eq!(answer["verdict"], verdict, "{config}: {answer}");
+    }
+    std::fs::remove_file(path).unwrap();
+}
+
+/// A value whose condition fails says nothing of the others: a state
+/// without a path for another value is a counterexample, and without one the
+/// answer is an error (#320).
+#[test]
+fn a_condition_that_fails_for_one_value_leaves_the_others() {
+    let source = |condition: &str| {
+        format!(
+            "model Fails {{\n  entity Item {{ A, B }}\n  var kept: Item -> set Item\n  var n: one Nat\n  \
+             init {{ kept = A -> A, n = 0 }}\n  \
+             behavior up() {{ guard {{ n < 1 }} update {{ n = n + 1 }} }}\n  \
+             always reachable Goal(i: Item) {{ {condition} }}\n  scope Int = 0..1\n}}\n"
+        )
+    };
+    let path = write("value-fails", "ideal", &source("choose(k: i.kept) = B"));
+    let answer = agreed(&path, "Goal", &[]);
+    assert_eq!(answer["verdict"], "violated", "{answer}");
+    assert_eq!(answer["args"], json!({"i": "A"}), "{answer}");
+    std::fs::write(&path, source("choose(k: i.kept) = A")).unwrap();
+    for checker in BOTH {
+        let answer = self::answer(&path, "Goal", checker, &[]);
+        assert_eq!(answer["verdict"], "error", "{answer}");
+        assert_eq!(
+            answer["diagnostics"][0]["kind"], "evaluation_error",
+            "{answer}"
+        );
+    }
+    std::fs::remove_file(path).unwrap();
+}
+
+/// Too many pairs of a state and a value leave this property without an
+/// answer, and the model's other questions with theirs.
+#[test]
+fn too_many_values_stop_only_their_own_question() {
+    let path = write(
+        "many",
+        "ideal",
+        "model Many {\n  var n: one Nat\n  init { n = 0 }\n  \
+         behavior next() { update { n = if { n < 9 } then n + 1 else 0 } }\n  \
+         always reachable Comes(a: Nat, b: Nat) { n = a or n = b }\n  \
+         reachable Nine { n = 9 }\n  scope Int = 0..9\n}\n",
+    );
+    let file = path.to_str().unwrap();
+    // Ten states and a hundred values.
+    for (limit, verdict) in [("1000", "holds"), ("999", "unknown")] {
+        let (code, stdout, stderr) = run(&["witness", file, "Comes", "--max-arguments", limit]);
+        let report: Value =
+            serde_json::from_str(&stdout).unwrap_or_else(|_| panic!("{code:?} {stderr}"));
+        assert_eq!(report["verdict"], verdict, "{limit}: {report}");
+        assert_eq!(report["complete"], verdict == "holds", "{limit}: {report}");
+    }
+    assert_eq!(agreed(&path, "Comes", &[])["verdict"], "holds");
+    // 4,096 values are the most the explicit checker asks about; the
+    // reference one stops where it has judged two million pairs.
+    let source = std::fs::read_to_string(&path).unwrap();
+    let source = source.replace(
+        "b: Nat) { n = a or n = b",
+        "b: Nat, c: Nat, d: Nat) { n = a",
+    );
+    std::fs::write(&path, &source).unwrap();
+    let (code, stdout, stderr) = run(&[file, "--checker", "all"]);
+    let report: Value = serde_json::from_str(&stdout).unwrap_or_else(|_| panic!("{stderr}"));
+    assert_eq!(code, Some(0), "{stderr}");
+    let row = |question: &str| {
+        let rows = report.as_array().unwrap();
+        rows.iter().find(|row| row["question"] == question).unwrap()
+    };
+    let comes = row("Comes");
+    assert_eq!(comes["answers"].as_array().unwrap().len(), 1, "{comes}");
+    assert_eq!(comes["answers"][0]["verdict"], "holds", "{comes}");
+    let refused = comes["unsupported"].as_array().unwrap();
+    assert!(
+        refused
+            .iter()
+            .any(|refused| refused["checker"] == "explicit"
+                && refused["reason"]
+                    == "Comes asks about 10000 values of its parameters; \
+                    the TLA+ lowering takes at most 4096"),
+        "{comes}"
+    );
+    assert_eq!(row("Nine")["answers"].as_array().unwrap().len(), 4);
+    std::fs::write(&path, source.replace("d: Nat)", "d: Nat, e: Nat, f: Nat)")).unwrap();
+    let (_, stdout, _) = run(&[file, "--checker", "reference"]);
+    let report: Value = serde_json::from_str(&stdout).unwrap();
+    let answers: Vec<_> = (report.as_array().unwrap().iter())
+        .map(|row| (&row["question"], &row["answers"][0]))
+        .collect();
+    let (_, comes) = answers.iter().find(|(name, _)| *name == "Comes").unwrap();
+    assert_eq!(comes["verdict"], "unknown", "{comes}");
+    assert_eq!(comes["diagnostics"][0]["kind"], "budget", "{comes}");
+    assert_eq!(comes["diagnostics"][0]["resource"], "arguments", "{comes}");
+    let (_, nine) = answers.iter().find(|(name, _)| *name == "Nine").unwrap();
+    assert_eq!(nine["verdict"], "reachable", "{nine}");
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn the_ir_keeps_the_parameters() {
+    let path = airlock();
+    let (code, ir, stderr) = run(&["generate", path.to_str().unwrap(), "ir", "--config", "jams"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let mut parsed: Value = serde_json::from_str(&ir).unwrap();
+    for check in parsed["checks"].as_array().unwrap() {
+        let params = match check["name"].as_str().unwrap() {
+            "Opens" | "OpensUnlessJammed" => Some(json!([{"name": "d", "sort": "Door"}])),
+            _ => None,
+        };
+        assert_eq!(check.get("params"), params.as_ref(), "{check}");
+    }
+    let file = write("ir-params", "json", &ir);
+    for question in ["Opens", "OpensUnlessJammed"] {
+        assert_eq!(
+            agreed(&file, question, &[]),
+            agreed(&path, question, &["--config", "jams"])
+        );
+    }
+    for check in parsed["checks"].as_array_mut().unwrap() {
+        if check["name"] == "Opens" {
+            check["kind"] = json!("invariant");
+        }
+    }
+    std::fs::write(&file, parsed.to_string()).unwrap();
+    let (code, _, stderr) = run(&[file.to_str().unwrap()]);
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(
+        stderr.contains("Opens: only an always reachable property takes parameters"),
+        "{stderr}"
+    );
+    std::fs::remove_file(file).unwrap();
+}
+
+/// A parameter of a part keeps its written name in every answer. Here the
+/// composition renames it: the street has a `c` too.
+#[test]
+fn a_part_exports_it_with_its_parameters() {
+    let directory =
+        std::env::temp_dir().join(format!("always-reachable-params-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(
+        directory.join("lamp.ideal"),
+        "export enum Color = Red | Green\n\
+         export model Lamp {\n  var light: one Color\n  init { light = Red }\n\n  \
+         export behavior turn(to: Color) { guard { light = Red } update { light = to } }\n\n  \
+         export always reachable Shows(c: Color) expect violated { light = c }\n}\n",
+    )
+    .unwrap();
+    let path = directory.join("street.ideal");
+    std::fs::write(
+        &path,
+        "model Street {\n  import { Lamp } from \"./lamp.ideal\"\n  \
+         var c: one Bool\n  init { not c }\n}\n\
+         instance east = Lamp\ninstance west = Lamp\n",
+    )
+    .unwrap();
+    let (code, ir, stderr) = run(&["generate", path.to_str().unwrap(), "ir"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let parsed: Value = serde_json::from_str(&ir).unwrap();
+    let ir_path = directory.join("street.ir.json");
+    std::fs::write(&ir_path, ir).unwrap();
+    for (question, renamed) in [("east_Shows", "east_c"), ("west_Shows", "west_c")] {
+        let answer = agreed(&path, question, &[]);
+        assert_eq!(answer["verdict"], "violated", "{answer}");
+        assert_eq!(answer["depth"], 1, "{answer}");
+        assert_eq!(answer["args"], json!({"c": "Red"}), "{answer}");
+        let detail = answer["detail"].as_str().unwrap();
+        assert!(detail.starts_with("with c = Red, "), "{answer}");
+        let checks = parsed["checks"].as_array().unwrap();
+        assert_eq!(
+            checks
+                .iter()
+                .find(|check| check["name"] == question)
+                .unwrap()["params"],
+            json!([{"name": renamed, "sort": "Color", "written": "c"}])
+        );
+        assert_eq!(agreed(&ir_path, question, &[]), answer);
+    }
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn the_formatter_keeps_the_parameters_with_the_name() {
+    let source = "model M {\n  enum S = A | B\n  var s: one S\n  init { s = A }\n  \
+                  behavior turn(to: S) { update { s = to } }\n      \
+                  always reachable Turns(a: S, b: S) { s = a or s = b } unless { a = b }\n}\n";
+    let path = write("format-params", "ideal", source);
+    let (code, _, stderr) = run(&["fmt", path.to_str().unwrap()]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let formatted = std::fs::read_to_string(&path).unwrap();
+    assert!(
+        formatted.contains(
+            "\n  always reachable Turns(a: S, b: S) { s = a or s = b } unless { a = b }\n"
+        ),
+        "{formatted}"
+    );
+    assert_eq!(agreed(&path, "Turns", &[])["verdict"], "holds");
+    std::fs::remove_file(path).unwrap();
+}

@@ -125,8 +125,6 @@ fn an_error_points_at_the_declaration() {
         message.contains("always reachable") && message.contains("eventually always"),
         "{message}"
     );
-    let message = error("always reachable Open(s: Side) { won }");
-    assert!(message.contains("takes no parameters"), "{message}");
     let message = error("reachable always Winnable { won }");
     assert!(message.contains("always reachable"), "{message}");
 }
@@ -198,4 +196,75 @@ fn a_misplaced_unless_says_where_it_goes() {
     assert!(message.contains("gld"), "{message}");
     let message = error("always reachable Winnable { won } unless { gold' = 0 }");
     assert!(message.contains("a state expression"), "{message}");
+}
+
+/// `Name(x: Type)` asks for every value of the type (#443), as a temporal
+/// property's parameters do.
+#[test]
+fn parameters_are_read_by_both_conditions() {
+    let model = parse(
+        "derive rich(s: Side) = (s = Left) and (gold > 1)\n  \
+         always reachable Opens(s: Side, n: Nat) expect violated { won, n = gold, rich(s) } unless { s = Right }\n  \
+         always reachable Plain() { won }",
+    );
+    let params = |index: usize| -> Vec<(&str, &str)> {
+        let params = model.checks[index].params.iter();
+        params
+            .map(|(name, sort)| (name.as_str(), sort.as_str()))
+            .collect()
+    };
+    assert_eq!(params(0), [("s", "Side"), ("n", "Nat")]);
+    assert_eq!(params(1), []);
+    assert_eq!(model.expected("Opens"), Some(Expectation::Violated));
+    assert!(model.checks[0].unless.is_some());
+    // The types that `all x: Type` takes.
+    for sort in ["Side", "Bool", "Int", "Nat", "Slot", "Pos"] {
+        parse(&format!(
+            "entity Slot = 1..3\n  data Pos = {{ x: Slot, s: Side }}\n  \
+             always reachable Q(p: {sort}) {{ p = p, won }}"
+        ));
+    }
+}
+
+#[test]
+fn a_parameter_takes_a_type_with_a_fixed_set_of_values() {
+    let with = |params: &str, body: &str| {
+        error(&format!(
+            "data Purse = {{ gold: Nat }}\n  var sides: set Side\n  \
+             always reachable Q({params}) {{ {body} }}"
+        ))
+    };
+    let message = with("s: sides", "won");
+    assert!(
+        message.contains("Q: parameter s needs a type")
+            && message.contains("unless { s not in sides }"),
+        "{message}"
+    );
+    // A name for a set, and a set written out, are no types either.
+    let message = error("derive left = {Left}\n  always reachable Q(s: left) { won }");
+    assert!(message.contains("Q: parameter s needs a type"), "{message}");
+    let message = with("s: Side - sides", "won");
+    assert!(message.contains("Q: parameter s needs a type"), "{message}");
+    let message = with("p: Purse", "won");
+    assert!(
+        message.contains("Q: parameter p: the values of Purse are not a fixed set"),
+        "{message}"
+    );
+    let message = with("s: Sied", "won");
+    assert!(
+        message.contains("Q: unknown type Sied for parameter s"),
+        "{message}"
+    );
+    let message = with("s: Side, s: Side", "won");
+    assert!(message.contains("s shadows another name"), "{message}");
+    let message = with("gold: Nat", "won");
+    assert!(message.contains("gold shadows another name"), "{message}");
+    // It is in scope in its own property alone.
+    let message = error("always reachable Q(s: Side) { won }\n  reachable R { s = Left }");
+    assert!(message.contains('s'), "{message}");
+    let source = "model M {\n  var on: one Bool\n  init { on }\n  \
+                  behavior stay() { update { on = on } }\n  \
+                  always reachable Q(n: Int) { on }\n}\n";
+    let message = idealis_syntax::parse(source).err().unwrap().to_string();
+    assert!(message.contains("scope Int"), "{message}");
 }

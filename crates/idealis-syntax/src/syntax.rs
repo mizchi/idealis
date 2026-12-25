@@ -561,6 +561,9 @@ impl Expectation {
 pub struct Check {
     pub name: String,
     pub kind: CheckKind,
+    /// What an `always reachable` check asks of each value of (#443), which
+    /// both conditions read; empty for every other kind.
+    pub params: Vec<(String, String)>,
     pub formula: Formula,
     /// The states an `always reachable` check does not ask about (#442);
     /// `None` for every other kind, a deadlock's condition being `formula`.
@@ -3025,11 +3028,11 @@ impl Parser {
                             self.peek()
                         )));
                     }
-                    if kind == CheckKind::AlwaysReachable && self.peek() == "(" {
-                        return Err(Error::syntax(format!(
-                            "always reachable {name} takes no parameters: declare one property for each value"
-                        )));
-                    }
+                    let params = if kind == CheckKind::AlwaysReachable && self.peek() == "(" {
+                        self.params(&name)?
+                    } else {
+                        Vec::new()
+                    };
                     let reachable = kind == CheckKind::Reachable;
                     self.expectation(&name, reachable, &mut model.expectations)?;
                     if kind == CheckKind::AlwaysReachable && self.peek() == "unless" {
@@ -3046,6 +3049,7 @@ impl Parser {
                     model.checks.push(Check {
                         name,
                         kind,
+                        params,
                         formula,
                         unless,
                     });
@@ -3058,6 +3062,7 @@ impl Parser {
                     model.checks.push(Check {
                         name,
                         kind: CheckKind::Deadlock,
+                        params: Vec::new(),
                         formula,
                         unless: None,
                     });
@@ -3635,7 +3640,13 @@ impl Parser {
                 let param = self.symbol_name()?;
                 self.binder(&param, Some(declaration));
                 self.expect(":")?;
-                params.push((param, self.symbol_name()?));
+                let sort = self.symbol_name()?;
+                if matches!(self.peek(), "+" | "-" | "&" | "." | "[" | "(") {
+                    return Err(Error::syntax(format!(
+                        "{declaration}: parameter {param} needs a type, not a set expression: write {param}: {sort}"
+                    )));
+                }
+                params.push((param, sort));
                 if !self.take(",") || self.peek() == ")" {
                     break;
                 }
@@ -9482,6 +9493,33 @@ impl Checker<'_> {
         *sort = carrier;
         Ok(())
     }
+    /// The type of a parameter of an `always reachable` property (#443): one
+    /// that `all parameter: sort` takes. A set would have to be read in some
+    /// state, and `unless` already says in which.
+    fn asked_sort(&self, check: &str, parameter: &str, sort: &str) -> Result<(), Error> {
+        if numeric_sort(sort) {
+            return self.check_numeric_sort(sort);
+        }
+        if self.model.is_finite_record(sort) {
+            return check_enumerable(self.model, sort);
+        }
+        if self.model.is_value(sort) {
+            return Err(Error::kind(format!(
+                "{check}: parameter {parameter}: the values of {sort} are not a fixed set; ask about an entity, an enum, Int, Nat or a data type of those entities and enums"
+            )));
+        }
+        if self.model.relation(sort).is_some() || self.binding(sort).is_some() {
+            return Err(Error::kind(format!(
+                "{check}: parameter {parameter} needs a type, not the set {sort}; leave values out with unless {{ {parameter} not in {sort} }}"
+            )));
+        }
+        if !self.sigs.contains(sort) {
+            return Err(Error::kind(format!(
+                "{check}: unknown type {sort} for parameter {parameter}"
+            )));
+        }
+        Ok(())
+    }
     /// The behaviors whose parameters are bounded by a set expression
     /// (#321), with each such parameter's sort set to the element sort of
     /// its set and the set recorded as its domain, in `target` and in a
@@ -11060,6 +11098,8 @@ fn inspect_tree(model: &Model) -> Result<BTreeSet<String>, Error> {
     for value in model.actions.iter().flat_map(|a| a.named.values()) {
         inspect_expression(value, &mut named, 0, &mut BTreeSet::new())?;
     }
+    let asked = model.checks.iter().flat_map(|check| &check.params);
+    names.extend(asked.map(|(_, sort)| sort.clone()));
     for action in &model.actions {
         names.extend(action.params.iter().map(|(_, sort)| sort.clone()));
         for domain in action.domains.values() {
@@ -11780,8 +11820,20 @@ fn check_in(
                 check.name
             )));
         }
+        if !check.params.is_empty() && check.kind != CheckKind::AlwaysReachable {
+            return Err(Error::kind(format!(
+                "{}: only an always reachable property takes parameters",
+                check.name
+            )));
+        }
+        let mut bound = Bound::new();
+        for (name, sort) in &check.params {
+            checker.asked_sort(&check.name, name, sort)?;
+            checker.fresh(name, &bound)?;
+            bound.insert(name.clone(), sort.clone());
+        }
         for formula in check.formulas_mut() {
-            checker.formula(formula, &none, true)?;
+            checker.formula(formula, &bound, true)?;
         }
     }
     for variant in &model.variants {

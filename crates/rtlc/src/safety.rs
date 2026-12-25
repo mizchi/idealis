@@ -13,8 +13,8 @@ mod reuse;
 mod schedule;
 use crate::expansions::Successor;
 use crate::ir::{
-    Branch, Predicate, SafetyBounds, SafetyCoverageReport, SafetyOptions, SafetyProgram,
-    SafetyResult, SafetyTraceStep, SafetyViolation, Scalar,
+    Branch, SafetyBounds, SafetyCoverageReport, SafetyOptions, SafetyProgram, SafetyResult,
+    SafetyTraceStep, SafetyViolation, Scalar,
 };
 use crate::safety_partial_order::PartialOrder;
 use crate::safety_prepared::PreparedProgram;
@@ -111,7 +111,7 @@ struct Search<'a, 'cache, R: Recording = NoCoverage> {
     store: StateStore,
     result: SafetyResult,
     graph: Option<Vec<Vec<GraphEdge>>>,
-    /// The program's invariants are a goal to reach and the states left out,
+    /// The program's invariants are goals to reach and the states left out,
     /// judged after the search.
     seeks_goal: bool,
     roots: Vec<usize>,
@@ -164,23 +164,45 @@ pub struct SafetyGraph {
     pub successors: Vec<Vec<usize>>,
 }
 
+/// A question of [`SafetyProgram::check_always_reachable`], by the indices of
+/// the program's invariants.
+#[derive(Clone, Copy, Debug)]
+pub struct Goal {
+    /// Holds in the states to reach.
+    pub condition: usize,
+    /// Holds in the states left out, which need no path, though a path may
+    /// pass them.
+    pub unless: Option<usize>,
+}
+
 /// The answer of [`SafetyProgram::check_always_reachable`].
 #[derive(Clone, Debug)]
 pub struct AlwaysReachable {
-    /// The violation is a shortest trace to a state without a path to the
-    /// goal.
+    /// The violation is a shortest trace to a state without a path to one of
+    /// the goals.
     pub result: SafetyResult,
-    /// How many of the reachable states have no such path and are not left
-    /// out.
-    pub trapped: usize,
+    /// The goal that state has no path to: the first of those with a trace
+    /// this short.
+    pub violated: Option<usize>,
+    /// By goal: how many of the reachable states have no path to it and are
+    /// not left out.
+    pub trapped: Vec<usize>,
 }
 
 /// What a complete search does with the state graph it kept.
 enum GraphUse<'a> {
     Export(&'a mut SafetyGraph),
-    /// Judge every state by its paths to the program's first invariant, and
-    /// count those without one.
-    Goal(&'a mut usize),
+    /// Judge every state by its paths to each goal, and count those without
+    /// one.
+    Goals(&'a [Goal], &'a mut Judged),
+}
+
+/// The goal the reported state has no path to, and by goal the states
+/// without one.
+#[derive(Default)]
+struct Judged {
+    violated: Option<usize>,
+    trapped: Vec<usize>,
 }
 
 pub struct PreparedSafetyProgram {
@@ -370,30 +392,37 @@ impl SafetyProgram {
             cache,
         )
     }
-    /// Whether every reachable state has a path of zero or more Next steps to
-    /// a state where the program's first invariant holds. The invariant is the
-    /// goal here, not a condition of every state, and no fairness is assumed.
-    /// A second invariant, if there is one, holds in the states left out: they
-    /// need no path, though a path may pass them. It is evaluated only in a
-    /// state without a path. Only a complete search answers.
+    /// Whether every reachable state has, for each of `goals`, a path of zero
+    /// or more Next steps to a state where its condition holds. The program's
+    /// invariants are what the goals name here, not conditions of every state,
+    /// and no fairness is assumed. A goal's `unless` is evaluated only in a
+    /// state without a path to it. Only a complete search answers.
     pub fn check_always_reachable(
         &self,
         bounds: SafetyBounds,
+        goals: &[Goal],
     ) -> Result<AlwaysReachable, CoreError> {
-        if !matches!(self.invariants.len(), 1 | 2) || self.symmetry.is_some() {
+        let known = |index: usize| index < self.invariants.len();
+        if self.symmetry.is_some()
+            || !(goals.iter()).all(|goal| known(goal.condition) && goal.unless.is_none_or(known))
+        {
             return Err(CoreError::protocol(
-                "A goal check requires one or two invariants and unreduced states",
+                "A goal check requires unreduced states and goals among the invariants",
             ));
         }
-        let mut trapped = 0;
+        let mut judged = Judged::default();
         let result = self.check_measured::<NoCoverage>(
             bounds,
             SafetyOptions::default(),
             None,
-            Some(GraphUse::Goal(&mut trapped)),
+            Some(GraphUse::Goals(goals, &mut judged)),
             None,
         )?;
-        Ok(AlwaysReachable { result, trapped })
+        Ok(AlwaysReachable {
+            result,
+            violated: judged.violated,
+            trapped: judged.trapped,
+        })
     }
     /// Export only after a complete, unreduced check of this program.
     pub fn reachable_graph(&self, bounds: SafetyBounds) -> Result<SafetyGraph, CoreError> {
@@ -460,7 +489,7 @@ impl SafetyProgram {
             bounds,
             nodes: vec![],
             graph: (graph_use.is_some() || !self.properties.is_empty()).then(Vec::new),
-            seeks_goal: matches!(graph_use, Some(GraphUse::Goal(_))),
+            seeks_goal: matches!(graph_use, Some(GraphUse::Goals(..))),
             roots: vec![],
             store: StateStore::new(self.variables.len()),
             coverage: R::new(self),
@@ -486,9 +515,11 @@ impl SafetyProgram {
         let mut outcome = search.run(&mut arena, options.workers);
         if outcome.is_ok()
             && search.result.status == "complete"
-            && let Some(GraphUse::Goal(trapped)) = &mut graph_use
+            && let Some(GraphUse::Goals(goals, judged)) = &mut graph_use
         {
-            outcome = search.judge_goal(&mut arena).map(|count| **trapped = count);
+            outcome = search
+                .judge_goals(goals, &mut arena)
+                .map(|found| **judged = found);
         }
         if let Err(error) = outcome {
             if error.code != "budget"
@@ -1207,12 +1238,15 @@ impl<'program, R: Recording> Search<'program, '_, R> {
         }
         Ok(())
     }
-    /// Judges every stored state by its paths to the goal and counts those
+    /// Judges every stored state by its paths to each goal and counts those
     /// without one that are not left out. States are numbered in breadth-first
     /// order, so the first of them ends a shortest trace.
-    fn judge_goal(&mut self, arena: &mut Arena<'program>) -> Result<usize, CoreError> {
+    fn judge_goals(
+        &mut self,
+        goals: &[Goal],
+        arena: &mut Arena<'program>,
+    ) -> Result<Judged, CoreError> {
         let program = self.program;
-        let goal = &program.invariants[0];
         let graph = self.graph.take().expect("a goal check keeps the graph");
         let mut before = vec![Vec::new(); graph.len()];
         for (source, edges) in graph.iter().enumerate() {
@@ -1220,51 +1254,66 @@ impl<'program, R: Recording> Search<'program, '_, R> {
                 before[edge.target].push(source);
             }
         }
+        drop(graph);
         let mut fault = None;
         // A state whose value here fails counts as one where it holds: only a
         // state that is a violation whatever that value is one all the same.
-        let mut may_hold = |predicate: &'program Predicate, state: &[Scalar]| {
-            let holds = predicate
+        let mut may_hold =
+            |invariant: usize, state: &[Scalar], arena: &mut Arena<'program>| match program
+                .invariants[invariant]
                 .expression
                 .eval(EvalContext::new(state, &[]), arena)
-                .and_then(|value| value.boolean());
-            match holds {
+                .and_then(|value| value.boolean())
+            {
                 Err(error) if matches!(error.code, "budget" | "evaluation-budget") => Err(error),
                 Err(error) => {
                     fault.get_or_insert(error);
                     Ok(true)
                 }
                 holds => holds,
-            }
-        };
-        let mut pending = Vec::new();
-        for index in 0..self.nodes.len() {
-            if may_hold(goal, self.store.state(index))? {
-                pending.push(index);
-            }
-        }
-        let mut reaches = vec![false; before.len()];
-        while let Some(index) = pending.pop() {
-            if !std::mem::replace(&mut reaches[index], true) {
-                pending.extend(&before[index]);
-            }
-        }
-        let mut trapped = Vec::new();
-        for index in (0..reaches.len()).filter(|&index| !reaches[index]) {
-            let left_out = match program.invariants.get(1) {
-                Some(unless) => may_hold(unless, self.store.state(index))?,
-                None => false,
             };
-            if !left_out {
-                trapped.push(index);
+        // The depth of the nearest state without a path, its goal and itself.
+        let mut nearest: Option<(u32, usize, usize)> = None;
+        let mut trapped = vec![0; goals.len()];
+        let mut pending = Vec::new();
+        let mut reaches = vec![false; before.len()];
+        for (number, goal) in goals.iter().enumerate() {
+            for index in 0..self.nodes.len() {
+                if may_hold(goal.condition, self.store.state(index), arena)? {
+                    pending.push(index);
+                }
+            }
+            reaches.fill(false);
+            while let Some(index) = pending.pop() {
+                if !std::mem::replace(&mut reaches[index], true) {
+                    // Each step is walked back once for each goal.
+                    arena.consume(before[index].len())?;
+                    pending.extend(&before[index]);
+                }
+            }
+            for index in (0..reaches.len()).filter(|&index| !reaches[index]) {
+                if let Some(unless) = goal.unless
+                    && may_hold(unless, self.store.state(index), arena)?
+                {
+                    continue;
+                }
+                trapped[number] += 1;
+                let depth = self.nodes[index].depth;
+                if nearest.is_none_or(|(known, ..)| depth < known) {
+                    nearest = Some((depth, number, index));
+                }
             }
         }
-        if let Some(&first) = trapped.first() {
-            self.violate("goal-violation", &goal.name, first, arena)?;
+        if let Some((_, goal, index)) = nearest {
+            let name = &program.invariants[goals[goal].condition].name;
+            self.violate("goal-violation", name, index, arena)?;
         } else if let Some(error) = fault {
             return Err(error);
         }
-        Ok(trapped.len())
+        Ok(Judged {
+            violated: nearest.map(|(_, goal, _)| goal),
+            trapped,
+        })
     }
     fn violate(
         &mut self,

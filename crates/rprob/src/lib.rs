@@ -748,6 +748,7 @@ impl Compiled {
             stop: (!complete).then_some(stop),
             errors: std::collections::BTreeMap::new(),
             trapped: std::collections::BTreeMap::new(),
+            unjudged: std::collections::BTreeSet::new(),
             enabled: self
                 .actions
                 .iter()

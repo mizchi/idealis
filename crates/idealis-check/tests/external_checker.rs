@@ -578,3 +578,58 @@ fn an_external_trap_is_searched_for_a_way_out() {
     assert_eq!(report["status"], "verified");
     std::fs::remove_dir_all(root).unwrap();
 }
+
+/// A witness of a property with parameters (#443) is one where some of their
+/// values has no path.
+#[test]
+fn an_external_trap_of_one_value_is_verified() {
+    let root = std::env::temp_dir().join(format!("idealis-external-value-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let model = root.join("counter.ideal");
+    let path = model.to_str().unwrap();
+    let request = root.join("request.json");
+    let reply = root.join("reply.json");
+    let verify = |goal: &str, commands: Value, end: i64, status| {
+        std::fs::write(
+            &model,
+            format!(
+                "model Counter {{\n  var n: one Nat\n  init {{ n = 1 }}\n  \
+                 behavior down() {{ guard {{ n > 0 }} update {{ n = n - 1 }} }}\n  \
+                 behavior up() {{ guard {{ n > 0 }} update {{ n = n + 1 }} }}\n  \
+                 always reachable Comes(k: Nat) {{ {goal} }}\n  scope Int = 0..3\n}}\n"
+            ),
+        )
+        .unwrap();
+        let output = invoke(&["checker-request", path, "Comes"], 0);
+        std::fs::write(&request, &output.stdout).unwrap();
+        let header: Value = serde_json::from_slice(&output.stdout).unwrap();
+        let body = json!({
+            "version":1,"requestId":header["requestId"],"verdict":"violated",
+            "coverage":{"kind":"complete"},
+            "witness":{"config":{},"initial":{"n":1},"commands":commands,"finalState":{"n":end}}
+        });
+        std::fs::write(&reply, body.to_string()).unwrap();
+        let files = [request.to_str().unwrap(), reply.to_str().unwrap()];
+        invoke(&["checker-verify", files[0], files[1]], status)
+    };
+    let down = || json!([{"kind": "down"}]);
+    let report: Value = serde_json::from_slice(&verify("n = k", down(), 0, 0).stdout).unwrap();
+    assert_eq!(report["status"], "verified");
+    // Every value is ahead of the initial state, and 0 is all that is asked
+    // for in the last one.
+    for (goal, commands, end) in [
+        ("n = k", json!([]), 1),
+        ("n = k } unless { k > 0", down(), 0),
+    ] {
+        assert!(
+            String::from_utf8_lossy(&verify(goal, commands, end, 2).stderr)
+                .contains("witness does not establish Comes"),
+            "{goal}"
+        );
+    }
+    // 4 is past the scope for the value 3, and nothing is known of it.
+    let report: Value =
+        serde_json::from_slice(&verify("n = k + 1", json!([]), 1, 3).stdout).unwrap();
+    assert_eq!(report["status"], "reported", "{report}");
+    std::fs::remove_dir_all(root).unwrap();
+}

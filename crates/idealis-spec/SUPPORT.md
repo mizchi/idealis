@@ -14,7 +14,7 @@
 - [x] 規則は仕様にだけ書く。モデルに書いた `rule` は構文エラーで、仕様が参照するモデルからは規則を読まない（#326）。[構文の試験](../idealis-syntax/tests/rules.rs)
 - [x] `spec-index` と結合検査（`integration`）は、`facade` の構成のインスタンスを仕様のコンテキストの `models` で割り当てる。モデル側の所属の宣言（`belongs_to`）は読まない。[試験](../idealis-check/tests/spec_workspace.rs)
 - [x] `transition` の名前と期待値を claim として検査する。発送仕様の `ShippedStays` は rmodel の参照評価器に照合する（0118）。
-- [x] `ClauseRule` は節ごとに名前付きの claim を持てる。参照評価器による現在の判定と、対応レビューの版を `just clause-report` で照合する（0120）。`always reachable` の `unless` を変えると、対応レビューの版も変わる（#442）。
+- [x] `ClauseRule` は節ごとに名前付きの claim を持てる。参照評価器による現在の判定と、対応レビューの版を `just clause-report` で照合する（0120）。`always reachable` の `unless`（#442）か引数（#443）を変えると、対応レビューの版も変わる。
 - [x] 採用判断には、現行候補と同じ版の節レビュー・意味比較・ゴール改善が必要。二つの候補版のモデルと実装テストを照合する（0122）。
 - [x] 一つのモデルについて、版・モデル入力・予算を固定し、参照評価器と rprob の確定結果から採用用の意味比較を作る（0123）。
 - [x] rprob の固定ワークロードの実測を、版付きのゴール改善の入力として利用できる。事前の測定条件と評価版を照合する（0124）。

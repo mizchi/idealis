@@ -420,6 +420,9 @@ pub fn index_spec_model(
     for action in &model.actions {
         index_members("parameter", &action.name, &action.params);
     }
+    for check in &model.checks {
+        index_members("parameter", &check.name, &check.params);
+    }
     for check in &model.temporal {
         index_members("parameter", &check.name, &check.params);
     }

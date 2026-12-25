@@ -264,16 +264,16 @@ fn canonical(value: &Value) -> Value {
     }
 }
 
-/// Encode named arguments of `action` in the JSON form of the bindings,
-/// under the names the source writes.
+/// Encode named arguments of `declaration`, a behavior or a property, in the
+/// JSON form of the bindings, under the names the source writes.
 pub fn arguments<'a>(
     model: &'a idealis_model::Model,
-    action: &'a str,
+    declaration: &'a str,
     args: &'a [(String, Data)],
 ) -> impl Iterator<Item = (String, Value)> + 'a {
     args.iter().map(move |(param, value)| {
         (
-            model.written_parameter(action, param).to_owned(),
+            model.written_parameter(declaration, param).to_owned(),
             element(value),
         )
     })
@@ -375,8 +375,12 @@ fn question_witness(
     result: idealis_model::reference::WitnessResult,
 ) -> Value {
     let declarations = result.declarations;
+    let args: Map<String, Value> = arguments(model, question, &result.args).collect();
     let mut response = witness_payload(model, result);
     response["question"] = Value::String(question.to_owned());
+    if !args.is_empty() {
+        response["args"] = args.into();
+    }
     add_declaration_diagnostic(&mut response, declarations);
     response
 }

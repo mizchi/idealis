@@ -342,6 +342,9 @@ pub enum CheckKind {
 pub struct CheckIr {
     pub name: String,
     pub kind: CheckKind,
+    /// What an `always_reachable` check asks of each value of (#443).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub params: Vec<Field>,
     pub formula: F,
     /// The states an `always_reachable` check does not ask about (#442).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1275,6 +1278,11 @@ fn fairness_back(rule: &FairnessIr) -> idealis_model::Fairness {
     }
 }
 
+fn fields_back(fields: &[Field]) -> Vec<(String, String)> {
+    let pair = |field: &Field| (field.name.clone(), field.sort.clone());
+    fields.iter().map(pair).collect()
+}
+
 /// The written name of a renamed parameter, when it differs.
 fn written(model: &Model, declaration: &str, parameter: &str) -> Option<String> {
     let written = model.written_parameter(declaration, parameter);
@@ -1289,6 +1297,16 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
             .map(|(name, members)| Named {
                 name: name.clone(),
                 members: members.clone(),
+            })
+            .collect()
+    };
+    let fields = |property: &str, params: &[(String, String)]| -> Vec<Field> {
+        params
+            .iter()
+            .map(|(name, sort)| Field {
+                name: name.clone(),
+                sort: sort.clone(),
+                written: written(model, property, name),
             })
             .collect()
     };
@@ -1460,6 +1478,7 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
                         idealis_model::CheckKind::Deadlock => CheckKind::Deadlock,
                         idealis_model::CheckKind::AlwaysReachable => CheckKind::AlwaysReachable,
                     },
+                    params: fields(&c.name, &c.params),
                     formula: formula(&c.formula)?,
                     unless: c.unless.as_ref().map(formula).transpose()?,
                 })
@@ -1472,15 +1491,7 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
                 Ok(TemporalIr {
                     name: check.name.clone(),
                     formula: formula(&check.formula)?,
-                    params: check
-                        .params
-                        .iter()
-                        .map(|(name, sort)| Field {
-                            name: name.clone(),
-                            sort: sort.clone(),
-                            written: written(model, &check.name, name),
-                        })
-                        .collect(),
+                    params: fields(&check.name, &check.params),
                     trigger: check.trigger.as_ref().map(formula).transpose()?,
                     fairness: check
                         .fairness
@@ -1601,7 +1612,7 @@ pub fn from_ir(ir: &Ir) -> Result<Model, String> {
 /// A parameter's name and the name its source writes, if renamed.
 type WrittenParameter<'a> = (&'a str, Option<&'a str>);
 
-/// Each action and temporal check with its parameters as `(name, written)`.
+/// Each action and property with its parameters as `(name, written)`.
 fn written_parameters(ir: &Ir) -> Vec<(&str, Vec<WrittenParameter<'_>>)> {
     let actions = ir.actions.iter().map(|action| {
         let params = action.params.iter();
@@ -1610,12 +1621,14 @@ fn written_parameters(ir: &Ir) -> Vec<(&str, Vec<WrittenParameter<'_>>)> {
         let params = params.chain(result.map(|r| (r.name.as_str(), r.written.as_deref())));
         (action.name.as_str(), params.collect())
     });
-    let temporal = ir.temporal.iter().map(|check| {
-        let params = check.params.iter();
+    let checks = (ir.checks.iter()).map(|check| (&check.name, &check.params));
+    let temporal = (ir.temporal.iter()).map(|check| (&check.name, &check.params));
+    let properties = checks.chain(temporal).map(|(name, params)| {
+        let params = params.iter();
         let params = params.map(|p| (p.name.as_str(), p.written.as_deref()));
-        (check.name.as_str(), params.collect())
+        (name.as_str(), params.collect())
     });
-    actions.chain(temporal).collect()
+    actions.chain(properties).collect()
 }
 
 /// Each parameter of a declaration shows under its written name, or its
@@ -1793,6 +1806,7 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
                     CheckKind::Deadlock => idealis_model::CheckKind::Deadlock,
                     CheckKind::AlwaysReachable => idealis_model::CheckKind::AlwaysReachable,
                 },
+                params: fields_back(&c.params),
                 formula: formula_back(&c.formula),
                 unless: c.unless.as_ref().map(formula_back),
             })
@@ -1803,11 +1817,7 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
             .map(|check| idealis_model::TemporalCheck {
                 name: check.name.clone(),
                 formula: formula_back(&check.formula),
-                params: check
-                    .params
-                    .iter()
-                    .map(|p| (p.name.clone(), p.sort.clone()))
-                    .collect(),
+                params: fields_back(&check.params),
                 trigger: check.trigger.as_ref().map(formula_back),
                 fairness: check
                     .fairness

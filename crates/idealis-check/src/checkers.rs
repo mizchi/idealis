@@ -2,6 +2,7 @@
 use crate::{
     Answer, Budget, Checker, Coverage, Diagnostic, Kind, Question, Support, Trace, Verdict,
 };
+use idealis_model::reference::Trapped;
 
 pub(crate) fn answer(
     checker: &'static str,
@@ -15,6 +16,7 @@ pub(crate) fn answer(
         verdict,
         coverage,
         depth: None,
+        args: serde_json::Map::new(),
         detail: None,
         diagnostics: Vec::new(),
         lasso: None,
@@ -95,17 +97,59 @@ fn within_steps(
 }
 
 /// How far a violated `always reachable` property (#441) reaches beyond the
-/// first state its trace ends in.
-fn trapped_states(model: &idealis_model::Model, question: &Question, count: usize) -> String {
-    let have = if count == 1 { "has" } else { "have" };
-    let leaves_out =
-        (model.checks.iter()).any(|check| check.name == question.name && check.unless.is_some());
-    let but = if leaves_out {
+/// first state its trace ends in, and which values of its parameters (#443)
+/// it is about.
+fn trapped_states(model: &idealis_model::Model, question: &Question, found: &Trapped) -> String {
+    let states = found.states;
+    let have = |count: usize| if count == 1 { "has" } else { "have" };
+    let check = (model.checks.iter()).find(|check| check.name == question.name);
+    let but = if check.is_some_and(|check| check.unless.is_some()) {
         ", not counting those `unless` leaves out"
     } else {
         ""
     };
-    format!("{count} of the states found {have} no path to the condition{but}")
+    let lacks = format!(
+        "{states} of the states found {} no path to the condition{but}",
+        have(states)
+    );
+    if found.args.is_empty() {
+        return lacks;
+    }
+    let shown = |(name, value): &(String, idealis_model::reference::Data)| {
+        let name = model.written_parameter(&question.name, name);
+        (name.to_owned(), crate::explain::render(value))
+    };
+    let shown: Vec<_> = found.args.iter().map(shown).collect();
+    let values: Vec<_> = (shown.iter())
+        .map(|(name, value)| format!("{name} = {value}"))
+        .collect();
+    let names: Vec<_> = shown.iter().map(|(name, _)| name.as_str()).collect();
+    let names = match names.as_slice() {
+        [name] => (*name).to_owned(),
+        names => format!("({})", names.join(", ")),
+    };
+    format!(
+        "with {}, {lacks}; {} of the {} values of {names} {} such a state",
+        values.join(", "),
+        found.values,
+        found.asked,
+        have(found.values)
+    )
+}
+
+/// The parts of an answer that say what a violated `always reachable`
+/// property was found to lack.
+fn lacking(
+    model: &idealis_model::Model,
+    question: &Question,
+    found: Option<&Trapped>,
+) -> (serde_json::Map<String, serde_json::Value>, Option<String>) {
+    found.map_or_else(Default::default, |found| {
+        (
+            crate::conform::arguments(model, &question.name, &found.args).collect(),
+            Some(trapped_states(model, question, found)),
+        )
+    })
 }
 
 fn finite_answer(
@@ -153,8 +197,12 @@ fn finite_answer(
         Outcome::Unreachable => (Verdict::Unreachable, None),
         Outcome::Unknown => (Verdict::Unknown, None),
     };
+    // Too many values to judge stop the answers of their own question alone.
+    let too_many = (report.unjudged.contains(&question.name))
+        .then_some(idealis_model::reference::StopReason::ArgumentBudget);
     let mut diagnostics = if verdict == Verdict::Unknown {
-        crate::reference_diagnostics(report.scope, report.stop.as_ref())
+        let stop = report.stop.as_ref().or(too_many.as_ref());
+        crate::reference_diagnostics(report.scope, stop)
     } else {
         Vec::new()
     };
@@ -169,13 +217,11 @@ fn finite_answer(
         }
         diagnostics.push(crate::Diagnostic::DeclarationViolation { depth: Some(depth) });
     }
+    let (args, detail) = lacking(model, question, report.trapped.get(&question.name));
     Answer {
         depth,
-        detail: report
-            .trapped
-            .get(&question.name)
-            .filter(|_| verdict == Verdict::Violated)
-            .map(|count| trapped_states(model, question, *count)),
+        args,
+        detail,
         diagnostics,
         ..answer(checker, question, Coverage::Complete, verdict)
     }
@@ -252,11 +298,13 @@ impl Checker for Explicit {
     fn name(&self) -> &'static str {
         "explicit"
     }
-    fn supports(&self, model: &idealis_model::Model, _: &Question) -> Support {
+    fn supports(&self, model: &idealis_model::Model, question: &Question) -> Support {
         if let Some(reason) = unscoped(model) {
             return Support::No(reason);
         }
-        match idealis_model::tla_supports(model) {
+        match idealis_model::tla_supports(model)
+            .and_then(|()| idealis_model::tla_goal_supports(model, &question.name))
+        {
             Ok(()) => Support::Yes(Coverage::Complete),
             Err(reason) => Support::No(reason),
         }
@@ -264,11 +312,56 @@ impl Checker for Explicit {
     fn answer(&self, model: &idealis_model::Model, question: &Question, budget: Budget) -> Answer {
         self.answer_lowered(model, question, budget, || {
             if question.kind == Kind::AlwaysReachable {
-                idealis_model::to_tla_goal(model, &question.name)
+                idealis_model::to_tla_goal(model, &question.name).map(Lowered::from)
             } else {
-                idealis_model::to_tla(model, &question.name)
+                idealis_model::to_tla(model, &question.name).map(Lowered::from)
             }
         })
+    }
+}
+
+/// A question as a TLA+ module and its configuration.
+pub(crate) struct Lowered {
+    source: String,
+    config: String,
+    /// For an `always reachable` property: the goals among the module's
+    /// invariants, and the values of the parameters each is about.
+    goals: Vec<idealis_core::Goal>,
+    asked: Vec<Vec<(String, idealis_model::reference::Data)>>,
+}
+
+impl From<(String, String)> for Lowered {
+    fn from((source, config): (String, String)) -> Self {
+        Self {
+            source,
+            config,
+            goals: Vec::new(),
+            asked: Vec::new(),
+        }
+    }
+}
+
+impl From<idealis_model::GoalTla> for Lowered {
+    fn from(lowered: idealis_model::GoalTla) -> Self {
+        let goals = (0..lowered.asked.len()).map(|number| {
+            if lowered.leaves_out {
+                idealis_core::Goal {
+                    condition: 2 * number,
+                    unless: Some(2 * number + 1),
+                }
+            } else {
+                idealis_core::Goal {
+                    condition: number,
+                    unless: None,
+                }
+            }
+        });
+        Self {
+            source: lowered.source,
+            config: lowered.config,
+            goals: goals.collect(),
+            asked: lowered.asked,
+        }
     }
 }
 
@@ -278,7 +371,7 @@ impl Explicit {
         model: &idealis_model::Model,
         question: &Question,
         budget: Budget,
-        lower: impl FnOnce() -> Result<(String, String), idealis_model::Error>,
+        lower: impl FnOnce() -> Result<Lowered, idealis_model::Error>,
     ) -> Answer {
         let (answer, clean) = self.search_lowered(model, question, budget, None, lower);
         // An unknown answer whose search examined every state within the
@@ -325,7 +418,7 @@ impl Explicit {
         if let Some(found) = BUILT_IN_CHECKS.with(|cache| cache.borrow().get(&key).cloned()) {
             return found;
         }
-        let found = self.search_lowered(model, &question, budget, steps, || Ok(lowered));
+        let found = self.search_lowered(model, &question, budget, steps, || Ok(lowered.into()));
         BUILT_IN_CHECKS.with(|cache| {
             let mut cache = cache.borrow_mut();
             // The key holds the whole lowered module: keep a few models only.
@@ -351,7 +444,7 @@ impl Explicit {
         question: &Question,
         budget: Budget,
         steps: Option<usize>,
-        lower: impl FnOnce() -> Result<(String, String), idealis_model::Error>,
+        lower: impl FnOnce() -> Result<Lowered, idealis_model::Error>,
     ) -> (Answer, usize) {
         if budget.states == 0 || budget.work == 0 {
             let diagnostics = [(budget.states == 0, "states"), (budget.work == 0, "work")]
@@ -418,13 +511,13 @@ impl Explicit {
                 }
             }
         }
-        let (source, config) = match lower() {
+        let lowered = match lower() {
             Ok(lowered) => lowered,
             Err(error) => return failed(error.to_string()),
         };
         let program = match idealis_core::compile_tla_with_options(
-            &source,
-            &config,
+            &lowered.source,
+            &lowered.config,
             idealis_core::CompileOptions {
                 irVersion: idealis_core::IrVersion::V2,
             },
@@ -443,10 +536,18 @@ impl Explicit {
         };
         let searched = if question.kind == Kind::AlwaysReachable {
             program
-                .check_always_reachable(bounds)
-                .map(|found| (found.result, found.trapped))
+                .check_always_reachable(bounds, &lowered.goals)
+                .map(|found| {
+                    let trapped = found.violated.map(|goal| Trapped {
+                        args: lowered.asked[goal].clone(),
+                        states: found.trapped[goal],
+                        values: found.trapped.iter().filter(|states| **states > 0).count(),
+                        asked: found.trapped.len(),
+                    });
+                    (found.result, trapped)
+                })
         } else {
-            program.check(bounds).map(|result| (result, 0))
+            program.check(bounds).map(|result| (result, None))
         };
         let (result, trapped) = match searched {
             Ok(searched) => searched,
@@ -475,11 +576,10 @@ impl Explicit {
             (None, _) if result.reason.as_deref() == Some("depth") => result.depth as usize + 1,
             (None, _) => result.depth as usize,
         };
-        let mut detail = match verdict {
-            Verdict::Unknown => Some(result.status.clone()),
-            Verdict::Violated if trapped > 0 => Some(trapped_states(model, question, trapped)),
-            _ => None,
-        };
+        let (args, mut detail) = lacking(model, question, trapped.as_ref());
+        if verdict == Verdict::Unknown {
+            detail = Some(result.status.clone());
+        }
         let mut diagnostics = Vec::new();
         if verdict == Verdict::Unknown
             && let Some(reason) = result.reason
@@ -578,6 +678,7 @@ impl Explicit {
             Answer {
                 lasso,
                 depth: depth.filter(|_| question.kind != Kind::Temporal || weak_until),
+                args,
                 detail,
                 diagnostics,
                 ..answer(self.name(), question, Coverage::Complete, verdict)
@@ -882,7 +983,7 @@ mod tests {
             kind: Kind::Invariant,
         };
         Explicit.answer_lowered(&model, &question, budget, || {
-            Ok((SOURCE.to_owned(), config.to_owned()))
+            Ok((SOURCE.to_owned(), config.to_owned()).into())
         })
     }
 

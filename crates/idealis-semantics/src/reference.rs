@@ -1387,6 +1387,48 @@ fn bindings<'a>(
     binding_indices(universe, params).map(move |indices| bind_values(universe, params, indices))
 }
 
+/// Every binding by the names of the parameters and values, in the order of
+/// `bindings`; `None` when there are more than `limit`.
+fn named_bindings(
+    universe: &Universe<'_>,
+    names: &BTreeMap<u16, String>,
+    params: &[(String, String)],
+    limit: usize,
+) -> Option<Vec<Vec<(String, Data)>>> {
+    let count = universe.argument_count(params)?;
+    if count > limit {
+        return None;
+    }
+    // Without values there is nothing to index.
+    let bound = (count > 0).then(|| bindings(universe, params));
+    let named = |bound: BTreeMap<String, Atom>| {
+        params
+            .iter()
+            .map(|(name, _)| {
+                let value = atom_data(universe.model, names, &bound[name]);
+                (name.clone(), value)
+            })
+            .collect()
+    };
+    Some(bound.into_iter().flatten().map(named).collect())
+}
+
+/// How many values the parameters of a property of the model have; `None`
+/// when there are more than can be counted.
+pub fn argument_count(model: &Model, params: &[(String, String)]) -> Option<usize> {
+    Universe::new(model).argument_count(params)
+}
+
+/// These values, in the order of the parameters' types; `None` when there are
+/// more than `limit`.
+pub fn arguments(
+    model: &Model,
+    params: &[(String, String)],
+    limit: usize,
+) -> Option<Vec<Vec<(String, Data)>>> {
+    named_bindings(&Universe::new(model), &atom_names(model), params, limit)
+}
+
 /// The verdict of every check, examining at most `max_states` configurations,
 /// initial candidates and states in all.
 pub fn evaluate(model: &Model, max_states: usize) -> Vec<Verdict> {
@@ -1412,10 +1454,26 @@ pub struct Report {
     /// The checks whose own formula failed to evaluate (#320), with the
     /// error. Their outcome is `Unknown`: an error is never a verdict.
     pub errors: BTreeMap<String, String>,
-    /// How many of the states found have no path to the condition of each
-    /// violated `always reachable` check (#441), without those its `unless`
-    /// leaves out.
-    pub trapped: BTreeMap<String, usize>,
+    /// What each violated `always reachable` check (#441) was found to lack.
+    pub trapped: BTreeMap<String, Trapped>,
+    /// The `always reachable` checks without an answer because they ask about
+    /// more pairs of a state and a value of their parameters (#443) than
+    /// `SearchBudget::arguments`. Their outcome is `Unknown`.
+    pub unjudged: BTreeSet<String>,
+}
+
+/// The states without a path to the condition of a violated `always
+/// reachable` check, without those its `unless` leaves out.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Trapped {
+    /// The values of its parameters (#443) that the nearest of these states
+    /// lacks a path for: the first such values in the order of the types.
+    pub args: Vec<(String, Data)>,
+    /// How many states have no path for these values.
+    pub states: usize,
+    /// How many values have a state without a path, and how many there are.
+    pub values: usize,
+    pub asked: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2063,6 +2121,9 @@ pub struct WitnessResult {
     pub scope: Outcome,
     pub declarations: Outcome,
     pub stop: Option<StopReason>,
+    /// The values of an `always reachable` question's parameters (#443) for
+    /// which the witness's last state has no path to the condition.
+    pub args: Vec<(String, Data)>,
     pub witness: Option<Witness>,
 }
 
@@ -2434,6 +2495,11 @@ fn question_witness(
             .stop
             .get_or_insert(StopReason::Evaluation { message });
     }
+    let unjudged = report.unjudged.contains(question);
+    if unjudged {
+        report.stop.get_or_insert(StopReason::ArgumentBudget);
+    }
+    let trapped = report.trapped.remove(question);
     let outcome = match question {
         idealis_syntax::DECLARATIONS => report.declarations,
         idealis_syntax::SCOPE => report.scope,
@@ -2446,7 +2512,10 @@ fn question_witness(
                 .outcome
         }
     };
-    encode_witness_result(model, outcome, report, search.found)
+    let mut result = encode_witness_result(model, outcome, report, search.found)?;
+    result.args = trapped.map_or(Vec::new(), |trapped| trapped.args);
+    result.complete &= !unjudged;
+    Ok(result)
 }
 
 /// Find a reachable state with no enabled operation outside an optional completion predicate.
@@ -2497,6 +2566,7 @@ pub fn deadlock_witness_with_mode(
     queried.checks.push(Check {
         name: name.clone(),
         kind: CheckKind::Deadlock,
+        params: Vec::new(),
         formula: unless.unwrap_or_else(Formula::falsum),
         unless: None,
     });
@@ -2534,6 +2604,7 @@ fn encode_witness_result(
         scope: report.scope,
         declarations: report.declarations,
         stop: report.stop,
+        args: Vec::new(),
         witness,
     })
 }
@@ -2636,39 +2707,24 @@ fn encode_witness(machine: &Machine<'_>, raw: RawWitness) -> Witness {
 /// The states of one configuration and the steps between them, kept only
 /// for `always reachable` checks (#441): such a check judges a state by the
 /// states it leads to, so it is answered once every one is known.
+#[derive(Default)]
 struct Graph {
     ids: BTreeMap<Vec<Value>, usize>,
     /// By state, in breadth-first order: its depth.
     depths: Vec<usize>,
     /// By state: the states with a step to it.
     before: Vec<Vec<usize>>,
-    /// By `always reachable` check of the model: the states where its
-    /// condition holds, or may hold past a step that was not followed.
-    goals: BTreeMap<usize, Vec<usize>>,
+    /// The states with a step that was not followed. Any condition may hold
+    /// past it.
+    exits: Vec<usize>,
 }
 
 impl Graph {
-    fn new(model: &Model) -> Option<Self> {
-        let goals: BTreeMap<_, _> = model
-            .checks
-            .iter()
-            .enumerate()
-            .filter(|(_, check)| check.kind == CheckKind::AlwaysReachable)
-            .map(|(index, _)| (index, Vec::new()))
-            .collect();
-        (!goals.is_empty()).then(|| Self {
-            ids: BTreeMap::new(),
-            depths: Vec::new(),
-            before: Vec::new(),
-            goals,
-        })
-    }
-
     fn clear(&mut self) {
         self.ids.clear();
         self.depths.clear();
         self.before.clear();
-        self.goals.values_mut().for_each(Vec::clear);
+        self.exits.clear();
     }
 
     /// The number of a state, which is new at this depth or known.
@@ -2683,10 +2739,10 @@ impl Graph {
         id
     }
 
-    /// The states without a path to a goal of the check, nearest first.
-    fn trapped(&self, check: usize) -> Vec<usize> {
+    /// The states without a path to any of `goals`, nearest first.
+    fn trapped(&self, goals: &[usize]) -> Vec<usize> {
         let mut reaches = vec![false; self.depths.len()];
-        let mut pending = self.goals[&check].clone();
+        let mut pending = [goals, &self.exits].concat();
         while let Some(id) = pending.pop() {
             if !std::mem::replace(&mut reaches[id], true) {
                 pending.extend(&self.before[id]);
@@ -2702,6 +2758,57 @@ impl Graph {
             states[id] = state;
         }
         states
+    }
+}
+
+/// An `always reachable` check during a search. It asks one question for each
+/// binding of its parameters (#443), and one in all without parameters.
+struct Asked<'a> {
+    check: &'a Check,
+    /// The place of the check in the model.
+    index: usize,
+    /// By binding, in the order of `bindings`: the states of the current
+    /// configuration where the condition holds, or its value failed.
+    goals: Vec<Vec<usize>>,
+    /// By binding: how many states of the configurations before have no path.
+    trapped: Vec<usize>,
+    /// The depth of the nearest of these states, and the first binding it has
+    /// no path for.
+    nearest: Option<(usize, usize)>,
+    /// How many more pairs of a state and a binding are judged. `None` when
+    /// there are too many: the check has no answer then, and the search goes
+    /// on for the others.
+    pairs_left: Option<u64>,
+}
+
+impl<'a> Asked<'a> {
+    fn all(universe: &Universe<'a>, pairs: u64) -> Vec<Self> {
+        (universe.model.checks.iter().enumerate())
+            .filter(|(_, check)| check.kind == CheckKind::AlwaysReachable)
+            .map(|(index, check)| {
+                let count = universe
+                    .argument_count(&check.params)
+                    .filter(|&count| count as u64 <= pairs);
+                Self {
+                    check,
+                    index,
+                    goals: vec![Vec::new(); count.unwrap_or_default()],
+                    trapped: vec![0; count.unwrap_or_default()],
+                    nearest: None,
+                    pairs_left: count.map(|_| pairs),
+                }
+            })
+            .collect()
+    }
+
+    /// Whether another state can be judged for every binding. A check without
+    /// parameters costs no more than an invariant, which is not counted.
+    fn takes_state(&mut self) -> bool {
+        if !self.check.params.is_empty() {
+            self.pairs_left =
+                (self.pairs_left).and_then(|left| left.checked_sub(self.goals.len() as u64));
+        }
+        self.pairs_left.is_some()
     }
 }
 
@@ -2755,8 +2862,11 @@ fn explore_within<'model>(
     let mut escaped: Option<usize> = None;
     // A path past the bound may lead to the condition, so a search within
     // `steps` says nothing of an `always reachable` check.
-    let mut graph = steps.is_none().then(|| Graph::new(model)).flatten();
-    let mut trapped = BTreeMap::new();
+    let mut asked = match steps {
+        None => Asked::all(universe, budget.arguments),
+        Some(_) => Vec::new(),
+    };
+    let mut graph = (!asked.is_empty()).then(Graph::default);
     let unknown = |model: &Model| {
         model
             .checks
@@ -2781,6 +2891,7 @@ fn explore_within<'model>(
             .collect(),
         errors: BTreeMap::new(),
         trapped: BTreeMap::new(),
+        unjudged: BTreeSet::new(),
     };
     if let Some((action, sort)) = universe.large_parameter(false) {
         return stopped(StopReason::ArgumentEnumerationLimit {
@@ -2882,6 +2993,9 @@ fn explore_within<'model>(
         let mut draining = false;
         if let Some(graph) = &mut graph {
             graph.clear();
+            for asked in &mut asked {
+                asked.goals.iter_mut().for_each(Vec::clear);
+            }
         }
         if let Some(search) = search.as_deref_mut() {
             search.parents.clear();
@@ -2940,23 +3054,30 @@ fn explore_within<'model>(
                 carried: None,
             };
             let here = graph.as_mut().map(|graph| graph.state(&state, depth));
-            for (index, check) in model.checks.iter().enumerate() {
-                if check.kind == CheckKind::AlwaysReachable {
-                    if let (Some(graph), Some(here)) = (&mut graph, here) {
-                        let holds = universe.formula(&check.formula, &scene);
-                        let fault = universe.take_fault();
-                        // A state that cannot reach the condition whatever
-                        // its value here is a counterexample all the same.
-                        if holds || fault.is_some() {
-                            graph.goals.get_mut(&index).expect("known").push(here);
-                        }
-                        if let Some(message) = fault {
-                            failed[index].get_or_insert((depth, message));
-                        }
-                    }
+            for asked in &mut asked {
+                let Some(here) = here.filter(|_| asked.takes_state()) else {
                     continue;
+                };
+                let bound = bindings(universe, &asked.check.params);
+                for (goals, bound) in asked.goals.iter_mut().zip(bound) {
+                    let scene = Scene {
+                        bound: &bound,
+                        ..scene
+                    };
+                    let holds = universe.formula(&asked.check.formula, &scene);
+                    let fault = universe.take_fault();
+                    // A state that cannot reach the condition whatever its
+                    // value here is a counterexample all the same.
+                    if holds || fault.is_some() {
+                        goals.push(here);
+                    }
+                    if let Some(message) = fault {
+                        failed[asked.index].get_or_insert((depth, message));
+                    }
                 }
-                if failed[index].is_some() {
+            }
+            for (index, check) in model.checks.iter().enumerate() {
+                if check.kind == CheckKind::AlwaysReachable || failed[index].is_some() {
                     continue;
                 }
                 let witness = match check.kind {
@@ -2964,7 +3085,7 @@ fn explore_within<'model>(
                     CheckKind::Reachable => universe.formula(&check.formula, &scene),
                     // Judged after the state's steps, below.
                     CheckKind::Deadlock => false,
-                    CheckKind::AlwaysReachable => unreachable!("judged above"),
+                    CheckKind::AlwaysReachable => unreachable!("read above"),
                 };
                 if let Some(message) = universe.take_fault() {
                     failed[index] = Some((depth, message));
@@ -3119,9 +3240,7 @@ fn explore_within<'model>(
                     if let (Some(graph), Some(here)) = (&mut graph, here)
                         && !(inside && valid)
                     {
-                        for goals in graph.goals.values_mut() {
-                            goals.push(here);
-                        }
+                        graph.exits.push(here);
                     }
                     // A state with an integer outside the scope is not
                     // explored: the search is no longer complete (plan 0103).
@@ -3289,16 +3408,17 @@ fn explore_within<'model>(
             break 'configurations;
         }
         // Every state of the configuration is known now.
-        if let Some(graph) = &graph {
-            for &index in graph.goals.keys() {
-                let mut states = graph.trapped(index);
-                if states.is_empty() {
-                    continue;
-                }
-                let known = graph.states();
+        let Some(graph) = &graph else {
+            continue;
+        };
+        let known = graph.states();
+        for asked in (asked.iter_mut()).filter(|asked| asked.pairs_left.is_some()) {
+            let bound = bindings(universe, &asked.check.params);
+            for (number, bound) in bound.enumerate() {
+                let mut states = graph.trapped(&asked.goals[number]);
                 // Read only here, as a deadlock's is only in a stuck state
                 // (#442). Where it fails, the state may be left out.
-                if let Some(unless) = &model.checks[index].unless {
+                if let Some(unless) = &asked.check.unless {
                     states.retain(|&id| {
                         for (r, value) in vars.iter().zip(known[id]) {
                             relations.insert(r.name.as_str(), value.clone());
@@ -3306,30 +3426,30 @@ fn explore_within<'model>(
                         let scene = Scene {
                             relations: &relations,
                             after: None,
-                            bound: &none,
+                            bound: &bound,
                             carried: None,
                         };
                         let left_out = universe.formula(unless, &scene);
                         let fault = universe.take_fault();
-                        let asked = !left_out && fault.is_none();
+                        let lacks = !left_out && fault.is_none();
                         if let Some(message) = fault {
-                            failed[index].get_or_insert((graph.depths[id], message));
+                            failed[asked.index].get_or_insert((graph.depths[id], message));
                         }
-                        asked
+                        lacks
                     });
                 }
                 let Some(&first) = states.first() else {
                     continue;
                 };
-                let name = &model.checks[index].name;
-                *trapped.entry(name.clone()).or_insert(0) += states.len();
-                let depth = graph.depths[first];
-                if found[index].is_some_and(|known| known <= depth) {
+                asked.trapped[number] += states.len();
+                let nearest = (graph.depths[first], number);
+                if asked.nearest.is_some_and(|known| known <= nearest) {
                     continue;
                 }
-                found[index] = Some(depth);
+                asked.nearest = Some(nearest);
+                found[asked.index] = Some(nearest.0);
                 if let Some(search) = search.as_deref_mut()
-                    && search.targets_question(name)
+                    && search.targets_question(&asked.check.name)
                 {
                     search.record(&configuration, known[first], None);
                 }
@@ -3363,6 +3483,27 @@ fn explore_within<'model>(
             _ => None,
         })
         .collect();
+    let unjudged: BTreeSet<String> = (asked.iter())
+        .filter(|asked| asked.pairs_left.is_none() && asked.nearest.is_none())
+        .map(|asked| asked.check.name.clone())
+        .collect();
+    let trapped = (asked.iter())
+        .filter_map(|asked| {
+            let (_, number) = asked.nearest?;
+            let params = &asked.check.params;
+            let bound = bindings(universe, params).nth(number)?;
+            let names = atom_names(model);
+            let args = (params.iter())
+                .map(|(name, _)| (name.clone(), atom_data(model, &names, &bound[name])));
+            let trapped = Trapped {
+                args: args.collect(),
+                states: asked.trapped[number],
+                values: asked.trapped.iter().filter(|states| **states > 0).count(),
+                asked: asked.trapped.len(),
+            };
+            Some((asked.check.name.clone(), trapped))
+        })
+        .collect();
     let verdicts = model
         .checks
         .iter()
@@ -3372,6 +3513,7 @@ fn explore_within<'model>(
             outcome: match (check.kind, found, complete) {
                 (_, None, _) if errors.contains_key(&check.name) => Outcome::Unknown,
                 (_, None, true) if !initial => Outcome::Empty,
+                (_, None, _) if unjudged.contains(&check.name) => Outcome::Unknown,
                 (
                     CheckKind::Invariant | CheckKind::Deadlock | CheckKind::AlwaysReachable,
                     Some(depth),
@@ -3434,6 +3576,7 @@ fn explore_within<'model>(
             .collect(),
         errors,
         trapped,
+        unjudged,
     }
 }
 
@@ -3778,24 +3921,7 @@ impl<'a> Machine<'a> {
         action: &idealis_syntax::Action,
         limit: usize,
     ) -> Option<Vec<Vec<(String, Data)>>> {
-        let size = self.universe.argument_count(&action.params)?;
-        if size > limit {
-            return None;
-        }
-        if size == 0 {
-            return Some(Vec::new());
-        }
-        Some(
-            bindings(&self.universe, &action.params)
-                .map(|bound| {
-                    action
-                        .params
-                        .iter()
-                        .map(|(name, _)| (name.clone(), self.data(&bound[name])))
-                        .collect()
-                })
-                .collect(),
-        )
+        named_bindings(&self.universe, &self.names, &action.params, limit)
     }
     /// Resolve just the supplied action and arguments. Unlike `steps`,
     /// this does not enumerate the product of action bindings. The outer
@@ -3963,11 +4089,13 @@ impl<'a> Runtime<'a> {
     }
 
     /// Whether a valid state is a counterexample of an `always reachable`
-    /// check (#441): its `unless` does not hold there, and no path of zero or
-    /// more steps leads to a state where its condition does. Each argument
-    /// binding tried costs one unit of `work`. Running out is an error, and
-    /// so is finding no such path past a step out of the scope or an update
-    /// that breaks a declaration: what follows it is not known.
+    /// check (#441): for some values of its parameters (#443), its `unless`
+    /// does not hold there, and no path of zero or more steps leads to a state
+    /// where its condition does. Each binding tried, of the check or of a
+    /// behavior, costs one unit of `work`. Running out is an error, and so is
+    /// finding no such path past a step out of the scope or an update that
+    /// breaks a declaration: what follows it is not known. A formula that
+    /// fails and leaves no other answer is an `evaluation_error`.
     pub fn is_trapped(
         &self,
         configuration: &Snapshot,
@@ -3981,51 +4109,73 @@ impl<'a> Runtime<'a> {
             .iter()
             .find(|known| known.name == check && known.kind == CheckKind::AlwaysReachable)
             .ok_or_else(|| format!("no always reachable property named {check}"))?;
-        if let Some(unless) = &check.unless {
-            let relations = self.relations(&configuration.0, &state.0);
+        let mut spend = |units: usize| {
+            work = work
+                .checked_sub(units as u64)
+                .ok_or("always reachable verification work budget exhausted")?;
+            Ok::<_, String>(())
+        };
+        let universe = &self.universe;
+        // Whether a condition holds for the values of the parameters, or
+        // fails there, which leaves it open.
+        let mut fault = None;
+        let mut may_hold = |condition: &Formula, indices: &[usize], relations: &_| {
+            let bound = bind_values(universe, &check.params, indices.to_vec());
             let scene = Scene {
-                relations: &relations,
+                relations,
                 after: None,
-                bound: &BTreeMap::new(),
+                bound: &bound,
                 carried: None,
             };
-            if self.universe.formula(unless, &scene) {
-                return Ok(false);
+            let holds = universe.formula(condition, &scene);
+            let failed = universe.take_fault();
+            let may = holds || failed.is_some();
+            if let Some(message) = failed {
+                fault.get_or_insert(message);
             }
-        }
+            may
+        };
+        spend(universe.argument_count(&check.params).unwrap_or(usize::MAX))?;
+        // The values without a path so far.
+        let relations = self.relations(&configuration.0, &state.0);
+        let mut lacking: Vec<Vec<usize>> = binding_indices(universe, &check.params)
+            .filter(|values| {
+                !(check.unless.as_ref()).is_some_and(|unless| may_hold(unless, values, &relations))
+            })
+            .collect();
         let mut seen = BTreeSet::from([state.clone()]);
         let mut pending = vec![state.clone()];
         let mut left = false;
         while let Some(state) = pending.pop() {
             let relations = self.relations(&configuration.0, &state.0);
+            spend(lacking.len())?;
+            lacking.retain(|values| !may_hold(&check.formula, values, &relations));
+            if lacking.is_empty() {
+                break;
+            }
             let scene = Scene {
                 relations: &relations,
                 after: None,
                 bound: &BTreeMap::new(),
                 carried: None,
             };
-            if self.universe.formula(&check.formula, &scene) {
-                return Ok(false);
-            }
             for action in &self.model.actions {
                 let plan = GuardPlan::new(action);
-                if !plan.before_binding(&self.universe, &scene) {
+                if !plan.before_binding(universe, &scene) {
                     continue;
                 }
                 let calls: Box<dyn Iterator<Item = _>> =
-                    match domain_bindings(&self.universe, action, &relations) {
+                    match domain_bindings(universe, action, &relations) {
                         Some(bound) => Box::new(bound),
-                        None => Box::new(bindings(&self.universe, &action.params)),
+                        None => Box::new(bindings(universe, &action.params)),
                     };
                 for bound in calls {
-                    work = work
-                        .checked_sub(1)
-                        .ok_or("always reachable verification work budget exhausted")?;
+                    spend(1)?;
                     let scene = Scene {
                         bound: &bound,
                         ..scene
                     };
-                    if !plan.after_binding(&self.universe, &scene) {
+                    if !plan.after_binding(universe, &scene) {
                         continue;
                     }
                     match self.advance(action, &scene, &state) {
@@ -4038,6 +4188,16 @@ impl<'a> Runtime<'a> {
                     }
                 }
             }
+            // A step that fails to evaluate leaves the rest unknown.
+            if universe.fault.borrow().is_some() {
+                return Ok(false);
+            }
+        }
+        if lacking.is_empty() {
+            if let Some(message) = fault {
+                universe.fail(message);
+            }
+            return Ok(false);
         }
         if left {
             return Err(format!(

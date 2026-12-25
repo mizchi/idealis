@@ -165,6 +165,7 @@ impl Checker for Adapter {
             verdict: self.result.1.clone(),
             coverage: self.result.0,
             depth: None,
+            args: serde_json::Map::new(),
             detail: Some("custom failure".into()),
             diagnostics: Vec::new(),
             lasso: None,

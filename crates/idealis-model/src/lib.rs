@@ -5,9 +5,9 @@ mod emit;
 mod print;
 
 pub use emit::{
-    GroundAction, TemporalWitnessTla, alloy_compiles, alloy_label, alloy_steps, alloy_supports,
-    alloy_temporal_supports, alloy_transition_supports, tla_supports, to_alloy, to_tla,
-    to_tla_goal, to_tla_temporal_witness,
+    GoalTla, GroundAction, TemporalWitnessTla, alloy_compiles, alloy_label, alloy_steps,
+    alloy_supports, alloy_temporal_supports, alloy_transition_supports, tla_goal_supports,
+    tla_supports, to_alloy, to_tla, to_tla_goal, to_tla_temporal_witness,
 };
 pub use idealis_semantics::reference;
 pub use idealis_syntax::{

@@ -823,6 +823,9 @@ rprob report it unsupported. `witness MODEL NAME` returns the shortest path to
 a state without one. `always reachable NAME { condition } unless { other }`
 leaves out the states where `other` holds, such as those after a defeat: they
 need no path, though a path may pass them.
+`always reachable NAME(d: Door) { condition }` asks for each door on its own:
+`args` in the answer and in the `witness` output names the first value that the
+nearest such state has no path for.
 
 ## Check whether a data type has values
 
