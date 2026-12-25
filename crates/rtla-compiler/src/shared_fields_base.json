@@ -1,0 +1,406 @@
+{
+  "format": "modelt.safety-program",
+  "version": 2,
+  "name": "Pair",
+  "variables": ["x", "y", "c", "v"],
+  "initial": [
+    {
+      "name": "Start",
+      "steps": [
+        {
+          "kind": "assign",
+          "slot": 0,
+          "value": {
+            "op": "literal",
+            "value": { "type": "int", "value": "0" }
+          }
+        },
+        {
+          "kind": "assign",
+          "slot": 1,
+          "value": {
+            "op": "literal",
+            "value": { "type": "int", "value": "0" }
+          }
+        },
+        {
+          "kind": "assign",
+          "slot": 2,
+          "value": {
+            "op": "record",
+            "fields": [
+              [
+                "v",
+                { "op": "literal", "value": { "type": "int", "value": "0" } }
+              ],
+              [
+                "active",
+                {
+                  "op": "literal",
+                  "value": { "type": "bool", "value": true }
+                }
+              ]
+            ]
+          }
+        },
+        {
+          "kind": "assign",
+          "slot": 3,
+          "value": {
+            "op": "literal",
+            "value": { "type": "bool", "value": true }
+          }
+        }
+      ]
+    }
+  ],
+  "next": [
+    {
+      "name": "Choose",
+      "steps": [
+        {
+          "kind": "call",
+          "definition": 0,
+          "captures": [],
+          "arguments": [
+            { "op": "literal", "value": { "type": "int", "value": "1" } }
+          ]
+        }
+      ]
+    }
+  ],
+  "invariants": [
+    {
+      "name": "Keep",
+      "expression": {
+        "op": "lt",
+        "left": { "op": "read", "slot": 0, "next": false },
+        "right": { "op": "literal", "value": { "type": "int", "value": "2" } }
+      }
+    }
+  ],
+  "assumptions": [],
+  "checkDeadlock": false,
+  "definitions": [
+    {
+      "id": 0,
+      "parameterCount": 1,
+      "captureCount": 0,
+      "bodyKind": "action",
+      "localScope": 2,
+      "body": [
+        {
+          "name": "Turn",
+          "steps": [
+            {
+              "kind": "bind",
+              "slot": 0,
+              "domain": {
+                "kind": "set",
+                "values": [
+                  {
+                    "op": "literal",
+                    "value": { "type": "int", "value": "0" }
+                  },
+                  {
+                    "op": "literal",
+                    "value": { "type": "int", "value": "1" }
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "bind",
+              "slot": 1,
+              "domain": {
+                "kind": "set",
+                "values": [
+                  {
+                    "op": "literal",
+                    "value": { "type": "int", "value": "0" }
+                  },
+                  {
+                    "op": "literal",
+                    "value": { "type": "int", "value": "1" }
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "guard",
+              "expression": {
+                "op": "lt",
+                "left": { "op": "read", "slot": 0, "next": false },
+                "right": {
+                  "op": "literal",
+                  "value": { "type": "int", "value": "2" }
+                }
+              }
+            },
+            {
+              "kind": "assign",
+              "slot": 0,
+              "value": {
+                "op": "if",
+                "condition": {
+                  "op": "eq",
+                  "left": { "op": "bound", "slot": 0 },
+                  "right": {
+                    "op": "literal",
+                    "value": { "type": "int", "value": "0" }
+                  }
+                },
+                "consequent": {
+                  "op": "at",
+                  "target": {
+                    "op": "call",
+                    "definition": 4,
+                    "arguments": [],
+                    "captures": [
+                      { "op": "bound", "slot": 0 },
+                      { "op": "bound", "slot": 1 },
+                      { "op": "parameter", "slot": 0 }
+                    ]
+                  },
+                  "key": {
+                    "op": "data",
+                    "value": { "type": "string", "value": "bit" }
+                  }
+                },
+                "alternative": { "op": "read", "slot": 0, "next": false }
+              }
+            },
+            {
+              "kind": "assign",
+              "slot": 1,
+              "value": {
+                "op": "if",
+                "condition": {
+                  "op": "eq",
+                  "left": { "op": "bound", "slot": 0 },
+                  "right": {
+                    "op": "literal",
+                    "value": { "type": "int", "value": "1" }
+                  }
+                },
+                "consequent": {
+                  "op": "at",
+                  "target": {
+                    "op": "call",
+                    "definition": 4,
+                    "arguments": [],
+                    "captures": [
+                      { "op": "bound", "slot": 0 },
+                      { "op": "bound", "slot": 1 },
+                      { "op": "parameter", "slot": 0 }
+                    ]
+                  },
+                  "key": {
+                    "op": "data",
+                    "value": { "type": "string", "value": "bit" }
+                  }
+                },
+                "alternative": { "op": "read", "slot": 1, "next": false }
+              }
+            },
+            {
+              "kind": "assign",
+              "slot": 2,
+              "value": {
+                "op": "at",
+                "target": {
+                  "op": "call",
+                  "definition": 4,
+                  "arguments": [],
+                  "captures": [
+                    { "op": "bound", "slot": 0 },
+                    { "op": "bound", "slot": 1 },
+                    { "op": "parameter", "slot": 0 }
+                  ]
+                },
+                "key": {
+                  "op": "data",
+                  "value": { "type": "string", "value": "moment" }
+                }
+              }
+            },
+            {
+              "kind": "assign",
+              "slot": 3,
+              "value": {
+                "op": "call",
+                "definition": 5,
+                "arguments": [
+                  { "op": "read", "slot": 3, "next": false },
+                  {
+                    "op": "lt",
+                    "left": {
+                      "op": "at",
+                      "target": {
+                        "op": "call",
+                        "definition": 4,
+                        "arguments": [],
+                        "captures": [
+                          { "op": "bound", "slot": 0 },
+                          { "op": "bound", "slot": 1 },
+                          { "op": "parameter", "slot": 0 }
+                        ]
+                      },
+                      "key": {
+                        "op": "data",
+                        "value": { "type": "string", "value": "bit" }
+                      }
+                    },
+                    "right": {
+                      "op": "literal",
+                      "value": { "type": "int", "value": "2" }
+                    }
+                  }
+                ],
+                "captures": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 1,
+      "parameterCount": 0,
+      "captureCount": 1,
+      "bodyKind": "expression",
+      "localScope": 0,
+      "body": {
+        "op": "if",
+        "condition": {
+          "op": "eq",
+          "left": { "op": "capture", "slot": 0 },
+          "right": {
+            "op": "literal",
+            "value": { "type": "int", "value": "0" }
+          }
+        },
+        "consequent": { "op": "read", "slot": 0, "next": false },
+        "alternative": { "op": "read", "slot": 1, "next": false }
+      }
+    },
+    {
+      "id": 2,
+      "parameterCount": 0,
+      "captureCount": 1,
+      "bodyKind": "expression",
+      "localScope": 0,
+      "body": {
+        "op": "update",
+        "target": { "op": "read", "slot": 2, "next": false },
+        "updates": [
+          {
+            "path": [
+              { "op": "data", "value": { "type": "string", "value": "v" } }
+            ],
+            "value": {
+              "op": "call",
+              "definition": 6,
+              "arguments": [
+                {
+                  "op": "at",
+                  "target": { "op": "read", "slot": 2, "next": false },
+                  "key": {
+                    "op": "data",
+                    "value": { "type": "string", "value": "v" }
+                  }
+                },
+                { "op": "capture", "slot": 0 }
+              ],
+              "captures": []
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "parameterCount": 3,
+      "captureCount": 0,
+      "bodyKind": "expression",
+      "localScope": 0,
+      "body": {
+        "op": "record",
+        "fields": [
+          [
+            "bit",
+            {
+              "op": "mod",
+              "left": {
+                "op": "add",
+                "left": { "op": "parameter", "slot": 0 },
+                "right": { "op": "parameter", "slot": 1 }
+              },
+              "right": {
+                "op": "literal",
+                "value": { "type": "int", "value": "2" }
+              }
+            }
+          ],
+          ["moment", { "op": "parameter", "slot": 2 }]
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "parameterCount": 0,
+      "captureCount": 3,
+      "bodyKind": "expression",
+      "localScope": 0,
+      "body": {
+        "op": "call",
+        "definition": 3,
+        "arguments": [
+          {
+            "op": "call",
+            "definition": 1,
+            "arguments": [],
+            "captures": [{ "op": "capture", "slot": 0 }]
+          },
+          { "op": "capture", "slot": 2 },
+          {
+            "op": "call",
+            "definition": 2,
+            "arguments": [],
+            "captures": [{ "op": "capture", "slot": 1 }]
+          }
+        ],
+        "captures": []
+      }
+    },
+    {
+      "id": 5,
+      "parameterCount": 2,
+      "captureCount": 0,
+      "bodyKind": "expression",
+      "localScope": 0,
+      "body": {
+        "op": "and",
+        "left": { "op": "parameter", "slot": 0 },
+        "right": { "op": "parameter", "slot": 1 }
+      }
+    },
+    {
+      "id": 6,
+      "parameterCount": 2,
+      "captureCount": 0,
+      "bodyKind": "expression",
+      "localScope": 0,
+      "body": {
+        "op": "if",
+        "condition": {
+          "op": "gt",
+          "left": { "op": "parameter", "slot": 0 },
+          "right": { "op": "parameter", "slot": 1 }
+        },
+        "consequent": { "op": "parameter", "slot": 0 },
+        "alternative": { "op": "parameter", "slot": 1 }
+      }
+    }
+  ]
+}

@@ -20,6 +20,7 @@ mod product;
 mod rewrite;
 mod select;
 mod set_as_fun;
+mod shared_fields;
 mod source;
 mod symbols;
 mod symmetry;
@@ -646,7 +647,9 @@ fn compile_flat(
         generative_cache: HashMap::new(),
         level_cache: std::cell::RefCell::new(HashMap::new()),
     };
-    compiler.program()
+    let mut program = compiler.program()?;
+    shared_fields::share(&mut program);
+    Ok(program)
 }
 
 impl Compiler<'_> {
