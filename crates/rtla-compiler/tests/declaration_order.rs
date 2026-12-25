@@ -50,6 +50,43 @@ fn unsupported() -> BTreeMap<&'static str, &'static str> {
     ])
 }
 
+/// Inputs that SANY refuses and an earlier pass of this frontend refuses too,
+/// with a message that has no position.
+fn unlocated() -> BTreeMap<&'static str, &'static str> {
+    BTreeMap::from([
+        ("bound_set_same_name_later", "duplicate bound name S"),
+        ("bound_uses_itself", "unresolved module identifier c"),
+        (
+            "instance_implicit_extended_later",
+            "INSTANCE variable substitution requires a state variable",
+        ),
+        (
+            "instance_unnamed_hidden_local",
+            "unresolved module identifier Hidden",
+        ),
+        (
+            "instance_uses_instance_later",
+            "unresolved module identifier J!Top",
+        ),
+        (
+            "let_definition_name_as_module_later",
+            "duplicate LET definition C",
+        ),
+        ("sibling_let_not_visible", "unresolved module identifier c"),
+        ("unknown_name", "unresolved module identifier Missing"),
+        ("used_after_same_bound_name", "duplicate bound name C"),
+        ("used_after_same_let_name", "duplicate LET definition C"),
+        (
+            "used_after_same_parameter_name",
+            "duplicate lexical parameter C",
+        ),
+        (
+            "used_beside_same_lambda_name",
+            "duplicate lexical parameter C",
+        ),
+    ])
+}
+
 #[test]
 fn every_order_that_sany_refuses_is_refused() {
     let cases = cases();
@@ -86,15 +123,19 @@ fn every_order_that_sany_accepts_is_accepted() {
     assert!(unsupported.is_empty(), "{unsupported:?}");
 }
 
-/// The diagnostic names the line that SANY names.
+/// Every diagnostic but the `unlocated` ones names the line that SANY names.
 #[test]
 fn an_early_use_is_reported_where_sany_reports_it() {
-    let mut reported = 0;
-    for case in cases() {
-        let Err(error) = analyze(&case) else {
-            continue;
-        };
-        if case["sany"]["verdict"] == "accepted" || !error.message.contains(". Module ") {
+    let mut unlocated = unlocated();
+    let cases = cases();
+    for case in cases
+        .iter()
+        .filter(|case| case["sany"]["verdict"] == "refused")
+    {
+        let name = case["name"].as_str().unwrap();
+        let error = analyze(case).unwrap_err();
+        if let Some(message) = unlocated.remove(name) {
+            assert_eq!(error.message, message, "{name}");
             continue;
         }
         let place = format!(
@@ -104,13 +145,11 @@ fn an_early_use_is_reported_where_sany_reports_it() {
         );
         assert!(
             error.message.contains(&place),
-            "{}: {error}; SANY: {}",
-            case["name"],
+            "{name}: {error}; SANY: {}",
             case["sany"]
         );
-        reported += 1;
     }
-    assert!(reported >= 60, "{reported}");
+    assert!(unlocated.is_empty(), "{unlocated:?}");
 }
 
 #[test]
