@@ -1831,6 +1831,9 @@ impl<'m> Encoder<'m> {
                 };
                 Set(vec![(and(defined), vec![Elem::Int(total)])])
             }
+            Expr::Fold(fold) if fold.carries_rows().is_some() => {
+                return Err("a fold that carries a relation or a set".into());
+            }
             Expr::Fold(fold) => {
                 // Each element in order binds the accumulator the one before
                 // it gave (#386): over the elements of each row of the

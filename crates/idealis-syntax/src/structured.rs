@@ -116,6 +116,13 @@ impl Model {
         })
     }
 
+    /// The declared record, sequence or variant of a name.
+    pub(crate) fn value_type(&self, name: &str) -> Option<ValueType<'_>> {
+        (self.record(name).map(ValueType::Record))
+            .or_else(|| self.sequence(name).map(ValueType::Sequence))
+            .or_else(|| self.variant(name).map(ValueType::Variant))
+    }
+
     pub fn has_structures(&self) -> bool {
         !self.sequences.is_empty() || !self.variants.is_empty()
     }

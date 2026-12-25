@@ -590,6 +590,7 @@ impl<'a> Universe<'a> {
                     relations: &BTreeMap::new(),
                     after: None,
                     bound: &BTreeMap::new(),
+                    carried: None,
                 },
             );
             let values = (self.in_domain(shape, &value) && self.admits(shape, &value))
@@ -634,6 +635,27 @@ struct Scene<'s> {
     relations: &'s BTreeMap<&'s str, Value>,
     after: Option<&'s BTreeMap<&'s str, Value>>,
     bound: &'s BTreeMap<String, Atom>,
+    carried: Option<&'s Carried<'s>>,
+}
+
+/// A relation or a set that a fold carries (#440), innermost first.
+struct Carried<'s> {
+    name: &'s str,
+    value: Value,
+    outer: Option<&'s Carried<'s>>,
+}
+
+impl Scene<'_> {
+    fn carried(&self, name: &str) -> Option<&Value> {
+        let mut carried = self.carried;
+        while let Some(fold) = carried {
+            if fold.name == name {
+                return Some(&fold.value);
+            }
+            carried = fold.outer;
+        }
+        None
+    }
 }
 
 fn singleton(atom: Atom) -> Value {
@@ -679,6 +701,7 @@ impl Universe<'_> {
                         relations,
                         after: None,
                         bound: scene.bound,
+                        carried: scene.carried,
                     },
                 )
             }
@@ -719,6 +742,9 @@ impl Universe<'_> {
                 if let Some(atom) = scene.bound.get(name) {
                     return singleton(atom.clone());
                 }
+                if let Some(value) = scene.carried(name) {
+                    return value.clone();
+                }
                 if let Some(value) = scene.relations.get(name.as_str()) {
                     return value.clone();
                 }
@@ -742,6 +768,7 @@ impl Universe<'_> {
                         relations: scene.relations,
                         after: scene.after,
                         bound: &bound,
+                        carried: scene.carried,
                     };
                     // The checked model bounds the sum (plan 0166).
                     total += self.int(&self.expression(body, &inner));
@@ -760,6 +787,7 @@ impl Universe<'_> {
                         relations: scene.relations,
                         after: scene.after,
                         bound: &bound,
+                        carried: scene.carried,
                     };
                     for value in self.expression(body, &inner) {
                         rows.insert(vec![key.clone(), value[0].clone()]);
@@ -783,6 +811,25 @@ impl Universe<'_> {
                     },
                 };
                 let mut bound = scene.bound.clone();
+                if fold.carries_rows().is_some() {
+                    let mut value = self.expression(&fold.init, scene);
+                    for element in elements {
+                        bound.insert(fold.element.clone(), element);
+                        let carried = Carried {
+                            name: &fold.accumulator,
+                            value,
+                            outer: scene.carried,
+                        };
+                        let inner = Scene {
+                            relations: scene.relations,
+                            after: scene.after,
+                            bound: &bound,
+                            carried: Some(&carried),
+                        };
+                        value = self.expression(&fold.body, &inner);
+                    }
+                    return value;
+                }
                 let mut accumulator = self.scalar(&fold.init, scene);
                 for element in elements {
                     bound.insert(fold.element.clone(), element);
@@ -791,6 +838,7 @@ impl Universe<'_> {
                         relations: scene.relations,
                         after: scene.after,
                         bound: &bound,
+                        carried: scene.carried,
                     };
                     accumulator = self.scalar(&fold.body, &inner);
                 }
@@ -1091,6 +1139,7 @@ impl Universe<'_> {
                 relations: scene.relations,
                 after: scene.after,
                 bound: &bound,
+                carried: scene.carried,
             },
         )
     }
@@ -1175,6 +1224,7 @@ impl<'a> Definitions<'a> {
                 relations,
                 after: None,
                 bound: &bound,
+                carried: None,
             };
             if !(definition.guards.iter()).all(|guard| universe.formula(guard, &scene)) {
                 return false;
@@ -1269,6 +1319,7 @@ impl DomainBindings<'_> {
                     relations: self.relations,
                     after: None,
                     bound: &self.bound,
+                    carried: None,
                 };
                 let mut members: Vec<Atom> = universe
                     .expression(domain, &scene)
@@ -2725,6 +2776,7 @@ fn explore_within<'model>(
                     relations: &relations,
                     after: None,
                     bound: &none,
+                    carried: None,
                 },
             )
         });
@@ -2765,6 +2817,7 @@ fn explore_within<'model>(
                 relations: &relations,
                 after: None,
                 bound: &none,
+                carried: None,
             };
             let holds = model.init.iter().all(|f| universe.formula(f, &scene));
             if let Some(message) = universe.take_fault() {
@@ -2792,6 +2845,7 @@ fn explore_within<'model>(
                 relations: &relations,
                 after: None,
                 bound: &none,
+                carried: None,
             };
             for (index, check) in model.checks.iter().enumerate() {
                 if failed[index].is_some() {
@@ -2907,6 +2961,7 @@ fn explore_within<'model>(
                         relations: &relations,
                         after: None,
                         bound: &bound,
+                        carried: None,
                     };
                     let enabled_after = guards.after_binding(universe, &scene);
                     if let Some(message) = universe.take_fault() {
@@ -3023,6 +3078,7 @@ fn explore_within<'model>(
                             relations: &relations,
                             after: Some(&after),
                             bound: &bound,
+                            carried: None,
                         };
                         for ((check, found), failed) in model
                             .transitions
@@ -3497,6 +3553,7 @@ impl<'a> Machine<'a> {
                     relations: &relations,
                     after: None,
                     bound: &bound,
+                    carried: None,
                 };
                 let args = action
                     .params
@@ -3574,6 +3631,7 @@ impl<'a> Machine<'a> {
             relations: &relations,
             after: None,
             bound: &bound,
+            carried: None,
         };
         Some(self.next(action, &scene, state))
     }
@@ -3621,6 +3679,7 @@ impl<'a> Runtime<'a> {
             relations: &relations,
             after: None,
             bound: &BTreeMap::new(),
+            carried: None,
         };
         self.model
             .facts
@@ -3635,6 +3694,7 @@ impl<'a> Runtime<'a> {
             relations: &relations,
             after: None,
             bound: &BTreeMap::new(),
+            carried: None,
         };
         self.model
             .init
@@ -3660,6 +3720,7 @@ impl<'a> Runtime<'a> {
             relations: &relations,
             after: None,
             bound: &BTreeMap::new(),
+            carried: None,
         };
         self.model
             .checks
@@ -3689,6 +3750,7 @@ impl<'a> Runtime<'a> {
             relations: &relations,
             after: None,
             bound: &none,
+            carried: None,
         };
         for action in &self.model.actions {
             let plan = GuardPlan::new(action);
@@ -3748,6 +3810,7 @@ impl<'a> Runtime<'a> {
             relations: &old,
             after: Some(&new),
             bound,
+            carried: None,
         };
         self.model
             .transitions
@@ -3876,6 +3939,7 @@ impl<'a> Runtime<'a> {
             relations: &relations,
             after: None,
             bound: &BTreeMap::new(),
+            carried: None,
         };
         names
             .iter()

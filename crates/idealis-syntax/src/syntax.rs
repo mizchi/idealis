@@ -1,6 +1,7 @@
 //! The model language (plan 0091): tokens, syntax tree, parser and the
 //! type and form checks every lowering relies on.
 use crate::{Case, Error, ParseDiagnostic, Sequence, Variant};
+use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -33,6 +34,30 @@ pub enum Shape {
         to: String,
         mult: Mult,
     },
+}
+impl Shape {
+    fn sorts(&self) -> Vec<&str> {
+        match self {
+            Self::Unary { sig, .. } => vec![sig],
+            Self::Binary { from, to, .. } => vec![from, to],
+        }
+    }
+    fn mult(&self) -> Mult {
+        match self {
+            Self::Unary { mult, .. } | Self::Binary { mult, .. } => *mult,
+        }
+    }
+    /// As a source writes it after a name and `:`.
+    fn written(&self) -> String {
+        match self {
+            Self::Unary {
+                sig,
+                mult: Mult::One,
+            } => sig.clone(),
+            Self::Unary { sig, mult } => format!("{} {sig}", mult.word()),
+            Self::Binary { from, to, mult } => format!("{from} -> {} {to}", mult.word()),
+        }
+    }
 }
 /// `sig Month = 1..maxMonth` (#271): a sort whose atoms are the integers
 /// from `low` to `high`. The ends are single integers that no state
@@ -247,9 +272,13 @@ pub struct Fold {
     /// The sort of the elements, filled in by the type checker.
     pub element_sort: String,
     pub accumulator: String,
-    /// The sort of `acc`, filled in by the type checker. An integer is an
-    /// `Int`, since a step may leave `Nat` or a range before the last one.
+    /// The sort of an `acc` that is one value, filled in by the type checker.
+    /// An integer is an `Int`, since a step may leave `Nat` or a range before
+    /// the last one.
     pub accumulator_sort: String,
+    /// The type written after `acc` (#440). Where `init` is a relation and no
+    /// type is written, the type checker fills it in.
+    pub accumulator_type: Option<Shape>,
     /// One sequence, `lo..hi`, or the name of a range sort.
     pub domain: Expr,
     pub init: Expr,
@@ -264,6 +293,20 @@ impl Fold {
             Expr::Name(name) => model.range(name).map(|range| (&range.low, &range.high)),
             _ => None,
         }
+    }
+
+    /// The type of an accumulator that is a relation or a set (#440), in a
+    /// checked fold; `None` for one value.
+    pub fn carries_rows(&self) -> Option<&Shape> {
+        self.accumulator_type.as_ref().filter(|shape| {
+            !matches!(
+                shape,
+                Shape::Unary {
+                    mult: Mult::One,
+                    ..
+                }
+            )
+        })
     }
 }
 
@@ -3525,6 +3568,31 @@ impl Parser {
         Ok(params)
     }
 
+    /// `Int`, `set Slot` or `Slot -> lone Int` after a name and `:`: the type
+    /// of a parameter of a derive, or of the accumulator of a fold (#440).
+    fn parameter_type(&mut self, name: &str) -> Result<Shape, Error> {
+        let set = self.take("set");
+        let sort = self.symbol_name()?;
+        if set || !self.take("->") {
+            return Ok(Shape::Unary {
+                sig: sort,
+                mult: if set { Mult::Set } else { Mult::One },
+            });
+        }
+        if !["set", "lone", "one", "some"].contains(&self.peek()) {
+            let to = self.peek().to_owned();
+            return Err(Error::syntax(format!(
+                "{name}: {sort} -> {to} needs a multiplicity: {sort} -> one {to}, {sort} -> lone {to}, {sort} -> some {to} or {sort} -> set {to}"
+            )));
+        }
+        let mult = self.mult();
+        Ok(Shape::Binary {
+            from: sort,
+            to: self.symbol_name()?,
+            mult,
+        })
+    }
+
     /// `(x: Int, s: set Slot, r: Slot -> lone Int)` after a derive's name
     /// (#266, #387).
     fn operator_params(&mut self, name: &str) -> Result<Vec<OperatorParam>, Error> {
@@ -3540,27 +3608,7 @@ impl Parser {
             let param = self.symbol_name()?;
             self.binder(&param, None);
             self.expect(":")?;
-            let set = self.take("set");
-            let sort = self.symbol_name()?;
-            let shape = if !set && self.take("->") {
-                if !["set", "lone", "one", "some"].contains(&self.peek()) {
-                    let to = self.peek().to_owned();
-                    return Err(Error::syntax(format!(
-                        "derive {name}: {param}: {sort} -> {to} needs a multiplicity: {sort} -> one {to}, {sort} -> lone {to}, {sort} -> some {to} or {sort} -> set {to}"
-                    )));
-                }
-                let mult = self.mult();
-                Shape::Binary {
-                    from: sort,
-                    to: self.symbol_name()?,
-                    mult,
-                }
-            } else {
-                Shape::Unary {
-                    sig: sort,
-                    mult: if set { Mult::Set } else { Mult::One },
-                }
-            };
+            let shape = self.parameter_type(&format!("derive {name}: {param}"))?;
             params.push(OperatorParam { name: param, shape });
             if !self.take(",") || self.peek() == ")" {
                 break;
@@ -5350,6 +5398,12 @@ impl Parser {
             self.expect(",")?;
             let accumulator = self.symbol_name()?;
             self.binder(&accumulator, None);
+            // `acc: set S = init` (#440), as for a parameter of a derive.
+            let accumulator_type = if self.take(":") {
+                Some(self.parameter_type(&format!("fold: {accumulator}"))?)
+            } else {
+                None
+            };
             self.expect("=")?;
             let init = self.expression(0)?;
             // Neither the domain nor the first value reads the binders.
@@ -5364,6 +5418,7 @@ impl Parser {
                 element_sort: String::new(),
                 accumulator,
                 accumulator_sort: String::new(),
+                accumulator_type,
                 domain,
                 init,
                 body,
@@ -5744,7 +5799,8 @@ struct Checker<'a> {
     readings: Option<&'a BTreeMap<String, includes::Reading>>,
     derived_bindings: Option<BindingScope<'a>>,
     /// The relation parameters of the derive whose declaration is checked
-    /// (#387). A call puts the argument in their place.
+    /// (#387), which a call puts the argument in place of, and the relations
+    /// and sets that the folds around the expression carry (#440).
     relation_params: Option<&'a BTreeMap<String, Shape>>,
     /// The `derive`s with parameters checked so far (#266), and the budget
     /// their expansions share with the other derivations.
@@ -6034,22 +6090,13 @@ impl Checker<'_> {
                     }
                 }
                 Shape::Binary { from, to, mult } => {
-                    let rows = self.rows(argument, bound);
-                    let missing =
-                        matches!(mult, Mult::One | Mult::Some) && !self.covers(&rows, from);
-                    let several = matches!(mult, Mult::One | Mult::Lone) && !rows.lone;
-                    if missing || several {
-                        let shown = match (missing, several) {
-                            (true, true) => format!("a value for every {from} and at most one"),
-                            (true, false) => format!("a value for every {from}"),
-                            _ => format!("at most one value for each {from}"),
-                        };
+                    if let Some((shown, known)) = self.lacking(argument, from, *mult, bound) {
                         return Err(Error::kind(format!(
                             "{name}: argument {position} is not known to hold {shown}, and {} is {from} -> {} {to}; declare {}: {from} -> {} {to} to pass it",
                             param.name,
                             mult.word(),
                             param.name,
-                            if several { "set" } else { "lone" },
+                            known.word(),
                         )));
                     }
                 }
@@ -6579,8 +6626,8 @@ impl Checker<'_> {
             | Expr::Count(_)
             | Expr::Arith(..)
             | Expr::Sum(..)
-            | Expr::Fold(..)
             | Expr::Choose(..) => true,
+            Expr::Fold(fold) => fold.carries_rows().is_none(),
             Expr::Extremum(_, set) => self.known_nonempty(set, bound),
             Expr::Binary(SetOp::Difference, ..) => self
                 .extreme_of(expression)
@@ -6629,6 +6676,26 @@ impl Checker<'_> {
     fn key_covered(&self, rows: &Rows, key: &Expr, bound: &Bound) -> bool {
         (rows.every.as_deref()).is_some_and(|every| self.inside(key, every, bound))
     }
+    /// What a relation is not known to hold as a `from -> mult`, and the
+    /// multiplicity it is known to have.
+    fn lacking(
+        &self,
+        relation: &Expr,
+        from: &str,
+        mult: Mult,
+        bound: &Bound,
+    ) -> Option<(String, Mult)> {
+        let rows = self.rows(relation, bound);
+        let missing = matches!(mult, Mult::One | Mult::Some) && !self.covers(&rows, from);
+        let several = matches!(mult, Mult::One | Mult::Lone) && !rows.lone;
+        let shown = match (missing, several) {
+            (false, false) => return None,
+            (true, true) => format!("a value for every {from} and at most one"),
+            (true, false) => format!("a value for every {from}"),
+            (false, true) => format!("at most one value for each {from}"),
+        };
+        Some((shown, if several { Mult::Set } else { Mult::Lone }))
+    }
     fn covers(&self, rows: &Rows, sort: &str) -> bool {
         (rows.every.as_deref()).is_some_and(|every| self.model.subsort(sort, every))
     }
@@ -6643,6 +6710,16 @@ impl Checker<'_> {
                     (record.fields.iter().zip(values))
                         .all(|((_, field), value)| self.inside(value, field, bound))
                 });
+        }
+        // A branch is chosen where the condition says so (#440).
+        if let Expr::If(condition, yes, no) = set {
+            let mut branch = self.clone();
+            branch.assume(condition, bound);
+            if branch.inside(yes, sort, bound)
+                && self.otherwise(condition, bound).inside(no, sort, bound)
+            {
+                return true;
+            }
         }
         // Neither does the sort of a set say that of a record built in it.
         let parts: &[&Expr] = match set {
@@ -6725,6 +6802,9 @@ impl Checker<'_> {
                     .and_then(|params| params.get(name))
                     .or_else(|| self.declared_shape(name)) =>
             {
+                holds(self, RowKeys::Of(from.clone()))
+            }
+            Expr::Fold(fold) if let Some(Shape::Binary { from, .. }) = fold.carries_rows() => {
                 holds(self, RowKeys::Of(from.clone()))
             }
             Expr::At(phase, inner) => (self.state_checker(*phase)).every_key(inner, bound, holds),
@@ -7105,6 +7185,7 @@ impl Checker<'_> {
             Expr::Name(name) => (self.relation_params.and_then(|params| params.get(name)))
                 .or_else(|| self.model.relation(name).map(|relation| &relation.shape))
                 .map_or(unknown, declared),
+            Expr::Fold(fold) => fold.carries_rows().map_or(unknown, declared),
             Expr::At(phase, inner) => self.state_checker(*phase).rows(inner, bound),
             Expr::If(condition, yes, no) => {
                 let mut branch = self.clone();
@@ -8981,6 +9062,16 @@ impl Checker<'_> {
     }
     /// The sort a set expression bounding a variable ranges over (#242):
     /// atoms, values or integers, but one set of a known sort.
+    /// The sorts of the type written for `name` are declared.
+    fn declared_sorts(&self, owner: &str, name: &str, shape: &Shape) -> Result<(), Error> {
+        match (shape.sorts().into_iter()).find(|sort| !self.sigs.contains(sort)) {
+            Some(sort) => Err(Error::kind(format!(
+                "{owner}: unknown sort {sort} for {name}"
+            ))),
+            None => Ok(()),
+        }
+    }
+
     /// The type of `fold(x: S, acc = init | e)` (#386).
     fn fold(
         &self,
@@ -9010,46 +9101,226 @@ impl Checker<'_> {
                 )));
             }
         };
-        let start = self.expecting(&mut fold.init, expected, bound, vars)?;
-        let Type::Set(start) = start else {
-            return Err(Error::kind(format!(
-                "fold starts from one value, and this one is {}",
-                start.describe()
-            )));
+        let written = fold.accumulator_type.is_some();
+        let carried = match &fold.accumulator_type {
+            Some(shape) => {
+                self.declared_sorts("fold", &fold.accumulator, shape)?;
+                let shape = shape.clone();
+                let wanted = Self::shape(&shape);
+                let found = self.expecting(&mut fold.init, &wanted, bound, vars)?;
+                if let Some((unfit, _)) = self.unfit(&fold.init, &found, &shape, bound) {
+                    return Err(Error::kind(format!(
+                        "fold starts {}: {} from a value of that type, and this one {unfit}",
+                        fold.accumulator,
+                        shape.written(),
+                    )));
+                }
+                shape
+            }
+            None => self.starting_type(fold, expected, bound, vars)?,
         };
-        if !self.singular(&fold.init, bound) {
-            return Err(Error::kind(format!(
-                "fold starts from one {start}, and this value may be empty or hold several"
-            )));
+        // No checker lists the keys of what a fold carries, so they may be
+        // integers, which no declared relation starts at.
+        if let Shape::Binary { from, mult, .. } = &carried
+            && self.model.is_value(from)
+            && !numeric_sort(from)
+        {
+            let name = format!("fold: {}", fold.accumulator);
+            check_record_key(self.model, &name, from, *mult)?;
         }
-        let carried = match expected {
-            _ if self.model.is_integer_sort(&start) => INT.to_owned(),
-            Type::Set(sort) if self.model.subsort(&start, sort) => sort.clone(),
-            _ => start,
-        };
         let element_sort = fold.element_sort.clone();
         let visited = sequence.is_none().then_some(&fold.domain);
         let (accumulator, body) = (&mut fold.accumulator, &mut fold.body);
-        self.binding_scope(&mut fold.element, &element_sort, visited, bound, |checker, inner| {
-            checker.binding_scope(accumulator, &carried, None, inner, |checker, inner| {
-                let carried = Type::Set(carried.clone());
-                let next = checker.expecting(body, &carried, inner, vars)?;
-                if checker.fits(&next, &carried) && checker.singular(body, inner) {
-                    return Ok(());
+        let name = accumulator.clone();
+        self.binding_scope(
+            &mut fold.element,
+            &element_sort,
+            visited,
+            bound,
+            |checker, inner| {
+                checker.accumulator_scope(accumulator, &carried, inner, |checker, inner| {
+                    let wanted = Self::shape(&carried);
+                    let next = checker.expecting(body, &wanted, inner, vars)?;
+                    let Some((unfit, wider)) = checker.unfit(body, &next, &carried, inner) else {
+                        return Ok(());
+                    };
+                    let kept = match &carried {
+                        Shape::Unary {
+                            mult: Mult::One, ..
+                        } if !written => format!(
+                            "the next accumulator, one value of the type it starts with ({})",
+                            wanted.describe()
+                        ),
+                        shape => format!("the next {name}: {}", shape.written()),
+                    };
+                    let advice = wider.map_or_else(String::new, |wider| {
+                        let kind = match wider {
+                            Shape::Unary {
+                                mult: Mult::Set, ..
+                            } if carried.mult() == Mult::One => "a set",
+                            _ => "it",
+                        };
+                        format!("; write {name}: {} = … to carry {kind}", wider.written())
+                    });
+                    Err(Error::kind(format!(
+                        "each step of fold gives {kept}. This value {unfit}{advice}"
+                    )))
+                })
+            },
+        )?;
+        let ty = Self::shape(&carried);
+        match carried {
+            Shape::Unary {
+                sig,
+                mult: Mult::One,
+            } => fold.accumulator_sort = sig,
+            shape => fold.accumulator_type = Some(shape),
+        }
+        Ok(ty)
+    }
+
+    /// The type of an accumulator with none written, from its first value:
+    /// one value, or a relation with as few values for a key as `init` is
+    /// known to hold (#440). Its integers are carried as `Int` (#386).
+    fn starting_type(
+        &self,
+        fold: &mut Fold,
+        expected: &Type,
+        bound: &Bound,
+        vars: bool,
+    ) -> Result<Shape, Error> {
+        let name = &fold.accumulator;
+        let carried = |start: String, expected: Option<&String>| match expected {
+            _ if self.model.is_integer_sort(&start) => INT.to_owned(),
+            Some(sort) if self.model.subsort(&start, sort) => sort.clone(),
+            _ => start,
+        };
+        match self.expecting(&mut fold.init, expected, bound, vars)? {
+            Type::Set(start) if self.singular(&fold.init, bound) => Ok(Shape::Unary {
+                sig: carried(
+                    start,
+                    match expected {
+                        Type::Set(sort) => Some(sort),
+                        _ => None,
+                    },
+                ),
+                mult: Mult::One,
+            }),
+            Type::Set(start) => Err(Error::kind(format!(
+                "fold starts from one {start}, and this value may be empty or hold several; write {name}: set {start} = … to carry a set"
+            ))),
+            Type::Pair(from, to) => {
+                let rows = self.rows(&fold.init, bound);
+                Ok(Shape::Binary {
+                    mult: match (self.covers(&rows, &from), rows.lone) {
+                        (true, true) => Mult::One,
+                        (true, false) => Mult::Some,
+                        (false, true) => Mult::Lone,
+                        (false, false) => Mult::Set,
+                    },
+                    // A range sort says which keys have a value.
+                    from: if numeric_sort(&from) {
+                        INT.to_owned()
+                    } else {
+                        from
+                    },
+                    to: carried(
+                        to,
+                        match expected {
+                            Type::Pair(_, sort) => Some(sort),
+                            _ => None,
+                        },
+                    ),
+                })
+            }
+            Type::Any => Err(Error::kind(format!(
+                "fold starts from one value, and this one is none; write its type, as in {name}: set S = none or {name}: K -> lone V = none"
+            ))),
+        }
+    }
+
+    /// Why a value is not one that an accumulator of type `shape` holds, with
+    /// the wider type that would hold it (#440). No checker looks at a value
+    /// between two steps, so what `shape` says is shown here.
+    fn unfit(
+        &self,
+        value: &Expr,
+        found: &Type,
+        shape: &Shape,
+        bound: &Bound,
+    ) -> Option<(String, Option<Shape>)> {
+        // `Int` holds every integer.
+        let integers = |held: &str, sort: &str| {
+            self.model.is_integer_sort(held) && self.model.is_integer_sort(sort)
+        };
+        let other = |wider: Option<Shape>| (format!("is {}", found.describe()), wider);
+        match (shape, found) {
+            (Shape::Unary { sig, mult }, _) => {
+                let wanted = Self::shape(shape);
+                if !self.fits_argument(value, found, &wanted, bound) {
+                    if let Some(outside) = self.outside(value, &wanted, false, bound) {
+                        return Some((outside, None));
+                    }
+                    return Some(other(match found {
+                        Type::Set(held) if integers(held, sig) => Some(Shape::Unary {
+                            sig: INT.to_owned(),
+                            mult: *mult,
+                        }),
+                        _ => None,
+                    }));
                 }
-                let detail = if checker.fits(&next, &carried) {
-                    "may be empty or hold several values".to_owned()
-                } else {
-                    format!("is {}", next.describe())
-                };
-                Err(Error::kind(format!(
-                    "each step of fold gives the next accumulator, one value of the type it starts with ({}). This value {detail}",
-                    carried.describe()
-                )))
-            })
-        })?;
-        fold.accumulator_sort.clone_from(&carried);
-        Ok(Type::Set(carried))
+                (*mult == Mult::One && !self.singular(value, bound)).then(|| {
+                    let wider = Shape::Unary {
+                        sig: sig.clone(),
+                        mult: Mult::Set,
+                    };
+                    let several = "may be empty or hold several values".to_owned();
+                    (several, Some(wider))
+                })
+            }
+            (Shape::Binary { from, to, mult }, Type::Pair(key, held)) => {
+                if !self.model.subsort(key, from)
+                    && (!self.integers(key, from) || self.model.range(from).is_none())
+                {
+                    return Some(other(None));
+                }
+                if !self.model.subsort(held, to) {
+                    return Some(other(integers(held, to).then(|| Shape::Binary {
+                        from: from.clone(),
+                        to: INT.to_owned(),
+                        mult: *mult,
+                    })));
+                }
+                if !self.model.subsort(key, from) {
+                    let kept = self.every_key(value, bound, &mut |checker, keys| match keys {
+                        RowKeys::Of(sort) => checker.within(&sort, from),
+                        RowKeys::In(keys) => checker.inside(keys, from, bound),
+                    });
+                    if !kept {
+                        return Some((
+                            format!(
+                                "has keys that may be outside {from}; check that a key is in {from} before a row is added"
+                            ),
+                            None,
+                        ));
+                    }
+                }
+                self.lacking(value, from, *mult, bound)
+                    .map(|(shown, known)| {
+                        let wider = Shape::Binary {
+                            from: from.clone(),
+                            to: to.clone(),
+                            mult: known,
+                        };
+                        (format!("is not known to hold {shown}"), Some(wider))
+                    })
+            }
+            // `none` has no row for any key.
+            (Shape::Binary { from, .. }, Type::Any) => self
+                .lacking(value, from, shape.mult(), bound)
+                .map(|(shown, _)| (format!("is not known to hold {shown}"), None)),
+            _ => Some(other(None)),
+        }
     }
 
     fn check_domain_sort(&self, sort: &str) -> Result<(), Error> {
@@ -9079,6 +9350,9 @@ impl Checker<'_> {
             && !self.model.is_value(sort)
             && (self.model.relation(sort).is_some()
                 || bound.contains_key(sort.as_str())
+                || (self.relation_params).is_some_and(|params| params.contains_key(sort.as_str()))
+                || (self.expanded_binders.as_ref())
+                    .is_some_and(|binders| binders.contains_key(sort.as_str()))
                 || self.binding(sort).is_some()
                 || self.model.member(sort).is_some()
                 || self.shared.contains_key(sort.as_str()))
@@ -9291,14 +9565,59 @@ impl Checker<'_> {
         bound: &Bound,
         check: impl FnOnce(&Self, &Bound) -> Result<T, Error>,
     ) -> Result<T, Error> {
+        let checker = self.unshadowed(variable, bound)?;
+        let mut inner = bound.clone();
+        inner.insert(variable.clone(), sort.to_owned());
+        // Only integers and the values of a sum may be fewer than their sort.
+        if let Some(domain) = domain
+            && (self.model.is_integer_sort(sort)
+                || self.model.sums.iter().any(|(sum, _)| sum == sort))
+        {
+            let mut within = checker.into_owned();
+            within.lies_in(&Expr::Name(variable.clone()), domain);
+            return check(&within, &inner);
+        }
+        check(&checker, &inner)
+    }
+
+    /// As `binding_scope`, for the accumulator of a fold: one value, or a
+    /// relation or a set, whose name reads as one of the model's (#440).
+    fn accumulator_scope<T>(
+        &self,
+        variable: &mut String,
+        shape: &Shape,
+        bound: &Bound,
+        check: impl FnOnce(&Checker, &Bound) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        if let Shape::Unary {
+            sig,
+            mult: Mult::One,
+        } = shape
+        {
+            return self.binding_scope(variable, sig, None, bound, check);
+        }
+        let checker = self.unshadowed(variable, bound)?;
+        let mut carried = self.relation_params.cloned().unwrap_or_default();
+        carried.insert(variable.clone(), shape.clone());
+        check(
+            &Checker {
+                relation_params: Some(&carried),
+                ..checker.into_owned()
+            },
+            bound,
+        )
+    }
+
+    /// The checker of what `variable` binds in: a name of its own, which an
+    /// expression expanded where another has it gets here.
+    fn unshadowed(&self, variable: &mut String, bound: &Bound) -> Result<Cow<'_, Self>, Error> {
         let derived_name = |name: &str| {
             self.model
                 .derivations
                 .iter()
                 .any(|(declared, _)| declared == name)
         };
-        let mut scoped;
-        let checker = if self.expanded_binders.is_some()
+        if self.expanded_binders.is_some()
             && (bound.contains_key(variable)
                 || derived_name(variable)
                 || self
@@ -9309,29 +9628,16 @@ impl Checker<'_> {
                 .map(|index| format!("_rmodel_bound_{index}"))
                 .find(|name| self.fresh(name, bound).is_ok() && !derived_name(name))
                 .expect("infinitely many possible binding names");
-            scoped = self.clone();
+            let mut scoped = self.clone();
             scoped
                 .expanded_binders
                 .as_mut()
                 .expect("checking an expansion")
                 .insert(std::mem::replace(variable, name.clone()), name);
-            &scoped
-        } else {
-            self.fresh(variable, bound)?;
-            self
-        };
-        let mut inner = bound.clone();
-        inner.insert(variable.clone(), sort.to_owned());
-        // Only integers and the values of a sum may be fewer than their sort.
-        if let Some(domain) = domain
-            && (self.model.is_integer_sort(sort)
-                || self.model.sums.iter().any(|(sum, _)| sum == sort))
-        {
-            let mut within = checker.clone();
-            within.lies_in(&Expr::Name(variable.clone()), domain);
-            return check(&within, &inner);
+            return Ok(Cow::Owned(scoped));
         }
-        check(checker, &inner)
+        self.fresh(variable, bound)?;
+        Ok(Cow::Borrowed(self))
     }
     fn fresh(&self, name: &str, bound: &Bound) -> Result<(), Error> {
         if bound.contains_key(name)
@@ -10543,6 +10849,9 @@ fn inspect_expression(
                     names.insert(sort.clone());
                 }
             }
+            if let Some(shape) = &fold.accumulator_type {
+                names.extend(shape.sorts().into_iter().map(str::to_owned));
+            }
             for part in [&fold.domain, &fold.init, &fold.body] {
                 inspect_expression(part, nodes, depth + 1, names)?;
             }
@@ -11255,17 +11564,8 @@ fn check_in(
             let mut bound = Bound::new();
             let mut relation_params = BTreeMap::new();
             for param in &params {
-                let sorts = match &param.shape {
-                    Shape::Unary { sig, .. } => vec![sig],
-                    Shape::Binary { from, to, .. } => vec![from, to],
-                };
-                for sort in sorts {
-                    if !scoped.sigs.contains(sort.as_str()) {
-                        return Err(Error::kind(format!(
-                            "{name}: unknown sort {sort} for {}",
-                            param.name
-                        )));
-                    }
+                scoped.declared_sorts(&name, &param.name, &param.shape)?;
+                for sort in param.shape.sorts() {
                     if numeric_sort(sort) && model.scope.ints.is_none() {
                         return Err(Error::kind(format!(
                             "{name}: {}: {sort} needs a scope Int = lo..hi",

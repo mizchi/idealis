@@ -140,6 +140,7 @@ impl Runtime<'_> {
                         relations: &relations,
                         after: None,
                         bound: &bound,
+                        carried: None,
                     },
                 );
                 self.evaluated()?;
@@ -206,6 +207,7 @@ impl Runtime<'_> {
                         relations: &relations,
                         after: None,
                         bound: &bound,
+                        carried: None,
                     },
                 );
                 self.evaluated()?;
@@ -259,6 +261,7 @@ impl Runtime<'_> {
             relations: &relations,
             after: None,
             bound,
+            carried: None,
         };
         let Some(next) = self.next(action, &scene, before) else {
             return (false, false);

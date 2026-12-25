@@ -1,7 +1,8 @@
 //! Arithmetic is exact for admitted models. The finite enumeration scope
 //! bounds inputs to operations; intermediate expressions have their own limit.
-use crate::{Arith, Error, Expr, Fold, Formula, Int, Model, SetOp};
+use crate::{Arith, Error, Expr, Fold, Formula, Int, Model, Mult, SetOp, Shape};
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::ops::RangeInclusive;
 
 pub(crate) fn validate_predicate(model: &Model, formula: &Formula) -> Result<(), Error> {
@@ -97,6 +98,19 @@ pub(crate) fn validate_divisors(model: &Model) -> Result<(), (String, Error)> {
 
 type Range = (i128, i128);
 
+/// What the accumulator of a fold may hold after any of its steps.
+#[derive(PartialEq)]
+struct Held {
+    /// The integers in the keys of a relation (#440).
+    keys: Option<Range>,
+    /// The integers in one value, or in the values of a relation or a set.
+    values: Option<Range>,
+    /// The length of the longest sequence.
+    length: i128,
+    /// The rows of a relation or a set.
+    rows: i128,
+}
+
 /// At most how long a stored sequence is.
 const STORED_LENGTH: i128 = crate::structured::MAX_SEQUENCE_LENGTH as i128;
 
@@ -106,6 +120,13 @@ fn hull(a: Option<Range>, b: Option<Range>) -> Option<Range> {
         (Some((a, b)), Some((c, d))) => Some((a.min(c), b.max(d))),
         (one, None) | (None, one) => one,
     }
+}
+
+/// More rows than any checker lists.
+const MANY: i128 = i64::MAX as i128;
+
+fn times(a: i128, b: i128) -> i128 {
+    a.saturating_mul(b).min(MANY)
 }
 
 /// The first const that divides without a positive value, with its value.
@@ -122,6 +143,10 @@ struct Arithmetic<'a> {
     /// The same variables, with the length of the longest sequence each may
     /// hold. Only a fold's accumulator outgrows a stored sequence (#386).
     lengths: Vec<(String, i128)>,
+    /// The relations and sets that the folds around the expression carry
+    /// (#440), with the integers in their keys and the most rows of each.
+    /// The integers in their values are in `bound`.
+    carried: Vec<(String, Option<Range>, i128)>,
     /// Where `validate_divisors` collects its finding; the other walks run
     /// before a config pins the consts and do not look.
     divisors: Option<&'a BadDivisor>,
@@ -134,6 +159,7 @@ impl<'a> Arithmetic<'a> {
             limits,
             bound: Vec::new(),
             lengths: Vec::new(),
+            carried: Vec::new(),
             divisors: None,
         }
     }
@@ -196,6 +222,7 @@ impl<'a> Arithmetic<'a> {
             limits: self.limits.clone(),
             bound,
             lengths,
+            carried: self.carried.clone(),
             divisors: self.divisors,
         })
     }
@@ -246,7 +273,10 @@ impl<'a> Arithmetic<'a> {
                 Some(payload) => self.element_bounds(payload)?,
                 None => None,
             },
-            Expr::Fold(fold) => self.fold(fold)?.1,
+            Expr::Fold(fold) => self.fold(fold)?.1.values,
+            Expr::Keys(relation) if self.carries(relation) => {
+                self.columns(relation, (true, false))?.0
+            }
             // The items of a computed sequence are not bound by the scope.
             Expr::Elements(seq) => self.element_bounds(seq)?,
             // One integer, or a stored set whose integers are in the scope.
@@ -254,27 +284,210 @@ impl<'a> Arithmetic<'a> {
         })
     }
 
-    /// The check of a fold's body, with `acc` in the range the steps before
-    /// the last give it, the range every step gives it, and the length of
-    /// the longest sequence any step gives it (#386).
-    fn fold(&self, fold: &Fold) -> Result<(Self, Option<Range>, i128), Error> {
-        let mut step = self.binder(&fold.element, &fold.element_sort, Some(&fold.domain))?;
-        let mut range = self.element_bounds(&fold.init)?;
-        let mut length = self.longest(&fold.init);
-        step.bound.push((fold.accumulator.clone(), range));
-        step.lengths.push((fold.accumulator.clone(), length));
+    /// The check of a fold's body, with `acc` as the steps before the last
+    /// give it, and what any step gives it (#386).
+    fn fold(&self, fold: &Fold) -> Result<(Self, Held), Error> {
+        let outer = self.binder(&fold.element, &fold.element_sort, Some(&fold.domain))?;
+        let mut held = self.held(fold, &fold.init)?;
+        let mut step = outer.holding(fold, &held);
         // The last step reads what the steps before it may give.
         for _ in 0..self.fold_steps(fold)? {
-            step.bound.last_mut().expect("the accumulator").1 = range;
-            step.lengths.last_mut().expect("the accumulator").1 = length;
-            let next = hull(range, step.element_bounds(&fold.body)?);
-            let longer = length.max(step.longest(&fold.body));
-            if next == range && longer == length {
+            step = outer.holding(fold, &held);
+            let next = step.held(fold, &fold.body)?;
+            let next = Held {
+                keys: hull(held.keys, next.keys),
+                values: hull(held.values, next.values),
+                length: held.length.max(next.length),
+                rows: held.rows.max(next.rows),
+            };
+            if next == held {
                 break;
             }
-            (range, length) = (next, longer);
+            held = next;
         }
-        Ok((step, range, length))
+        Ok((step, held))
+    }
+
+    /// The check of a fold's body where its accumulator holds `held`.
+    fn holding(&self, fold: &Fold, held: &Held) -> Self {
+        let name = &fold.accumulator;
+        let mut step = Self {
+            model: self.model,
+            limits: self.limits.clone(),
+            bound: self.bound.clone(),
+            lengths: self.lengths.clone(),
+            carried: self.carried.clone(),
+            divisors: self.divisors,
+        };
+        step.bound.push((name.clone(), held.values));
+        step.lengths.push((name.clone(), held.length));
+        if fold.carries_rows().is_some() {
+            step.carried.push((name.clone(), held.keys, held.rows));
+        }
+        step
+    }
+
+    /// What `value` gives the accumulator of `fold`.
+    fn held(&self, fold: &Fold, value: &Expr) -> Result<Held, Error> {
+        // Only a sort with integers in it has a range, and a model without
+        // them has no scope to read one from.
+        let integers = |sort: &str| sort.is_empty() || !self.integer_sorts(sort).is_empty();
+        let length = self.longest(value);
+        let Some(shape) = fold.carries_rows() else {
+            let values = if integers(&fold.accumulator_sort) {
+                self.element_bounds(value)?
+            } else {
+                None
+            };
+            return Ok(Held {
+                keys: None,
+                values,
+                length,
+                rows: 1,
+            });
+        };
+        let (from, to) = match shape {
+            Shape::Unary { sig, .. } => (None, sig),
+            Shape::Binary { from, to, .. } => (Some(from), to),
+        };
+        let wanted = (from.is_some_and(|from| integers(from)), integers(to));
+        let (keys, values) = self.columns(value, wanted)?;
+        let one_each = matches!(
+            shape,
+            Shape::Binary {
+                mult: Mult::One | Mult::Lone,
+                ..
+            }
+        );
+        let each = if one_each { 1 } else { self.most(to, values) };
+        let most = from.map_or(1, |from| self.most(from, keys));
+        Ok(Held {
+            keys,
+            values,
+            length,
+            rows: self.cardinality_bound(value).min(times(most, each)),
+        })
+    }
+
+    /// The sorts of the integers that the values of a sort are made of.
+    fn integer_sorts<'s>(&'s self, sort: &'s str) -> BTreeSet<&'s str> {
+        let (mut found, mut seen) = (BTreeSet::new(), BTreeSet::new());
+        let mut pending = vec![sort];
+        while let Some(sort) = pending.pop() {
+            if self.model.is_integer_sort(sort) {
+                found.insert(sort);
+            } else if seen.insert(sort)
+                && let Some(ty) = self.model.value_type(sort)
+            {
+                pending.extend(ty.children());
+            }
+        }
+        found
+    }
+
+    /// The range of the integers in the stored values of a sort.
+    fn stored(&self, sort: &str) -> Option<Range> {
+        (self.integer_sorts(sort).into_iter())
+            .filter_map(|sort| self.model.range_bounds(sort).or(self.model.scope.ints))
+            .map(|(low, high)| Some((low.into(), high.into())))
+            .fold(None, hull)
+    }
+
+    /// At most how many values a sort has whose integers are in `range`.
+    fn most(&self, sort: &str, range: Option<Range>) -> i128 {
+        if self.model.is_integer_sort(sort) {
+            return range.map_or(0, |(low, high)| (high - low + 1).min(MANY));
+        }
+        if let Some(atoms) = self.model.sort_atoms(sort) {
+            return atoms.len() as i128;
+        }
+        let Some(record) = self.model.record(sort) else {
+            return MANY;
+        };
+        (record.fields.iter()).fold(1, |most, (_, field)| times(most, self.most(field, range)))
+    }
+
+    /// Whether a relation or a set is, or is built from, what a fold carries:
+    /// its integers may be outside the scope (#440).
+    fn carries(&self, relation: &Expr) -> bool {
+        match relation {
+            Expr::Name(name) => self.carried.iter().any(|(carried, ..)| carried == name),
+            Expr::Fold(fold) => fold.carries_rows().is_some(),
+            Expr::At(_, inner) | Expr::Keys(inner) | Expr::Closure(inner) => self.carries(inner),
+            Expr::If(_, left, right)
+            | Expr::Binary(_, left, right)
+            | Expr::Map(_, _, left, right) => self.carries(left) || self.carries(right),
+            _ => false,
+        }
+    }
+
+    /// The range of the integers in the keys of a relation, and in its
+    /// values: those of a set are its elements. `wanted` says which of the
+    /// two hold integers; the other is not read.
+    fn columns(
+        &self,
+        relation: &Expr,
+        wanted: (bool, bool),
+    ) -> Result<(Option<Range>, Option<Range>), Error> {
+        let both = |left: &Expr, right: &Expr| {
+            let (left, right) = (self.columns(left, wanted)?, self.columns(right, wanted)?);
+            Ok::<_, Error>((hull(left.0, right.0), hull(left.1, right.1)))
+        };
+        let read = |wanted: bool, value: &Expr| {
+            if wanted {
+                self.element_bounds(value)
+            } else {
+                Ok(None)
+            }
+        };
+        Ok(match relation {
+            Expr::None => (None, None),
+            Expr::Name(name) => {
+                if let Some((_, keys, _)) =
+                    (self.carried.iter().rev()).find(|(carried, ..)| carried == name)
+                {
+                    (*keys, self.bound_range(relation))
+                } else if let Some(Shape::Binary { from, to, .. }) =
+                    self.model.relation(name).map(|relation| &relation.shape)
+                {
+                    (self.stored(from), self.stored(to))
+                } else {
+                    (None, read(wanted.1, relation)?)
+                }
+            }
+            Expr::At(_, inner) => self.columns(inner, wanted)?,
+            Expr::If(_, left, right)
+            | Expr::Binary(SetOp::Union | SetOp::SetUnion | SetOp::Override, left, right) => {
+                both(left, right)?
+            }
+            Expr::Binary(
+                SetOp::WithoutKeys | SetOp::Difference | SetOp::SetDifference | SetOp::Intersection,
+                left,
+                _,
+            ) => self.columns(left, wanted)?,
+            Expr::Binary(SetOp::Product, keys, values) => {
+                (read(wanted.0, keys)?, read(wanted.1, values)?)
+            }
+            Expr::Binary(SetOp::Join, left, right) => (
+                self.columns(left, (wanted.0, false))?.0,
+                self.columns(right, (false, wanted.1))?.1,
+            ),
+            Expr::Map(name, sort, keys, body) => (
+                read(wanted.0, keys)?,
+                self.binder(name, sort, Some(keys))?
+                    .columns(body, (false, wanted.1))?
+                    .1,
+            ),
+            Expr::Closure(edges) => {
+                let (from, to) = self.columns(edges, wanted)?;
+                (hull(from, to), hull(from, to))
+            }
+            Expr::Fold(fold) if fold.carries_rows().is_some() => {
+                let (_, held) = self.fold(fold)?;
+                (held.keys, held.values)
+            }
+            set => (None, read(wanted.1, set)?),
+        })
     }
 
     /// At most how many elements a fold visits.
@@ -331,11 +544,12 @@ impl<'a> Arithmetic<'a> {
             | Expr::Extremum(..)
             | Expr::Choose(..)
             | Expr::Sum(..)
-            | Expr::Fold(..)
             | Expr::Length(_)
             | Expr::Record(..)
             | Expr::Variant(..)
             | Expr::Sequence(..) => 1,
+            set if self.carries(set) => self.cardinality_bound(set),
+            Expr::Fold(_) => 1,
             _ => self.value_count(sort),
         }
     }
@@ -371,6 +585,12 @@ impl<'a> Arithmetic<'a> {
         const MAX: i128 = i64::MAX as i128;
         match expression {
             Expr::None => 0,
+            Expr::Name(name)
+                if let Some((.., rows)) =
+                    self.carried.iter().rev().find(|(held, ..)| held == name) =>
+            {
+                *rows
+            }
             Expr::Name(_) => {
                 // Updates can count over more atoms than Alloy's formula limit.
                 // A binary relation has at most one value per atom or two atom columns.
@@ -394,6 +614,8 @@ impl<'a> Arithmetic<'a> {
             Expr::Match(..) => unreachable!("match is removed by type checking"),
             Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
             Expr::Range(low, high) => self.range_size(low, high).map_or(MAX, |size| size.min(MAX)),
+            // A fold that is refused is refused where it is checked.
+            Expr::Fold(fold) => self.fold(fold).map_or(MANY, |(_, held)| held.rows),
             Expr::Closure(_) => self.population().pow(2).min(MAX),
             Expr::Literal(_)
             | Expr::Count(_)
@@ -401,7 +623,6 @@ impl<'a> Arithmetic<'a> {
             | Expr::Extremum(..)
             | Expr::Choose(..)
             | Expr::Sum(..)
-            | Expr::Fold(..)
             | Expr::Record(..)
             | Expr::Sequence(..)
             | Expr::Append(..)
@@ -496,7 +717,7 @@ impl<'a> Arithmetic<'a> {
             // A fold that is refused is refused where it is checked.
             Expr::Fold(fold) => self
                 .fold(fold)
-                .map_or(STORED_LENGTH, |(_, _, length)| length),
+                .map_or(STORED_LENGTH, |(_, held)| held.length),
             Expr::Record(_, fields) => each(fields).unwrap_or(0),
             Expr::Variant(_, Some(inner))
             | Expr::Field(inner, _)
@@ -571,7 +792,10 @@ impl<'a> Arithmetic<'a> {
                 };
                 ((bindings * lo).min(0), (bindings * hi).max(0))
             }
-            Expr::Fold(fold) => self.fold(fold)?.1.unwrap_or((0, 0)),
+            Expr::Fold(fold) => self.fold(fold)?.1.values.unwrap_or((0, 0)),
+            Expr::Binary(SetOp::Join, _, relation) if self.carries(relation) => {
+                (self.columns(relation, (false, true))?.1).unwrap_or((0, 0))
+            }
             // An element of the set, or none.
             Expr::Extremum(_, set) | Expr::Choose(_, _, set) => {
                 self.element_bounds(set)?.unwrap_or((0, 0))
@@ -643,7 +867,7 @@ impl<'a> Arithmetic<'a> {
                         crate::syntax::MAX_FOLD_STEPS
                     )));
                 }
-                let (step, ..) = self.fold(fold)?;
+                let (step, _) = self.fold(fold)?;
                 step.expression(&fold.body)?;
             }
             Expr::Arith(_, left, right) => {

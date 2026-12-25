@@ -199,6 +199,7 @@ fn holds(
         relations: &relations,
         after: None,
         bound: &BTreeMap::new(),
+        carried: None,
     };
     formulas
         .iter()
@@ -323,6 +324,7 @@ impl<'a> Search<'a> {
             relations: &relations,
             after: None,
             bound: &BTreeMap::new(),
+            carried: None,
         };
         for (index, (action, guards)) in self
             .machine
@@ -342,6 +344,7 @@ impl<'a> Search<'a> {
                     relations: &relations,
                     after: None,
                     bound: &bound,
+                    carried: None,
                 };
                 if !guards.after_binding(universe, &scene) {
                     continue;
@@ -406,6 +409,7 @@ fn same(
                         relations,
                         after: None,
                         bound: &bound,
+                        carried: None,
                     },
                 )
             };
@@ -450,6 +454,7 @@ fn record_pair(
                                             relations,
                                             after: None,
                                             bound: &bound,
+                                            carried: None,
                                         },
                                     );
                                     (name.to_owned(), value)

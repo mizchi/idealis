@@ -112,6 +112,7 @@ pub fn evaluate_example(
         relations: &before,
         after: after.as_ref(),
         bound: &bound,
+        carried: None,
     };
 
     let mut truth = ExampleTruth {

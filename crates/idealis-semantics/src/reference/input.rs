@@ -91,6 +91,7 @@ impl<'a> Runtime<'a> {
             relations: &relations,
             after: None,
             bound: &command.args,
+            carried: None,
         };
         self.next(command.action, &scene, state)
     }

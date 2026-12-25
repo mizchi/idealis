@@ -180,10 +180,13 @@ value       = expression
             | "select" "(" name ":" expression "|" condition ")"
             | "choose" "(" name ":" expression [ "|" condition ] ")"
             | ( "sum" | "map" ) "(" binders "|" value ")"
-            | "fold" "(" name ":" expression "," name "=" expression "|" value ")" ;
+            | "fold" "(" name ":" expression "," name [ ":" carried ] "=" expression "|" value ")" ;
+carried     = [ "set" ] name | name "->" multiplicity name ;
 ```
 
 `match` の `cases` は enum のメンバーか `variant` のタグで、その型のすべてをちょうど1回ずつ書きます（#396）。`Paid(amount) =>` の `amount` は、その腕の中でタグの値を指します。検査済みモデルでは、書いた順の `if` と `else if` になります。
+
+`fold` の `carried` は、持ち回る値の型です（#440）。書かなければ、`=` の後の式が関係なら関係を、そうでなければ値1つを持ち回ります。集合は `s: set Pos = {at}` のように型を書いたときだけ持ち回れます。
 
 `e with { f: v }` はレコード `e` のフィールド `f` だけを `v` に替えた値で、書かないフィールドは `e.f` を写した `Type { … }` と同じです。`with` はどの演算子よりも弱く結合し、`with` の左辺全体がレコードです。`implies` と `iff` は並べられません。`p implies q implies r` も `p implies q and q implies p` も誤りで、`p implies (q implies r)` や `(p implies q) and (q implies p)` と括弧で区切ります。`p implies q and r` は `p implies (q and r)` です。結合の強さと連鎖の規則は [演算子の結合の強さ](../crates/idealis-model/CHEATSHEET.md#演算子の結合の強さ) の表に従います。上の EBNF は形だけを示し、強さはその表で決まります。比較は1つの条件に1回だけ書け、同じ向きの順序の比較だけを連鎖できます。`call` の名前が組み込みの関数（`before`・`keys`・`max`・`min` など）でなければ、`derive` の呼び出しです。
 

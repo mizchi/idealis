@@ -345,12 +345,16 @@ leads_to Served with { weak toggle weak serve } { waiting } { not waiting }
 `fold(item: offers, left = gold | pay(left, item))` は、列 `offers` を先頭から順に見て、`left` を本体の値で置き換えていき、最後の値を返す。`left` は `gold` から始まり、列が空なら `gold` のまま。1回の操作で複数の要素を順番に処理し、前の要素の結果を次の要素が読むときに使う。
 
 - 順に見られるのは、列、範囲 `lo..hi`、範囲の sort（`entity Slot = 1..8`）。集合と enum（`ordered enum` も）は型エラー。順序によらない合計は `sum(x: S | e)` で書く。
-- 累積値は値1つ（整数、個体、`Bool`、レコード、列）で、集合は持てない。複数の値を運ぶときはレコードにする: `fold(item: offers, p = Purse { gold: gold, bought: 0 } | if { p.gold >= item.price } then Purse { gold: p.gold - item.price, bought: p.bought + 1 } else p)`。
-- 整数の累積値の型は `Int`。`derive pay(left: Int, …)` のように受ける側を `Int` で宣言する。
+- 累積値は値1つ（整数、個体、`Bool`、レコード、列）、関係、集合のどれか。種類の違う値を一緒に運ぶときはレコードにする: `fold(item: offers, p = Purse { gold: gold, bought: 0 } | if { p.gold >= item.price } then Purse { gold: p.gold - item.price, bought: p.bought + 1 } else p)`。
+- 関係から始めると、関係を持ち回る: `hp = fold(u: order, h = hp | if { u.h > 0 } then h ++ u.target -> max({0, u.target.h - 1}) else h)`。行動順に1人ずつ攻撃し、前の人の攻撃で倒れた人は攻撃しない。`u.h` は、そこまでの攻撃を反映した `u.hp`。
+- 関係のキーごとの値の数は、始まりの関係と同じ（`hp` が `Unit -> one Nat` なら `one`）。本体が行を除くなら、型を書いてゆるめる: `fold(u: order, h: Unit -> lone Int = hp | withoutKeys(h, u))`。
+- 集合は、型を書いたときだけ持ち回る: `fold(i: 1..steps, s: set Pos = {at} | s + s.next)` は `steps` 歩で届くマス。整数の集合を合わせるときは `union(s, t)`。
+- 型の書き方は `derive` の引数と同じで、値1つにも書ける（`n: Int = 0`）。
+- 整数の累積値の型は `Int`。関係と集合の整数も、型を書かなければ `Int`。`derive pay(left: Int, …)` のように受ける側を `Int` で宣言する。
 - 途中の値は `scope Int` の外に出てもよい。保存する最後の値だけを判定する。
-- 要素は最大32個。SAT（Alloy）と `inductive` は対応外と答える。本体が累積値を1段で何度も読む長い範囲では、rprob も対応外と答える。
+- 要素は最大32個。SAT（Alloy）は対応外と答える。`inductive` は値1つの累積値だけを扱う。rprob は `h ++ u.target -> …` のように計算したキーの行を足す本体に、対応外と答える。本体が累積値を1段で何度も読む長い範囲では、rprob も対応外と答える。
 
-[店の例](../../fixtures/fold/shop.ideal)
+[店の例](../../fixtures/fold/shop.ideal)と[戦闘の例](../../fixtures/fold/battle.ideal)
 
 `{1, 2}`、`{Red, Green}`、`{Imp(1), Plain()}` は集合のリテラル。要素は1つの値か atom で、同じ sort にそろえる（集合を並べると型エラー。集合を合わせるときは `+`）。`union(1, 2)` と同じ意味で、`{}` は `none`。`config` の固定（`values = {1, 2}`）、`fact`、ガード、更新、性質のどこにも書ける。条件の先頭に書くと `{` が条件のまとまりと読まれるので、`{1, 2} = values` のように直後に比較か集合演算を置く（`-` で始まる式は `values = …` の向きに書く）。`all r: reads | r.a = r.b` のように集合の式で量化すれば、値の集合の各要素について調べられる。`all r: Snapshot | …` のように値の sort を直接束縛すると型エラー。[集合のリテラルの例](../idealis-check/tests/set_literals.rs)
 

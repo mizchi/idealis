@@ -247,12 +247,13 @@ impl QuintLike<'_> {
                     None => self.expression(&fold.domain),
                 };
                 let init = self.expression(&fold.init);
-                let names = [&fold.accumulator, &fold.element];
-                self.atoms.extend(names.map(Clone::clone));
-                let body = self.expression(&fold.body);
-                for name in names {
-                    self.atoms.remove(name);
+                self.atoms.insert(fold.element.clone());
+                if fold.carries_rows().is_none() {
+                    self.atoms.insert(fold.accumulator.clone());
                 }
+                let body = self.expression(&fold.body);
+                self.atoms.remove(&fold.element);
+                self.atoms.remove(&fold.accumulator);
                 format!(
                     "{domain}.foldl({init}, ({}, {}) => {body})",
                     fold.accumulator, fold.element

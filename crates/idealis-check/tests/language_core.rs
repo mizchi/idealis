@@ -37,6 +37,7 @@ const REFUSALS: &[(&str, &str, &str)] = &[
         "choose from a set not shown nonempty",
     ),
     ("rprob", "size", "atoms in the universe"),
+    ("rprob", "size", "finite candidate domain exceeds 20 tuples"),
     ("sat", "sequences", "sequences and payload variants"),
     ("sat", "records", "records: no Alloy lowering"),
     ("sat", "temporal", "compiles only until and unless temporal"),

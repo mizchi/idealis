@@ -1,0 +1,50 @@
+// One round of a battle: each fighter attacks in turn, and one who has fallen
+// before their turn does not (#440). The fold carries the whole table of hit
+// points from turn to turn. The scout's fold carries the set of tiles that
+// are within reach, one step wider each time.
+model Battle {
+  enum Unit = A | B | C
+  entity Tile = 1..5
+  sequence Order = Unit, max = 3
+  rel steps: one Nat
+  fact { steps = 2 }
+  rel road: Tile -> set Tile
+  fact { road = map(t: Tile | select(to: Tile | to = t + 1)) }
+
+  derive targetOf(u: Unit) = if { u = A } then B else if { u = B } then C else A
+  derive hit(h: Unit -> one Int, u: Unit) = h ++ u -> max({0, u.h - 1})
+  derive reach(from: Tile) = fold(i: 1..steps, s: set Tile = {from} | union(s, s.road))
+
+  var hp: Unit -> one Nat
+  var order: one Order
+  var scout: one Tile
+  init { hp = Unit -> 1, order = Order[], scout = 1 }
+
+  behavior join(u: Unit) {
+    guard { u not in elements(order) }
+    update { order = append(order, u) }
+  }
+  behavior round() {
+    guard { len(order) = 3 }
+    update {
+      hp = fold(u: order, h = hp | if { u.h > 0 } then hit(h, targetOf(u)) else h)
+      order = Order[]
+    }
+  }
+  behavior walk(to: Tile) {
+    guard { to in reach(scout), to != scout }
+    update { scout = to }
+  }
+
+  transition NobodyHeals on round { all u: Unit | after(u.hp) <= before(u.hp) }
+  invariant ReachIsWithinSteps {
+    all t: Tile | reach(t) = select(to: Tile | to in t..t + steps)
+  }
+  // A fells B, so B does not attack C. In the order C, B, A it is C who fells
+  // A, and B who fells C.
+  reachable OnlyCSurvives { A.hp = 0, B.hp = 0, C.hp = 1 }
+  reachable OnlyBSurvives { A.hp = 0, B.hp = 1, C.hp = 0 }
+  reachable EverybodyFalls expect unreachable { all u: Unit | u.hp = 0 }
+
+  scope Int = 0..5, steps = 5
+}

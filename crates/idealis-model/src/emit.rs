@@ -19,7 +19,7 @@ use idealis_syntax::{
     TransitionCheck, Until,
 };
 use idealis_syntax::{DECLARATIONS, Error, SCOPE, atom_count, validate_integer_bounds};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The variable of an `until` or `unless` question (#323): the argument
 /// tuples whose trigger has held, in this state or before it, with no state
@@ -1948,6 +1948,7 @@ fn lower_tla(
         fresh: 0,
         after: false,
         folds: false,
+        carried: BTreeSet::new(),
         shared: std::collections::HashMap::new(),
         until: false,
     };
@@ -2231,6 +2232,9 @@ struct Tla<'a> {
     after: bool,
     /// Whether a sum over values uses the recursive fold (#242).
     folds: bool,
+    /// The relations that the folds around the expression carry (#440). A
+    /// name in scope is a set otherwise.
+    carried: BTreeSet<String>,
     /// Subexpressions of the action being lowered that its `LET` defines,
     /// by their `Debug` text: the name and arity of each definition.
     shared: std::collections::HashMap<String, (String, Arity)>,
@@ -3229,17 +3233,38 @@ impl Tla<'_> {
 
     /// `fold(x: S, acc = init | e)` (#386), one step per element. Each step
     /// binds the accumulator to the one element of the step before it, so
-    /// it is evaluated once however often the body reads it. TLA+ needs the
+    /// it is evaluated once however often the body reads it. That element is
+    /// a value, or the whole relation or set a fold carries (#440). TLA+ needs the
     /// number of steps in the text; a domain that turns out longer than the
     /// estimate is an evaluation error rather than a shorter fold.
     fn fold(&mut self, fold: &Fold, scope: &BTreeMap<String, String>) -> String {
         let id = self.next();
         let (init, _) = self.expression(&fold.init, scope);
+        let carried = fold.carries_rows();
+        let name = &fold.accumulator;
         let mut inner = scope.clone();
-        for name in [&fold.element, &fold.accumulator] {
-            inner.insert(name.clone(), format!("{{v_{name}}}"));
+        inner.insert(fold.element.clone(), format!("{{v_{}}}", fold.element));
+        // A set of one value, or the set of rows itself.
+        let held = match carried {
+            Some(_) => format!("v_{name}"),
+            None => format!("{{v_{name}}}"),
+        };
+        inner.insert(name.clone(), held);
+        let relation = matches!(carried, Some(Shape::Binary { .. }));
+        if relation {
+            self.carried.insert(name.clone());
         }
         let (body, _) = self.expression(&fold.body, &inner);
+        if relation {
+            self.carried.remove(name);
+        }
+        // What a step gives, as a set with one element.
+        let one = |value: &str| match carried {
+            Some(_) => format!("{{{value}}}"),
+            None => value.to_owned(),
+        };
+        let init = one(&init);
+        let body = one(&body);
         let steps = idealis_syntax::fold_steps(self.model, fold)
             .expect("the checked model bounds a fold's steps");
         // Each step is a definition of its own, since rtlc limits how deep
@@ -3254,7 +3279,11 @@ impl Tla<'_> {
                     index - 1
                 ));
             }
-            format!("({definitions}\n  IN acc{id}_{steps})")
+            let last = match carried {
+                Some(_) => format!("UNION acc{id}_{steps}"),
+                None => format!("acc{id}_{steps}"),
+            };
+            format!("({definitions}\n  IN {last})")
         };
         let bounded = |value: &str, longer: &str| {
             format!("(IF {longer} THEN {{CHOOSE longer{id} \\in {{}} : TRUE}} ELSE {value})")
@@ -3452,7 +3481,13 @@ impl Tla<'_> {
                     Arity::Set,
                 )
             }
-            Expr::Fold(fold) => (self.fold(fold, scope), Arity::Set),
+            Expr::Fold(fold) => {
+                let arity = match fold.carries_rows() {
+                    Some(Shape::Binary { .. }) => Arity::Pair,
+                    _ => Arity::Set,
+                };
+                (self.fold(fold, scope), arity)
+            }
             Expr::At(phase, expr) => {
                 let after = std::mem::replace(&mut self.after, *phase == crate::Phase::After);
                 let lowered = self.expression(expr, scope);
@@ -3462,7 +3497,12 @@ impl Tla<'_> {
             Expr::None => ("{}".into(), Arity::Any),
             Expr::Name(name) => {
                 if let Some(bound) = scope.get(name) {
-                    (bound.clone(), Arity::Set)
+                    let arity = if self.carried.contains(name) {
+                        Arity::Pair
+                    } else {
+                        Arity::Set
+                    };
+                    (bound.clone(), arity)
                 } else if let Some(relation) = self.model.relation(name) {
                     let arity = match relation.shape {
                         Shape::Unary { .. } => Arity::Set,

@@ -478,6 +478,10 @@ pub enum E {
     Fold {
         var: String,
         acc: String,
+        /// The type of `acc` where the source writes it, or where it is a
+        /// relation or a set (#440); absent: one value, of the type of `init`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        shape: Option<ShapeIr>,
         domain: Box<E>,
         init: Box<E>,
         body: Box<E>,
@@ -729,6 +733,34 @@ pub enum F {
     },
 }
 
+fn shape(shape: &Shape) -> ShapeIr {
+    match shape {
+        Shape::Unary { sig, mult: m } => ShapeIr::Unary {
+            sort: sig.clone(),
+            mult: mult(*m),
+        },
+        Shape::Binary { from, to, mult: m } => ShapeIr::Binary {
+            from: from.clone(),
+            to: to.clone(),
+            mult: mult(*m),
+        },
+    }
+}
+
+fn shape_back(shape: &ShapeIr) -> Shape {
+    match shape {
+        ShapeIr::Unary { sort, mult: m } => Shape::Unary {
+            sig: sort.clone(),
+            mult: mult_back(*m),
+        },
+        ShapeIr::Binary { from, to, mult: m } => Shape::Binary {
+            from: from.clone(),
+            to: to.clone(),
+            mult: mult_back(*m),
+        },
+    }
+}
+
 fn mult(m: Mult) -> MultIr {
     match m {
         Mult::Set => MultIr::Set,
@@ -788,6 +820,7 @@ fn expr(e: &Expr) -> Result<E, String> {
         Expr::Fold(fold) => E::Fold {
             var: fold.element.clone(),
             acc: fold.accumulator.clone(),
+            shape: fold.accumulator_type.as_ref().map(shape),
             domain: Box::new(expr(&fold.domain)?),
             init: Box::new(expr(&fold.init)?),
             body: Box::new(expr(&fold.body)?),
@@ -945,6 +978,7 @@ fn expr_back(e: &E) -> Expr {
         E::Fold {
             var,
             acc,
+            shape,
             domain,
             init,
             body,
@@ -953,6 +987,7 @@ fn expr_back(e: &E) -> Expr {
             element_sort: String::new(),
             accumulator: acc.clone(),
             accumulator_sort: String::new(),
+            accumulator_type: shape.as_ref().map(shape_back),
             domain: expr_back(domain),
             init: expr_back(init),
             body: expr_back(body),
@@ -1337,17 +1372,7 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
                 name: r.name.clone(),
                 var: r.var,
                 constant: r.constant,
-                shape: match &r.shape {
-                    Shape::Unary { sig, mult: m } => ShapeIr::Unary {
-                        sort: sig.clone(),
-                        mult: mult(*m),
-                    },
-                    Shape::Binary { from, to, mult: m } => ShapeIr::Binary {
-                        from: from.clone(),
-                        to: to.clone(),
-                        mult: mult(*m),
-                    },
-                },
+                shape: shape(&r.shape),
             })
             .collect(),
         derivations: model
@@ -1701,17 +1726,7 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
                 name: r.name.clone(),
                 var: r.var,
                 constant: r.constant,
-                shape: match &r.shape {
-                    ShapeIr::Unary { sort, mult: m } => Shape::Unary {
-                        sig: sort.clone(),
-                        mult: mult_back(*m),
-                    },
-                    ShapeIr::Binary { from, to, mult: m } => Shape::Binary {
-                        from: from.clone(),
-                        to: to.clone(),
-                        mult: mult_back(*m),
-                    },
-                },
+                shape: shape_back(&r.shape),
             })
             .collect(),
         derivations: ir
