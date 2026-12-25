@@ -2955,6 +2955,73 @@ pub(crate) mod argument_sets {
     }
 
     #[test]
+    fn union_with_nested_calls_keeps_work_at_each_depth() {
+        use super::{call, definition, integer, program};
+        use serde_json::json;
+        use std::sync::Arc;
+
+        let mut input = program();
+        let mut closed = definition(1, json!({"op":"set","values":[integer(1)]}));
+        closed["parameterCount"] = json!(0);
+        input["definitions"].as_array_mut().unwrap().push(closed);
+        let model: crate::SafetyProgram = serde_json::from_value(input).unwrap();
+        let nested = call(0, vec![call(1, vec![], vec![])], vec![]);
+        let expression = Expression::FunctionIn {
+            left: Box::new(Expression::Parameter { slot: 0 }),
+            right: Box::new(Expression::Union {
+                argument: Box::new(Expression::MapSet {
+                    bounds: vec![Binding {
+                        slot: 0,
+                        tuple_size: None,
+                        domain: Domain::Set {
+                            values: vec![Expression::Parameter { slot: 0 }],
+                        },
+                    }],
+                    body: Box::new(serde_json::from_value(nested).unwrap()),
+                }),
+            }),
+        };
+        let args = [Expression::Literal {
+            value: Scalar::Int(1),
+        }];
+        let mut parent = Arena::new(1024);
+        parent.definitions = model.definitions.as_deref().unwrap();
+        parent.metadata = Some(Arc::new(
+            crate::safety_definitions::validate_program(&model).unwrap(),
+        ));
+        let run = |limit, reuse: bool| {
+            let budget = WorkBudget::new(limit);
+            let mut worker = parent.fork(&budget);
+            BUILT.set(0);
+            let mut trace = vec![];
+            for depth in [3, 3, 3, 3, 15, 15, 15, 15, 3, 3, 3] {
+                if !reuse {
+                    worker.repeat_sets = Default::default();
+                }
+                let mut ctx = EvalContext::new(&[], &[]);
+                ctx.evaluation_depth = depth;
+                let frame = CallFrame::new(&args, &[], ctx);
+                ctx.frame = Some(&frame);
+                let value = expression.eval(ctx, &mut worker).map_err(|err| err.code);
+                trace.push((value, worker.work));
+                if value.is_err() {
+                    break;
+                }
+            }
+            (trace, BUILT.get())
+        };
+        let (reference, built) = run(1024, false);
+        assert_eq!(reference.len(), 11);
+        assert!(reference.iter().all(|(v, _)| *v == Ok(Scalar::Bool(true))));
+        let (cached, fewer) = run(1024, true);
+        assert_eq!(cached, reference);
+        assert!(fewer < built);
+        for limit in 1..=reference.last().unwrap().1 {
+            assert_eq!(run(limit, true).0, run(limit, false).0, "limit {limit}");
+        }
+    }
+
+    #[test]
     fn a_repeated_argument_still_needs_the_full_set_cost() {
         let expression = singleton(Expression::Parameter { slot: 0 });
         let one = Expression::Literal {
