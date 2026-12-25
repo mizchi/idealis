@@ -9,7 +9,7 @@
 - [x] `analyze_modules` で実行用設定なしのモジュール束に既存 linker と任意の level 検査を適用する。単独解析で proof・nested module は拒否する。直接 EXTENDS Sequences の Len 等と同名のトップレベル宣言には、衝突元と定義位置を示す。
 
 - [x] `analyze_modules` は宣言の順序も調べ、宣言より前で使った名前を TLC v1.7.4 と同じく拒否する。定義・変数・定数・`INSTANCE`・LET の中・省略した置換と、`INSTANCE` で入る標準演算子を対象とし、使った位置と宣言の行を示す。演算子が自身を呼ぶには `RECURSIVE` が要る。[回帰試験](tests/declaration_order.rs)は SANY の判定つきの[123 件](../../fixtures/declaration-order/README.md)と照合する。`compile` 系の関数はこの検査を行わず、前方参照を解決して変換する。
-- [x] `analyze_modules` は、宣言も取り込みも無い演算子を TLC v1.7.4 と同じく拒否する。`+` や `Nat` などの算術には `Naturals` か `Integers` が要り、内部でそれを使うだけの `FiniteSets`・`Sequences`・`TLC` では足りない。`:>` と `@@` には `TLC` が要り、`++` などの記号は自分で定義する。[回帰試験](tests/standard_names.rs)は SANY の判定つきの[480 件](../../fixtures/standard-names/README.md)の受理・拒否と照合し、位置を示す診断は行・列も SANY と比べる。`compile` 系の関数はこの検査を行わず、`FiniteSets` か `Sequences` だけでも算術を変換する。
+- [x] `analyze_modules` は、宣言も取り込みも無い演算子を TLC v1.7.4 と同じく拒否する。`+` や `Nat` などの算術には `Naturals` か `Integers` が要り、内部でそれを使うだけの `FiniteSets`・`Sequences`・`TLC` では足りない。`:>` と `@@` には `TLC` が要り、`++` などの記号と、`_` や数字で始まる名前は自分で定義する。[回帰試験](tests/standard_names.rs)は SANY の判定つきの[489 件](../../fixtures/standard-names/README.md)の受理・拒否と照合し、位置を示す診断は行・列も SANY と比べる。`compile` 系の関数はこの検査を行わず、`FiniteSets` か `Sequences` だけでも算術を変換する。
 
 - [x] 共有IRの統合でも既存v1のSYMMETRY設定を保持する。明示v2のSYMMETRYはlowering前に理由を示して拒否する。
 

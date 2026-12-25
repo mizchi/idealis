@@ -2028,5 +2028,107 @@
       "module": "Order",
       "message": "Unknown operator: `Len'."
     }
+  },
+  {
+    "name": "undefined_underscore",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == _foo = 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 6,
+      "module": "Order",
+      "message": "Unknown operator: `_foo'."
+    }
+  },
+  {
+    "name": "undefined_underscore_operator",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == _foo(1) = 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 6,
+      "module": "Order",
+      "message": "Unknown operator: `_foo'."
+    }
+  },
+  {
+    "name": "undefined_underscore_argument",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\nH(f(_)) == f(1) = 1\nA == H(_foo)\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 4,
+      "column": 8,
+      "module": "Order",
+      "message": "Unknown operator: `_foo'."
+    }
+  },
+  {
+    "name": "undefined_underscore_member",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == _I!Op = 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 9,
+      "module": "Order",
+      "message": "Unknown operator: `Op'."
+    }
+  },
+  {
+    "name": "undefined_digit",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\nA == 1foo = 1\n====\n"
+    },
+    "sany": {
+      "verdict": "refused",
+      "line": 3,
+      "column": 6,
+      "module": "Order",
+      "message": "Unknown operator: `1foo'."
+    }
+  },
+  {
+    "name": "defined_underscore",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\n_foo == 1\nA == _foo = 1\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "defined_digit",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\n1foo == 1\nA == 1foo = 1\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "bound_underscore",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\nH(_p) == _p = 1\nA == \\A _x \\in {1} : LET _y == _x IN H(_y)\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "name": "member_of_underscore_instance",
+    "modules": {
+      "Order": "---- MODULE Order ----\nEXTENDS Naturals\n_I == INSTANCE M\nA == _I!Op = 1\n====\n",
+      "M": "---- MODULE M ----\nOp == 1\n====\n"
+    },
+    "sany": {
+      "verdict": "accepted"
+    }
   }
 ]

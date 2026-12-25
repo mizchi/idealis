@@ -1,11 +1,11 @@
 //! SANY's scopes: a name is visible only after its declaration or import.
 //!
 //! The linker resolves the names of a module or LET all at once, so it also
-//! finds a declaration that comes too late. It also lets operator symbols pass
-//! that no declaration and no imported module defines. This pass reads the same
-//! sources in order and reports both. Like the linker, it starts at the root
-//! and reads only what that imports: there the linker has resolved every other
-//! name, refused cyclic imports and limited the depth.
+//! finds a declaration that comes too late. If a name does not start with a
+//! letter, the linker also lets it pass without any declaration or import. This
+//! pass reads the same sources in order and reports both. Like the linker, it
+//! starts at the root and reads only what that imports: there the linker has
+//! resolved every other name, refused cyclic imports and limited the depth.
 
 use crate::levels::children;
 use crate::link::STANDARD;
@@ -172,8 +172,8 @@ impl<'a> Order<'a> {
         Some(format!("{relation}, at line {}", declared.line))
     }
 
-    /// Why nothing defines a name. The linker has done this for all but the
-    /// operator symbols and the names of the standard modules.
+    /// Why nothing defines a name. The linker has looked for each name that
+    /// starts with a letter, except those of the standard modules.
     fn undefined(&self, name: &str) -> Option<String> {
         if self.is_visible(name) || builtin(name) {
             return None;
@@ -181,8 +181,7 @@ impl<'a> Order<'a> {
         if let Some((_, modules)) = standard_operators().find(|(names, _)| names.contains(&name)) {
             return Some(format!("defined in {}, which is not imported", modules[0]));
         }
-        name.starts_with(|first: char| !first.is_alphanumeric() && first != '_')
-            .then(|| "not defined".into())
+        (!name.starts_with(char::is_alphabetic)).then(|| "not defined".into())
     }
 
     fn refuse(&self, problem: String, at: Location, reason: String) -> Result<()> {

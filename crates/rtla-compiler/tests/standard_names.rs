@@ -130,6 +130,11 @@ fn an_operator_is_visible_where_sany_sees_it() {
             "unbounded module quantification".into(),
         ),
         ("undefined_assign", unimported(":=")),
+        // SANY points at the member, and this frontend at the whole name.
+        (
+            "undefined_underscore_member",
+            "Unknown operator: `_I!Op'. Module Order, line 3, column 6: not defined".into(),
+        ),
         (
             "with_nat_missing",
             "missing INSTANCE substitution Nat".into(),
