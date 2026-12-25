@@ -957,6 +957,83 @@ fn a_range_within_another_answers_like_its_equal_value() {
     );
 }
 
+/// A key computed from fixed numbers reads the row of its value (#439).
+#[test]
+fn a_key_computed_from_fixed_numbers_answers_like_its_value() {
+    let model = |formula: &str, update: &str| {
+        format!(
+            "model Shelf {{
+  derive last = 3
+  rel step: one Nat
+  fact {{ step = 2 }}
+  entity Slot = 1..last
+  enum Item = Tea | Rice
+  var spare: Slot -> lone Item
+  var count: Slot -> one Nat
+  init {{ no spare, count = Slot -> 0 }}
+  behavior add(to: Slot) {{
+    guard {{ to.count < 2 }}
+    update {{ count[to] = to.count + 1 spare[to] = Tea }}
+  }}
+  behavior copy() {{ update {{ {update} }} }}
+  invariant Counted {{ {formula} }}
+  scope Int = 0..5, steps = 4
+}}\n"
+        )
+    };
+    let copied = "count[last - 1] = (last - step).count";
+    let mut verdicts = Vec::new();
+    for (index, (formula, value)) in [
+        ("(last - 1).count < 3", "2.count < 3"),
+        ("(last - 1).count + step.count < 4", "2.count + 2.count < 4"),
+        ("(last - 1).spare = none", "2.spare = none"),
+        (
+            "sum(s: {1, last - 1} | s.count) < 5",
+            "sum(s: {1, 2} | s.count) < 5",
+        ),
+        (
+            "all s: keys(spare + (last - 1) -> Tea) | s.count > 0",
+            "all s: keys(spare + 2 -> Tea) | s.count > 0",
+        ),
+        (
+            "5.(spare + (last + step) -> Tea) = Tea",
+            "5.(spare + 5 -> Tea) = Tea",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let source = model(formula, copied);
+        let computed = answers(&write(&format!("fixed-{index}"), &source), "Counted");
+        let written = answers(
+            &write(
+                &format!("fixed-value-{index}"),
+                &model(value, "count[2] = 1.count"),
+            ),
+            "Counted",
+        );
+        for checker in ["reference", "explicit"] {
+            assert_eq!(
+                verdict(&computed, checker),
+                verdict(&written, checker),
+                "{formula}"
+            );
+        }
+        let reference = verdict(&computed, "reference");
+        verdicts.push(reference.split(' ').nth(1).unwrap().to_owned());
+
+        let ir = idealis_check::ir::to_ir(&idealis_model::parse(&source).unwrap()).unwrap();
+        let read = idealis_check::ir::from_ir(&ir).unwrap();
+        assert_eq!(idealis_check::ir::to_ir(&read).unwrap(), ir, "{formula}");
+    }
+    assert_eq!(
+        verdicts,
+        [
+            "holds", "violated", "violated", "holds", "violated", "holds"
+        ]
+    );
+}
+
 /// Ends written with arithmetic are known where a key is checked, as
 /// numbers are (#433).
 #[test]

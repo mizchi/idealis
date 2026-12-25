@@ -6599,12 +6599,14 @@ impl Checker<'_> {
         let part = match set {
             Expr::Range(low, high) => self.model.range(sort).is_some_and(|range| {
                 (**low == range.low && **high == range.high)
-                    || self.fixed_inside(low, sort) && self.fixed_inside(high, sort)
+                    || self.fixed_inside(low, sort, bound) && self.fixed_inside(high, sort, bound)
             }),
             Expr::Binary(SetOp::Intersection, left, right) => {
                 self.inside(left, sort, bound) || self.inside(right, sort, bound)
             }
-            Expr::Literal(_) => self.fixed_inside(set, sort),
+            Expr::Literal(_) | Expr::Arith(..) | Expr::Name(_) => {
+                self.fixed_inside(set, sort, bound)
+            }
             Expr::Keys(relation) if self.model.range(sort).is_some() => {
                 self.every_key(relation, bound, &mut |checker, keys| match keys {
                     RowKeys::Of(from) => self.within(&from, sort),
@@ -6683,7 +6685,7 @@ impl Checker<'_> {
             },
         }
     }
-    /// Refuses a key written as a number outside the range sort that the
+    /// Refuses a key fixed to a number (#439) outside the range sort that the
     /// keys of `relation` have by their type `from` (#433) or by how the
     /// relation is built (#435, #437): the row it reads or removes is never
     /// there. A number that a call puts in a derive is not written as a key.
@@ -6699,10 +6701,10 @@ impl Checker<'_> {
         if !self.written || self.expanded_binders.is_some() {
             return Ok(());
         }
-        self.written_keys(key, from)?;
+        self.written_keys(key, from, bound)?;
         let mut keys = Vec::new();
         if self.model.is_integer_sort(from) {
-            Self::written_numbers(key, &mut keys);
+            self.written_numbers(key, bound, &mut keys);
         }
         for (first, last) in keys {
             let mut parts = self.keys_lacking(relation, first, bound);
@@ -6761,21 +6763,21 @@ impl Checker<'_> {
             numbers,
         }
     }
-    /// Whether a set is known not to hold a number: by the numbers written
-    /// in it, which it adds to `numbers`, or by a range sort it lies in. A
-    /// computed value may be any number.
+    /// Whether a set is known not to hold a number: by the fixed numbers in
+    /// it, which it adds to `numbers`, or by a range sort it lies in.
     fn lacks(&self, set: &Expr, number: i64, bound: &Bound, numbers: &mut Vec<(i64, i64)>) -> bool {
+        if let Some(value) = self.fixed(set, bound) {
+            numbers.push((value, value));
+            return value != number;
+        }
         match set {
             Expr::None => true,
-            Expr::Literal(value) => {
-                numbers.push((*value, *value));
-                *value != number
-            }
             Expr::Range(low, high)
-                if let (Expr::Literal(first), Expr::Literal(last)) = (&**low, &**high) =>
+                if let Some((first, last)) =
+                    self.fixed(low, bound).zip(self.fixed(high, bound)) =>
             {
-                numbers.push((*first, *last));
-                !(first..=last).contains(&&number)
+                numbers.push((first, last));
+                !(first..=last).contains(&number)
             }
             Expr::If(_, left, right)
             | Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) => {
@@ -6789,12 +6791,12 @@ impl Checker<'_> {
         }
     }
     /// Refuses the numbers written in a key that are outside a range sort.
-    fn written_keys(&self, key: &Expr, sort: &str) -> Result<(), Error> {
+    fn written_keys(&self, key: &Expr, sort: &str, bound: &Bound) -> Result<(), Error> {
         if let Expr::Record(name, values) = key
             && let Some(record) = self.model.record(name)
         {
             for ((field, sort), value) in record.fields.iter().zip(values) {
-                self.written_keys(value, sort)
+                self.written_keys(value, sort, bound)
                     .map_err(|error| match value {
                         Expr::Record(..) => error,
                         _ => Error::kind(format!("{field}: {}", error.message)),
@@ -6803,14 +6805,14 @@ impl Checker<'_> {
             return Ok(());
         }
         if let Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) = key {
-            self.written_keys(left, sort)?;
-            return self.written_keys(right, sort);
+            self.written_keys(left, sort, bound)?;
+            return self.written_keys(right, sort, bound);
         }
         let Some((low, high)) = self.model.range_bounds(sort) else {
             return Ok(());
         };
         let mut numbers = Vec::new();
-        Self::written_numbers(key, &mut numbers);
+        self.written_numbers(key, bound, &mut numbers);
         let outside = (numbers.into_iter())
             .flat_map(|(first, last)| [first, last])
             .find(|number| !(low..=high).contains(number));
@@ -6826,22 +6828,21 @@ impl Checker<'_> {
             None => Ok(()),
         }
     }
-    /// The numbers written in a set of integers, each as the ends of a range.
-    fn written_numbers(set: &Expr, numbers: &mut Vec<(i64, i64)>) {
+    /// The fixed numbers in a set of integers, each as the ends of a range.
+    fn written_numbers(&self, set: &Expr, bound: &Bound, numbers: &mut Vec<(i64, i64)>) {
         match set {
-            Expr::Literal(value) => numbers.push((*value, *value)),
             Expr::Range(low, high) => {
-                if let (Expr::Literal(first), Expr::Literal(last)) = (&**low, &**high)
+                if let Some((first, last)) = self.fixed(low, bound).zip(self.fixed(high, bound))
                     && first <= last
                 {
-                    numbers.push((*first, *last));
+                    numbers.push((first, last));
                 }
             }
             Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) => {
-                Self::written_numbers(left, numbers);
-                Self::written_numbers(right, numbers);
+                self.written_numbers(left, bound, numbers);
+                self.written_numbers(right, bound, numbers);
             }
-            _ => {}
+            _ => numbers.extend(self.fixed(set, bound).map(|value| (value, value))),
         }
     }
     /// Why no row has a number for its key: it is outside the range sorts of
@@ -6886,9 +6887,22 @@ impl Checker<'_> {
         ))
     }
     /// Whether an integer fixed before any state is one of a range sort.
-    fn fixed_inside(&self, value: &Expr, sort: &str) -> bool {
-        (self.model.divisor(value).zip(self.model.range_bounds(sort)))
+    fn fixed_inside(&self, value: &Expr, sort: &str, bound: &Bound) -> bool {
+        (self.fixed(value, bound).zip(self.model.range_bounds(sort)))
             .is_some_and(|(value, (low, high))| low <= value && value <= high)
+    }
+    /// The integer that a checked expression is before any state (#439): a
+    /// number, or arithmetic on numbers, derives and rels that a fact pins.
+    /// `None` with a bound variable in it, or a rel that only a config pins.
+    fn fixed(&self, value: &Expr, bound: &Bound) -> Option<i64> {
+        match value {
+            Expr::Literal(value) => Some(*value),
+            Expr::Arith(operator, left, right) => {
+                operator.apply(self.fixed(left, bound)?, self.fixed(right, bound)?)
+            }
+            Expr::Name(name) if !bound.contains_key(name) => self.model.divisor(value),
+            _ => None,
+        }
     }
     /// The sort of a checked expression that holds atoms or values, with
     /// every name in it resolved.

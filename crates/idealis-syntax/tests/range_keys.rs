@@ -198,7 +198,6 @@ fn values_and_computed_keys_are_not_looked_at() {
         "invariant I { no near.(4) }",
         "invariant I { (4 -> Tea) in held or true }",
         "invariant I { n.held != Tea or true }",
-        "invariant I { (3 + 1).held != Tea }",
         "invariant I { all s: Slot | no (s + 1).spare }",
         "invariant I { all k: {1, 4} | no k.spare }",
         "behavior b() { update { near[1] = 4 } }",
@@ -541,7 +540,6 @@ fn a_number_other_than_an_added_one_is_refused() {
         // Another value may be this number.
         "no 4.(held + n -> Tea)",
         "no 4.(held + {n, 5} -> Tea)",
-        "no 4.(held + (2 + 3) -> Tea)",
         "no 4.(held + (n..5) -> Tea)",
         // No relation with the keys of a range sort gives a row.
         "4.(5 -> Tea) != Tea",
@@ -555,4 +553,112 @@ fn a_number_other_than_an_added_one_is_refused() {
         message.contains("8 is outside entity Slot = 1..3 and entity Wide = 1..5 and is not 9, so"),
         "{message}"
     );
+}
+
+/// Arithmetic on numbers, derives and rels that a fact pins is its value
+/// (#439).
+const FIXED: &str = "derive last = 3
+  rel k: one Nat
+  fact { k = 2 }
+  entity Slot = 1..last";
+
+#[test]
+fn a_key_computed_from_fixed_numbers_is_its_value() {
+    for rest in [
+        "invariant I { (last - 1).r < 9 }",
+        "invariant I { (1 + 1).r < 9 and (last - 1).r + 1 < 9 }",
+        "invariant I { (last * 2 - 4).r < 9 and (7 / 2).r < 9 and (7 % 4).r < 9 }",
+        "invariant I { k.r < 9 and (k + 1).r < 9 }",
+        "derive before = last - 1 invariant I { before.r < 9 }",
+        "derive before = last - 1 invariant I { (before - 1).r < 9 }",
+        "invariant I { all s: {1, last - 1} | s.r < 9 }",
+        "invariant I { sum(s: {1, last - 1} | s.r) < 9 }",
+        "invariant I { all s: keys(spare + (last - 1) -> Tea) | s.r < 9 }",
+        "invariant I { 1.(r ++ (last - 1) -> 2) < 9 }",
+        "behavior b() { update { n = (last - 1).r } }",
+        "behavior b() { guard { let p = last - 1 p.r < 9 } update { n = 1 } }",
+        // What a call puts in its place is known, too.
+        "derive after_it(s: Int) = (s + 1).r invariant I { after_it(1) < 9 }",
+        "invariant I { 5.(held + (last + 2) -> Tea) = Tea }",
+    ] {
+        parse_with(FIXED, rest).unwrap_or_else(|message| panic!("{rest}: {message}"));
+    }
+    let four = "4 is outside entity Slot = 1..3, so no row has this key";
+    let not_five = "4 is outside entity Slot = 1..3 and is not 5, so no row has this key";
+    for (rest, expected) in [
+        ("invariant I { (last + 1).held != Tea }", four),
+        ("invariant I { (3 + 1).held != Tea }", four),
+        ("invariant I { (k * 2).held != Tea }", four),
+        ("invariant I { (last + 1).r < 9 }", four),
+        (
+            "invariant I { (last - k - 1).held != Tea }",
+            "0 is outside entity Slot = 1..3",
+        ),
+        (
+            "derive next = last + 1 invariant I { next.held != Tea }",
+            four,
+        ),
+        ("invariant I { {1, last + 1}.held = {Tea} }", four),
+        ("invariant I { (1..last + 1).held = {Tea} }", four),
+        ("invariant I { no withoutKeys(held, last + 1) }", four),
+        (
+            "invariant I { Cell { x: 1, y: last + 1 }.board != Tea }",
+            "y: 4 is outside entity Slot = 1..3",
+        ),
+        ("behavior b() { update { held[last + 1] = Rice } }", four),
+        (
+            "behavior b() { guard { let p = last + 1 no p.spare } update { n = 1 } }",
+            four,
+        ),
+        ("invariant I { 4.(held + (last - 1) -> Tea) != Tea }", four),
+        (
+            "invariant I { 4.(held + (last + 2) -> Tea) != Tea }",
+            not_five,
+        ),
+        (
+            "invariant I { (last + 1).(held + 5 -> Tea) != Tea }",
+            not_five,
+        ),
+        ("derive at(q: Int) = {q, last + 1}.held", four),
+    ] {
+        let message = parse_with(FIXED, rest).expect_err(rest);
+        assert!(message.contains(expected), "{rest}: {message}");
+    }
+}
+
+#[test]
+fn a_key_computed_from_what_varies_is_not_looked_at() {
+    for rest in [
+        "invariant I { all s: Slot | no (s + last).spare }",
+        "invariant I { (n + 1).held != Tea or true }",
+        "invariant I { no (max({3, 4})).spare }",
+        "invariant I { no 4.(held + (n + 1) -> Tea) or true }",
+        "behavior b(q: Nat) { guard { no (q + 1).spare } update { n = 1 } }",
+        // The number is the caller's.
+        "derive right(s: Int) = (s + 1).near invariant I { no right(3) }",
+        "derive right(s: Int) = (s + 1).near invariant I { no right(last) }",
+    ] {
+        parse_with(FIXED, rest).unwrap_or_else(|message| panic!("{rest}: {message}"));
+    }
+    for rest in [
+        "invariant I { all s: Slot | (s + 1).r < 9 }",
+        "derive after_it(s: Int) = (s + 1).r invariant I { after_it(3) < 9 }",
+    ] {
+        let message = parse_with(FIXED, rest).expect_err(rest);
+        assert!(
+            message.contains("the key may be outside Slot"),
+            "{rest}: {message}"
+        );
+    }
+    // Only a config pins `last`, or the value.
+    for slot in [
+        "rel last: one Nat entity Slot = 1..last",
+        "rel last: one Nat entity Slot = 1..3",
+    ] {
+        parse_with(
+            slot,
+            "invariant I { no (last + 1).spare } config two { last = 2 } config three { last = 3 }",
+        )
+        .unwrap_or_else(|message| panic!("{slot}: {message}"));
+    }
 }
