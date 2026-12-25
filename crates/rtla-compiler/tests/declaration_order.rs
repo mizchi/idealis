@@ -170,3 +170,24 @@ fn modules_that_the_root_does_not_import_are_not_read() {
         );
     }
 }
+
+/// The two models that TLC v1.7.4 stopped at with exit code 150, and that this
+/// frontend checked as complete.
+#[test]
+fn the_recorded_forward_references_are_refused() {
+    for source in [
+        include_str!(
+            "../../../fixtures/tlc-operator-sharing/sharing-prime-forward-reference/Differential.tla"
+        ),
+        include_str!(
+            "../../../fixtures/tlc-operator-sharing/sharing-enabled-forward-reference/Differential.tla"
+        ),
+    ] {
+        let error = rtla_compiler::analyze_modules(&rtla::parse_module(source).unwrap(), &[], true)
+            .unwrap_err();
+        assert_eq!(
+            error.message,
+            "Unknown operator: `Act'. Module Differential, line 5, column 9: declared later, at line 7"
+        );
+    }
+}
