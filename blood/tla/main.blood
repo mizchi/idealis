@@ -1,0 +1,80 @@
+/// The JSONL protocol of `rtla`: a request holds a module, an expression or a configuration, and
+/// the reply its syntax tree or the error.
+namespace tla
+
+priv struct Request {
+    kind: Option<str> = .None
+    source: Option<str> = .None
+    version: Option<str> = .None
+}
+
+priv fn malformed(message: str) -> Error {
+    Error { kind: "syntax", message: "Invalid parser request: $message", location: Location {} }
+}
+
+priv fn read_request(line: [u8]) -> Request fails { std.json.Bad, Error } {
+    let r = Request {}
+    let whole = std.json.Cursor.new(line)
+    while whole.next_field()? is .Some(f) {
+        if f.key_eq("kind") && r.kind is .None {
+            r.kind = .Some(f.value.as_str()?)
+        } else if f.key_eq("source") && r.source is .None {
+            r.source = .Some(f.value.as_str()?)
+        } else if f.key_eq("syntaxVersion") && r.version is .None {
+            r.version = .Some(f.value.as_str()?)
+        } else {
+            fail malformed("unknown or repeated field")
+        }
+    }
+    r
+}
+
+priv fn execute(mut out: json.Writer, line: [u8]) fails { std.json.Bad, Error } {
+    let r = read_request(line)?
+    let kind = r.kind ?? ""
+    let source = r.source ?? fail malformed("missing field `source`")
+    let version = r.version ?? "1.7.4"
+    if version != "1.7.4" && version != "1.8.0" { fail malformed("unknown syntax version") }
+    let later = version == "1.8.0"
+    if kind == "module" {
+        let parsed = parse_module(source, later)?
+        out.out.push_str("{\"kind\":\"module\",\"module\":")
+        out.module(parsed.arena, parsed.root)
+    } else if kind == "expression" {
+        let parsed = parse_expression(source, later)?
+        out.out.push_str("{\"kind\":\"expression\",\"expression\":")
+        out.expression(parsed.arena, parsed.root)
+    } else if kind == "config" {
+        let config = parse_config(source)?
+        out.out.push_str("{\"kind\":\"config\",\"config\":")
+        out.config(config)
+    } else {
+        fail malformed("unknown kind")
+    }
+    out.out.push_str("}")
+}
+
+/// The reply to the request on `line`.
+pub fn dispatch(line: [u8]) -> std.bytes.Bytes {
+    let w = json.Writer { out: std.bytes.Bytes.new() }
+    let refused = try {
+        execute(mut w, line)?
+        return w.out
+    } catch {
+        std.json.Bad => malformed("malformed JSON"),
+        Error { kind, message, location } => Error { kind, message, location },
+    }
+    let e = json.Writer { out: std.bytes.Bytes.new() }
+    e.out.push_str("{\"kind\":\"error\",\"error\":{\"kind\":")
+    jsonl.put_text(mut e.out, refused.kind)
+    e.out.push_str(",\"message\":")
+    jsonl.put_text(mut e.out, refused.message)
+    e.out.push_str(",\"location\":")
+    e.location(refused.location)
+    e.out.push_str("}}")
+    e.out
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    jsonl.serve { mut out, line => out.push_bytes(dispatch(line).view_of()) }
+}

@@ -564,6 +564,17 @@ alloy-instance-eval phase run java jar parent="": ralloy-build build
 alloy-instance-replay run: build
   node dist/evals/experiments/alloy-instance/replay.js {{quote(run)}}
 
+# The trial in Blood (plan 0185). It needs Blood 0.0.22, so neither `check` nor CI runs these.
+blood-build:
+  mkdir -p blood/bin
+  cd blood && blood build smt.main -o bin/smt && blood build tla.main -o bin/tla && blood build tlc.main -o bin/tlc
+
+blood-test:
+  cd blood && blood check && blood test
+
+blood-compare *args: blood-build
+  cargo run --release --locked --quiet --manifest-path evals/experiments/blood-port/Cargo.toml -- {{args}}
+
 rusmt-build: oracle-wire-build
   cargo build --release --locked --manifest-path crates/rusmt/Cargo.toml
   cargo build --release --locked --lib --target wasm32-unknown-unknown --manifest-path crates/rusmt/Cargo.toml

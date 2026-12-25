@@ -1,0 +1,531 @@
+/// The syntax tree as the JSON of the Rust version: the same fields in the same order.
+namespace tla.json
+
+pub struct Writer {
+    pub out: std.bytes.Bytes
+}
+
+priv fn Writer.raw(mut w: Writer, text: str) { w.out.push_str(text) }
+
+/// `,"name":`; the first field of an object is written with its brace instead.
+priv fn Writer.key(mut w: Writer, name: str) {
+    w.raw(",\"")
+    w.raw(name)
+    w.raw("\":")
+}
+
+/// `{"kind":"name"`.
+priv fn Writer.kind(mut w: Writer, name: str) {
+    w.raw("{\"kind\":\"")
+    w.raw(name)
+    w.raw("\"")
+}
+
+priv fn Writer.text(mut w: Writer, text: str) { jsonl.put_text(mut w.out, text) }
+
+priv fn Writer.flag(mut w: Writer, value: bool) { w.raw(if value { "true" } else { "false" }) }
+
+/// The items in brackets, each written by `put`.
+priv fn Writer.list<T>(mut w: Writer, items: Vec<T>, put: (mut Writer, T) -> ()) {
+    w.raw("[")
+    for i in 0..items.len() {
+        if i > 0 { w.raw(",") }
+        put(mut w, items[i])
+    }
+    w.raw("]")
+}
+
+priv fn Writer.texts(mut w: Writer, items: Vec<str>) {
+    w.list(items) { mut w, text => w.text(text) }
+}
+
+pub fn Writer.location(mut w: Writer, at: tla.Location) {
+    w.raw("{\"start\":${at.start},\"end\":${at.end},\"line\":${at.line},\"column\":${at.column}}")
+}
+
+/// Closes an object with the location all nodes end with.
+priv fn Writer.close(mut w: Writer, at: tla.Location) {
+    w.key("location")
+    w.location(at)
+    w.raw("}")
+}
+
+priv fn Writer.declaration(mut w: Writer, d: tla.Declaration) {
+    w.raw("{\"name\":")
+    w.text(d.name)
+    w.raw(",\"arity\":${d.arity}")
+    w.close(d.location)
+}
+
+priv fn Writer.declarations(mut w: Writer, items: Vec<tla.Declaration>) {
+    w.list(items) { mut w, d => w.declaration(d) }
+}
+
+priv fn Writer.refs(mut w: Writer, a: tla.Arena, items: Vec<tla.Ref>) {
+    w.list(items) { mut w, e => w.expression(a, e) }
+}
+
+priv fn Writer.pattern(mut w: Writer, p: tla.Pattern) {
+    match p {
+        .Name(name) => {
+            w.kind("Name")
+            w.key("name")
+            w.text(name)
+        },
+        .Tuple(names) => {
+            w.kind("Tuple")
+            w.key("names")
+            w.texts(names)
+        },
+    }
+    w.raw("}")
+}
+
+priv fn Writer.bound(mut w: Writer, a: tla.Arena, b: tla.Bound) {
+    w.raw("{\"pattern\":")
+    w.pattern(b.pattern)
+    w.key("set")
+    w.expression(a, b.set)
+    w.raw("}")
+}
+
+priv fn Writer.bounds(mut w: Writer, a: tla.Arena, items: Vec<tla.Bound>) {
+    w.list(items) { mut w, b => w.bound(a, b) }
+}
+
+priv fn Writer.selector(mut w: Writer, a: tla.Arena, s: tla.Selector) {
+    match s {
+        .Name { name, args } => {
+            w.kind("Name")
+            w.key("name")
+            w.text(name)
+            w.key("args")
+            w.refs(a, args)
+        },
+        .Index(index) => {
+            w.kind("Index")
+            w.raw(",\"index\":$index")
+        },
+        .Left => w.kind("Left"),
+        .Right => w.kind("Right"),
+        .Arguments(args) => {
+            w.kind("Arguments")
+            w.key("args")
+            w.refs(a, args)
+        },
+        .Body => w.kind("Body"),
+        .Bound => w.kind("Bound"),
+    }
+    w.raw("}")
+}
+
+priv fn Writer.fields(mut w: Writer, a: tla.Arena, items: Vec<tla.Field>) {
+    w.key("fields")
+    w.list(items) { mut w, f =>
+        w.raw("{\"name\":")
+        w.text(f.name)
+        w.key("value")
+        w.expression(a, f.value)
+        w.close(f.location)
+    }
+}
+
+priv fn Writer.step(mut w: Writer, a: tla.Arena, s: tla.Step) {
+    match s {
+        .Field(name) => {
+            w.kind("Field")
+            w.key("name")
+            w.text(name)
+        },
+        .Index(args) => {
+            w.kind("Index")
+            w.key("args")
+            w.refs(a, args)
+        },
+    }
+    w.raw("}")
+}
+
+priv fn Writer.update(mut w: Writer, a: tla.Arena, u: tla.Update) {
+    w.raw("{\"path\":")
+    w.list(u.path) { mut w, s => w.step(a, s) }
+    w.key("value")
+    w.expression(a, u.value)
+    w.raw("}")
+}
+
+/// `{"kind":"name","field":expression`.
+priv fn Writer.one(mut w: Writer, a: tla.Arena, name: str, field: str, e: tla.Ref) {
+    w.kind(name)
+    w.also(a, field, e)
+}
+
+/// `,"field":expression`.
+priv fn Writer.also(mut w: Writer, a: tla.Arena, field: str, e: tla.Ref) {
+    w.key(field)
+    w.expression(a, e)
+}
+
+/// `{"kind":"name","field":[expressions]`.
+priv fn Writer.many(mut w: Writer, a: tla.Arena, name: str, field: str, items: Vec<tla.Ref>) {
+    w.kind(name)
+    w.key(field)
+    w.refs(a, items)
+}
+
+/// `{"kind":"name","field":"text"`.
+priv fn Writer.word(mut w: Writer, name: str, field: str, text: str) {
+    w.kind(name)
+    w.key(field)
+    w.text(text)
+}
+
+priv fn Writer.bulleted(mut w: Writer, bulleted: bool) {
+    if bulleted { w.raw(",\"isBulleted\":true") }
+}
+
+/// `{"kind":"name","bounds":[..],"body":..`.
+priv fn Writer.binder(mut w: Writer, a: tla.Arena, name: str, bounds: Vec<tla.Bound>, body: tla.Ref) {
+    w.kind(name)
+    w.key("bounds")
+    w.bounds(a, bounds)
+    w.also(a, "body", body)
+}
+
+pub fn Writer.expression(mut w: Writer, a: tla.Arena, e: tla.Ref) {
+    match a.node(e) {
+        .Number(value) => {
+            w.kind("Number")
+            w.raw(",\"value\":$value")
+        },
+        .Integer(text) => w.word("Integer", "text", text),
+        .Decimal(text) => w.word("Decimal", "text", text),
+        .Text(value) => w.word("String", "value", value),
+        .Identifier(name) => w.word("Identifier", "name", name),
+        .Apply { operator, args } => {
+            w.word("Apply", "operator", operator)
+            w.key("args")
+            w.refs(a, args)
+        },
+        .Lambda { params, body } => {
+            w.kind("Lambda")
+            w.key("params")
+            w.declarations(params)
+            w.also(a, "body", body)
+        },
+        .Selection { expression, selectors } => {
+            w.one(a, "Selection", "expression", expression)
+            w.key("selectors")
+            w.list(selectors) { mut w, s => w.selector(a, s) }
+        },
+        .And { operands, bulleted } => {
+            w.many(a, "And", "operands", operands)
+            w.bulleted(bulleted)
+        },
+        .Or { operands, bulleted } => {
+            w.many(a, "Or", "operands", operands)
+            w.bulleted(bulleted)
+        },
+        .Prime(inner) => w.one(a, "Prime", "expression", inner),
+        .Unchanged(inner) => w.one(a, "Unchanged", "expression", inner),
+        .Enabled(inner) => w.one(a, "Enabled", "expression", inner),
+        .Always(inner) => w.one(a, "Always", "expression", inner),
+        .Eventually(inner) => w.one(a, "Eventually", "expression", inner),
+        .If { condition, consequent, alternative } => {
+            w.one(a, "If", "condition", condition)
+            w.also(a, "consequent", consequent)
+            w.also(a, "alternative", alternative)
+        },
+        .Case { arms, other } => {
+            w.kind("Case")
+            w.key("arms")
+            w.list(arms) { mut w, arm =>
+                w.raw("{\"condition\":")
+                w.expression(a, arm.condition)
+                w.also(a, "body", arm.body)
+                w.raw("}")
+            }
+            if other is .Some(body) { w.also(a, "other", body) }
+        },
+        .Let { scope, body } => {
+            let modules = scope.instances.len() + scope.recursive.len() > 0
+            w.kind(if modules { "LetModule" } else { "Let" })
+            w.key("definitions")
+            w.definitions(a, scope.definitions)
+            if modules {
+                w.key("instances")
+                w.instances(a, scope.instances)
+                w.key("recursive")
+                w.declarations(scope.recursive)
+            }
+            w.also(a, "body", body)
+        },
+        .Forall { bounds, body } => w.binder(a, "Forall", bounds, body),
+        .Exists { bounds, body } => w.binder(a, "Exists", bounds, body),
+        .Function { bounds, body } => w.binder(a, "FunctionConstruction", bounds, body),
+        .Unbounded { forall, names, temporal, body } => {
+            w.word("UnboundedQuantifier", "quantifier", if forall { "Forall" } else { "Exists" })
+            w.key("names")
+            w.texts(names)
+            w.key("isTemporal")
+            w.flag(temporal)
+            w.also(a, "body", body)
+        },
+        .Choose { pattern, set, body } => {
+            w.kind("Choose")
+            w.key("pattern")
+            w.pattern(pattern)
+            if set is .Some(domain) { w.also(a, "set", domain) }
+            w.also(a, "body", body)
+        },
+        .Enumeration(elements) => w.many(a, "SetEnumeration", "elements", elements),
+        .Filter { bound, predicate } => {
+            w.kind("SetFilter")
+            w.key("bound")
+            w.bound(a, bound)
+            w.also(a, "predicate", predicate)
+        },
+        .Map { expression, bounds } => {
+            w.one(a, "SetMap", "expression", expression)
+            w.key("bounds")
+            w.bounds(a, bounds)
+        },
+        .Tuple(elements) => w.many(a, "Tuple", "elements", elements),
+        .FunctionSet { domain, range } => {
+            w.one(a, "FunctionSet", "domain", domain)
+            w.also(a, "range", range)
+        },
+        .Record(fields) => {
+            w.kind("Record")
+            w.fields(a, fields)
+        },
+        .RecordSet(fields) => {
+            w.kind("RecordSet")
+            w.fields(a, fields)
+        },
+        .Except { function, updates } => {
+            w.one(a, "Except", "function", function)
+            w.key("updates")
+            w.list(updates) { mut w, u => w.update(a, u) }
+        },
+        .ExceptAt => w.kind("ExceptAt"),
+        .Index { function, args } => {
+            w.one(a, "FunctionApplication", "function", function)
+            w.key("args")
+            w.refs(a, args)
+        },
+        .Bracket(args) => w.many(a, "Bracket", "args", args),
+        .FieldAccess { record, field } => {
+            w.one(a, "FieldAccess", "record", record)
+            w.key("field")
+            w.text(field)
+        },
+        .Product(factors) => w.many(a, "Product", "factors", factors),
+        .BoxAction { action, subscript } => {
+            w.one(a, "BoxAction", "action", action)
+            w.also(a, "subscript", subscript)
+        },
+        .AngleAction { action, subscript } => {
+            w.one(a, "AngleAction", "action", action)
+            w.also(a, "subscript", subscript)
+        },
+        .Fairness { strong, subscript, action } => {
+            w.one(a, if strong { "StrongFairness" } else { "WeakFairness" }, "subscript", subscript)
+            w.also(a, "action", action)
+        },
+        .Label { name, params, body } => {
+            w.word("Label", "name", name)
+            w.key("params")
+            w.texts(params)
+            w.also(a, "body", body)
+        },
+    }
+    w.close(a.location(e))
+}
+
+priv fn Writer.definitions(mut w: Writer, a: tla.Arena, items: Vec<tla.Definition>) {
+    w.list(items) { mut w, d =>
+        w.raw("{\"name\":")
+        w.text(d.name)
+        match d.head {
+            .Operator(params) => {
+                w.raw(",\"kind\":\"Operator\",\"params\":")
+                w.declarations(params)
+            },
+            .Function(bounds) => {
+                w.raw(",\"kind\":\"Function\",\"bounds\":")
+                w.bounds(a, bounds)
+            },
+        }
+        w.also(a, "body", d.body)
+        w.key("isLocal")
+        w.flag(d.is_local)
+        w.key("isRecursive")
+        w.flag(d.is_recursive)
+        w.close(d.location)
+    }
+}
+
+/// `{"name":"..",` when there is one, else `{`.
+priv fn Writer.named(mut w: Writer, name: Option<str>) {
+    w.raw("{")
+    if name is .Some(text) {
+        w.raw("\"name\":")
+        w.text(text)
+        w.raw(",")
+    }
+}
+
+priv fn Writer.instances(mut w: Writer, a: tla.Arena, items: Vec<tla.Instance>) {
+    w.list(items) { mut w, i =>
+        w.named(i.name)
+        if i.params.len() > 0 {
+            w.raw("\"params\":")
+            w.declarations(i.params)
+            w.raw(",")
+        }
+        w.raw("\"module\":")
+        w.text(i.module)
+        w.key("substitutions")
+        w.list(i.substitutions) { mut w, s =>
+            w.raw("{\"name\":")
+            w.text(s.name)
+            w.also(a, "expression", s.expression)
+            w.raw("}")
+        }
+        w.key("isLocal")
+        w.flag(i.is_local)
+        w.close(i.location)
+    }
+}
+
+pub fn Writer.module(mut w: Writer, a: tla.Arena, m: tla.Module) {
+    w.raw("{\"name\":")
+    w.text(m.name)
+    w.key("extends")
+    w.texts(m.extends)
+    w.key("constants")
+    w.declarations(m.constants)
+    w.key("variables")
+    w.declarations(m.variables)
+    w.key("definitions")
+    w.definitions(a, m.definitions)
+    if m.instances.len() > 0 {
+        w.key("instances")
+        w.instances(a, m.instances)
+    }
+    if m.recursive.len() > 0 {
+        w.key("recursive")
+        w.declarations(m.recursive)
+    }
+    if m.modules.len() > 0 {
+        w.key("modules")
+        w.list(m.modules) { mut w, inner => w.module(a, inner) }
+    }
+    w.key("assumptions")
+    w.list(m.assumptions) { mut w, s =>
+        w.named(s.name)
+        w.raw("\"expression\":")
+        w.expression(a, s.expression)
+        w.key("isAxiom")
+        w.flag(s.is_axiom)
+        w.close(s.location)
+    }
+    w.key("theorems")
+    w.list(m.theorems) { mut w, t =>
+        w.named(t.name)
+        w.raw("\"statement\":")
+        w.expression(a, t.statement)
+        w.close(t.location)
+    }
+    w.close(m.location)
+}
+
+priv fn Writer.value(mut w: Writer, v: tla.ConfigValue) {
+    match v {
+        .Number(value) => {
+            w.kind("Number")
+            w.raw(",\"value\":$value")
+        },
+        .Text(value) => w.word("String", "value", value),
+        .Boolean(value) => {
+            w.kind("Boolean")
+            w.key("value")
+            w.flag(value)
+        },
+        .ModelValue(name) => w.word("ModelValue", "name", name),
+        .Set(elements) => {
+            w.kind("Set")
+            w.key("elements")
+            w.values(elements)
+        },
+    }
+    w.raw("}")
+}
+
+priv fn Writer.values(mut w: Writer, items: Vec<tla.ConfigValue>) {
+    w.list(items) { mut w, v => w.value(v) }
+}
+
+priv fn Writer.optional(mut w: Writer, name: str, value: Option<str>) {
+    if value is .Some(text) {
+        w.key(name)
+        w.text(text)
+    }
+}
+
+priv fn Writer.listed(mut w: Writer, name: str, items: Vec<str>) {
+    w.key(name)
+    w.texts(items)
+}
+
+/// The fields in the order the Rust version writes them, each with a comma in front.
+priv fn Writer.config_fields(mut w: Writer, c: tla.Config) {
+    w.optional("init", c.init)
+    w.optional("next", c.next)
+    w.optional("specification", c.specification)
+    w.listed("invariants", c.invariants)
+    w.listed("properties", c.properties)
+    w.listed("constraints", c.constraints)
+    w.listed("actionConstraints", c.action_constraints)
+    w.key("constants")
+    w.list(c.constants) { mut w, k =>
+        w.raw("{\"name\":")
+        w.text(k.name)
+        w.key("value")
+        w.value(k.value)
+        if k.args is .Some(args) {
+            w.key("args")
+            w.values(args)
+        }
+        w.optional("module", k.module)
+        w.raw("}")
+    }
+    w.key("substitutions")
+    w.list(c.overrides) { mut w, o =>
+        w.raw("{\"name\":")
+        w.text(o.name)
+        w.key("target")
+        w.text(o.target)
+        w.optional("module", o.module)
+        w.raw("}")
+    }
+    w.listed("rawConstants", c.raw_constants)
+    w.key("checkDeadlock")
+    w.flag(c.check_deadlock)
+    w.optional("symmetry", c.symmetry)
+    w.optional("view", c.view_of)
+    w.optional("alias", c.alias)
+    w.listed("postconditions", c.postconditions)
+    w.listed("possible", c.possible)
+    w.optional("periodic", c.periodic)
+    w.optional("rlReward", c.reward)
+}
+
+pub fn Writer.config(mut w: Writer, c: tla.Config) {
+    let fields = Writer { out: std.bytes.Bytes.new() }
+    fields.config_fields(c)
+    w.raw("{")
+    w.out.push_bytes(fields.out.view_range(1, fields.out.len()))
+    w.raw("}")
+}

@@ -1,0 +1,322 @@
+/// A module and its configuration, as what has to be explored and checked.
+namespace tlc
+
+pub struct Model {
+    program: Program
+    heap: Heap
+    init: Vec<Ref>
+    /// The disjuncts of the next-state action, by the definitions they are in.
+    actions: Vec<Named>
+    invariants: Vec<Named>
+    /// Properties of the initial states.
+    openings: Vec<Named>
+    /// Properties `[][A]_v` of the steps, as `[A]_v`.
+    steps: Vec<Named>
+    constraints: Vec<Ref>
+    action_constraints: Vec<Ref>
+    assumptions: Vec<Ref>
+    check_deadlock: bool
+}
+
+priv fn bad(message: str) -> Fault { Fault { kind: "input", message: message.clone() } }
+
+/// Adds the standard module `name`; whether there is one.
+priv fn Resolver.extend(mut r: Resolver, name: str) -> bool {
+    match name {
+        "Naturals" => r.library.naturals = true,
+        "Integers" => {
+            r.library.naturals = true
+            r.library.integers = true
+        },
+        "Sequences" => r.library.sequences = true,
+        "FiniteSets" => r.library.finite_sets = true,
+        "TLC" => r.library.tlc = true,
+        _ => return false,
+    }
+    true
+}
+
+pub fn is_standard(name: str) -> bool {
+    match name {
+        "Naturals" | "Integers" | "Sequences" | "FiniteSets" | "TLC" => true,
+        _ => false,
+    }
+}
+
+/// The value of a constant in the configuration.
+priv fn Resolver.config_value(mut r: Resolver, v: tla.ConfigValue) -> Value fails { Fault } {
+    match v {
+        .Number(n) => {
+            if n < -2147483648 || n > 2147483647 { fail bad("Integer $n is out of range") }
+            Value.integer(n.to_i32())
+        },
+        .Text(s) => r.heap.text(s),
+        .Boolean(b) => Value.boolean(b),
+        .ModelValue(name) => r.heap.model(name),
+        .Set(items) => {
+            let found: Vec<Value> = []
+            for item in items { found.push(r.config_value(item)?) }
+            r.heap.set(found)?
+        },
+    }
+}
+
+priv struct Loader {
+    r: Resolver
+    seen: Vec<str>
+    assumptions: Vec<Ref>
+}
+
+/// Adds the module at `index` of `sources` and the modules it extends.
+priv fn Loader.include(mut l: Loader, sources: Vec<tla.Parsed<tla.Module>>, index: u64) fails { Fault } {
+    let a = sources[index].arena
+    let module = sources[index].root
+    l.seen.push(module.name.clone())
+    for name in module.extends {
+        if l.r.extend(name) || l.seen.contains(name) { continue }
+        let known = for i in 0..sources.len() {
+            if sources[i].root.name == name {
+                l.include(sources, i)?
+                break true
+            }
+        } else {
+            false
+        }
+        if !known { fail unsupported("EXTENDS $name") }
+    }
+    for i in module.instances {
+        let plain = i.name is .None && i.substitutions.len() == 0
+        if !plain || !l.r.extend(i.module) { fail unsupported("INSTANCE ${i.module}") }
+    }
+    if module.modules.len() > 0 { fail unsupported("A nested module") }
+    l.r.enter_module(module.name)
+    // A name can be used from its declaration on.
+    let variables: u64 = 0
+    let recursive: u64 = 0
+    for d in module.definitions {
+        while variables < module.variables.len()
+            && module.variables[variables].location.start < d.location.start
+        {
+            l.r.declare_variable(module.variables[variables].name)
+            variables += 1
+        }
+        while recursive < module.recursive.len()
+            && module.recursive[recursive].location.start < d.location.start
+        {
+            let _ = l.r.announce(module.recursive[recursive].name, module.recursive[recursive].arity)
+            recursive += 1
+        }
+        l.r.define(a, d)?
+    }
+    for i in variables..module.variables.len() { l.r.declare_variable(module.variables[i].name) }
+    for c in module.constants {
+        if !l.r.is_set_up(c.name) { fail bad("Constant ${c.name} has no value in the configuration") }
+    }
+    for e in module.assumptions { l.assumptions.push(l.r.resolve(a, e.expression)?) }
+    if index > 0 {
+        for d in module.definitions {
+            if d.is_local { l.r.forget(d.name) }
+        }
+    }
+}
+
+/// Whether the truth of `term` is that of a behavior, not of a state or a step.
+priv fn Program.is_temporal(p: Program, term: Ref) -> bool {
+    match p.term(term) {
+        .Always(_) | .Fairness | .Temporal(_) => true,
+        .Global(d) => p.is_temporal(p.definitions[d].body),
+        .Call { definition, .. } => p.definitions[definition].ready && p.is_temporal(p.definitions[definition].body),
+        .And(operands) | .Or(operands) => {
+            for o in operands {
+                if p.is_temporal(o) { return true }
+            }
+            false
+        },
+        .Unary { operand, .. } => p.is_temporal(operand),
+        .Binary { left, right, .. } => p.is_temporal(left) || p.is_temporal(right),
+        .Quantifier { body, .. } | .Let { body, .. } => p.is_temporal(body),
+        .If { consequent, alternative, .. } => p.is_temporal(consequent) || p.is_temporal(alternative),
+        _ => false,
+    }
+}
+
+/// Where definitions without parameters lead.
+priv fn Program.unfold(p: Program, term: Ref) -> Ref {
+    let at = term
+    while p.term(at) is .Global(d) { at = p.definitions[d].body }
+    at
+}
+
+priv fn Program.is_fairness(p: Program, term: Ref) -> bool {
+    match p.term(p.unfold(term)) {
+        .Fairness => true,
+        .Quantifier { forall, body, .. } => forall && p.is_fairness(body),
+        .And(operands) => {
+            for o in operands {
+                if !p.is_fairness(o) { return false }
+            }
+            true
+        },
+        _ => false,
+    }
+}
+
+/// Splits a specification into its initial predicate and its next-state action. Fairness rules
+/// out behaviors, not states, so it has no part in what is checked here.
+priv fn Model.specification(mut m: Model, term: Ref) fails { Fault } {
+    if !m.program.is_temporal(term) {
+        m.init.push(term)
+        return
+    }
+    if m.program.is_fairness(term) { return }
+    let at = m.program.unfold(term)
+    match m.program.term(at) {
+        .And(operands) => {
+            for o in operands.clone() { m.specification(o)? }
+        },
+        .Always(inner) => {
+            let .Box { action, .. } = m.program.term(m.program.unfold(inner)) else {
+                fail unsupported("A specification with [] of a state predicate")
+            }
+            if m.actions.len() > 0 { fail bad("The specification has several next-state actions") }
+            m.next("Next", action)
+        },
+        _ => fail unsupported("A specification that is not Init /\\ [][Next]_v and fairness"),
+    }
+}
+
+/// The disjuncts of an action.
+priv fn Model.next(mut m: Model, name: str, term: Ref) {
+    match m.program.term(term) {
+        .Or(operands) => {
+            for o in operands.clone() { m.next(name, o) }
+        },
+        .Global(d) => {
+            let inner = m.program.definitions[d].name.clone()
+            m.next(inner, m.program.definitions[d].body)
+        },
+        .Call { definition, .. } => {
+            m.actions.push(Named { name: m.program.definitions[definition].name.clone(), term })
+        },
+        _ => m.actions.push(Named { name: name.clone(), term }),
+    }
+}
+
+priv fn Model.property(mut m: Model, name: str, term: Ref) fails { Fault } {
+    if !m.program.is_temporal(term) {
+        m.openings.push(Named { name: name.clone(), term })
+        return
+    }
+    match m.program.term(m.program.unfold(term)) {
+        .And(operands) => {
+            for o in operands.clone() { m.property(name, o)? }
+        },
+        .Always(inner) => {
+            let body = m.program.unfold(inner)
+            if m.program.term(body) is .Box { .. } {
+                m.steps.push(Named { name: name.clone(), term: body })
+            } else if m.program.is_temporal(inner) {
+                fail unsupported("The temporal property $name")
+            } else {
+                m.invariants.push(Named { name: name.clone(), term: inner })
+            }
+        },
+        _ => fail unsupported("The temporal property $name"),
+    }
+}
+
+/// The model of the first of `sources`; the others are there to be extended.
+pub fn build(sources: Vec<tla.Parsed<tla.Module>>, config: tla.Config) -> Model fails { Fault } {
+    if config.symmetry is .Some(_) { fail unsupported("SYMMETRY") }
+    if config.view_of is .Some(_) { fail unsupported("VIEW") }
+    if config.alias is .Some(_) { fail unsupported("ALIAS") }
+    if config.postconditions.len() > 0 { fail unsupported("POSTCONDITION") }
+    if config.possible.len() > 0 || config.periodic is .Some(_) || config.reward is .Some(_) {
+        fail unsupported("_POSSIBLE, _PERIODIC and _RL_REWARD")
+    }
+    let l = Loader { r: Resolver.new(), seen: [], assumptions: [] }
+    for c in config.constants {
+        if c.args is .Some(_) { fail unsupported("A constant operator given by its values") }
+        if c.module is .Some(_) { fail unsupported("A constant of another module") }
+        let v = l.r.config_value(c.value)?
+        l.r.assign(c.name, v)
+    }
+    for o in config.overrides {
+        if o.module is .Some(_) { fail unsupported("A constant of another module") }
+        l.r.redirect(o.name, o.target)
+    }
+    l.reserve(sources, config)
+    l.include(sources, 0)?
+    l.finish(config)?
+}
+
+/// Announces the definitions that stand in for constants, which come after the uses of these.
+priv fn Loader.reserve(mut l: Loader, sources: Vec<tla.Parsed<tla.Module>>, config: tla.Config) {
+    for o in config.overrides {
+        for s in sources {
+            for d in s.root.definitions {
+                if d.name == o.target { let _ = l.r.announce(d.name, arity_of_head(d)) }
+            }
+        }
+    }
+}
+
+priv fn Loader.terms(mut l: Loader, names: Vec<str>) -> Vec<Named> fails { Fault } {
+    let found: Vec<Named> = []
+    for name in names { found.push(Named { name: name.clone(), term: l.r.global(name)? }) }
+    found
+}
+
+priv fn only_terms(names: Vec<Named>) -> Vec<Ref> {
+    let found: Vec<Ref> = []
+    for n in names { found.push(n.term) }
+    found
+}
+
+priv fn Loader.finish(move l: Loader, config: tla.Config) -> Model fails { Fault } {
+    for d in l.r.program.definitions {
+        // What is only announced, such as a recursive function's inner definition, may go unused.
+        if !d.ready && l.r.is_announced(d.name) { fail bad("Operator ${d.name} is declared and not defined") }
+    }
+    let invariants = l.terms(config.invariants)?
+    let properties = l.terms(config.properties)?
+    let constraints = only_terms(l.terms(config.constraints)?)
+    let action_constraints = only_terms(l.terms(config.action_constraints)?)
+    let init: Vec<Ref> = []
+    let next: Option<Ref> = .None
+    let specification: Option<Ref> = .None
+    if config.specification is .Some(name) {
+        if config.init is .Some(_) || config.next is .Some(_) {
+            fail bad("The configuration has both SPECIFICATION and INIT or NEXT")
+        }
+        specification = .Some(l.r.global(name)?)
+    } else {
+        let first = config.init ?? fail bad("The configuration has no INIT")
+        let step = config.next ?? fail bad("The configuration has no NEXT")
+        init.push(l.r.global(first)?)
+        next = .Some(l.r.global(step)?)
+    }
+    let assumptions = l.assumptions.clone()
+    let Loader { r, .. } = l
+    let Resolver { program, heap, .. } = r
+    let m = Model {
+        program,
+        heap,
+        init,
+        actions: [],
+        invariants,
+        openings: [],
+        steps: [],
+        constraints,
+        action_constraints,
+        assumptions,
+        check_deadlock: config.check_deadlock,
+    }
+    if next is .Some(term) { m.next("Next", term) }
+    if specification is .Some(term) {
+        m.specification(term)?
+        if m.actions.len() == 0 { fail unsupported("A specification without a next-state action") }
+    }
+    for named in properties { m.property(named.name, named.term)? }
+    m
+}

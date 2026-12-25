@@ -1,0 +1,5 @@
+Package {
+    name: "tla"
+    entry: "tla.main"
+    deps: [Dep { name: "jsonl", caps: [.Stdio] }]
+}

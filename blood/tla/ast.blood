@@ -1,0 +1,327 @@
+/// The syntax tree of TLA+ modules.
+///
+/// Expressions live in an arena and refer to each other by `Ref`. The names of one bound share
+/// their set this way: `\E x, y \in S` has two bounds with one handle.
+namespace tla
+
+/// Bytes `start..end` of the source; the column counts UTF-16 units, with tabs every 8.
+@derive(Copy, Eq, Show)
+pub struct Location {
+    start: u64 = 0
+    end: u64 = 0
+    line: u64 = 1
+    column: u64 = 1
+}
+
+/// Why a source was refused. `kind` is `syntax` or `unsupported`; the texts are those of the Rust
+/// version, except for what only this version refuses.
+@derive(Eq, Show)
+pub struct Error {
+    kind: str
+    message: str
+    location: Location
+}
+
+/// Bound on the nesting of expressions, of modules and of configuration values.
+pub const MAX_NESTING: u64 = 64
+
+@derive(Copy, Eq)
+pub struct Ref { at: u64 }
+
+/// An operator, constant or variable with the number of arguments it takes.
+pub struct Declaration {
+    name: str
+    arity: u64
+    location: Location
+}
+
+pub enum Pattern {
+    Name(str)
+    Tuple(Vec<str>)
+}
+
+pub struct Bound {
+    pattern: Pattern
+    set: Ref
+}
+
+@derive(Copy)
+pub struct Arm {
+    condition: Ref
+    body: Ref
+}
+
+pub struct Field {
+    name: str
+    value: Ref
+    location: Location
+}
+
+pub enum Step {
+    Field(str)
+    Index(Vec<Ref>)
+}
+
+pub struct Update {
+    path: Vec<Step>
+    value: Ref
+}
+
+/// How `Op!<<` and its kin name a part of a definition.
+pub enum Selector {
+    Name { name: str, args: Vec<Ref> }
+    Index(u64)
+    Left
+    Right
+    Arguments(Vec<Ref>)
+    Body
+    Bound
+}
+
+pub enum Head {
+    Operator(Vec<Declaration>)
+    Function(Vec<Bound>)
+}
+
+pub struct Definition {
+    name: str
+    head: Head
+    body: Ref
+    is_local: bool
+    is_recursive: bool
+    location: Location
+}
+
+pub struct Substitution {
+    name: str
+    expression: Ref
+}
+
+pub struct Instance {
+    name: Option<str>
+    params: Vec<Declaration>
+    module: str
+    substitutions: Vec<Substitution>
+    is_local: bool
+    location: Location
+}
+
+/// The definitions of a `LET`.
+pub struct Scope {
+    definitions: Vec<Definition> = []
+    instances: Vec<Instance> = []
+    recursive: Vec<Declaration> = []
+}
+
+pub enum Node {
+    Number(u64)
+    /// A numeral past 2^53 - 1, as it was written.
+    Integer(str)
+    Decimal(str)
+    Text(str)
+    Identifier(str)
+    Apply { operator: str, args: Vec<Ref> }
+    Lambda { params: Vec<Declaration>, body: Ref }
+    Selection { expression: Ref, selectors: Vec<Selector> }
+    And { operands: Vec<Ref>, bulleted: bool }
+    Or { operands: Vec<Ref>, bulleted: bool }
+    Prime(Ref)
+    Unchanged(Ref)
+    Enabled(Ref)
+    Always(Ref)
+    Eventually(Ref)
+    If { condition: Ref, consequent: Ref, alternative: Ref }
+    Case { arms: Vec<Arm>, other: Option<Ref> }
+    Let { scope: Scope, body: Ref }
+    Forall { bounds: Vec<Bound>, body: Ref }
+    Exists { bounds: Vec<Bound>, body: Ref }
+    Unbounded { forall: bool, names: Vec<str>, temporal: bool, body: Ref }
+    Choose { pattern: Pattern, set: Option<Ref>, body: Ref }
+    Enumeration(Vec<Ref>)
+    Filter { bound: Bound, predicate: Ref }
+    Map { expression: Ref, bounds: Vec<Bound> }
+    Tuple(Vec<Ref>)
+    Function { bounds: Vec<Bound>, body: Ref }
+    FunctionSet { domain: Ref, range: Ref }
+    Record(Vec<Field>)
+    RecordSet(Vec<Field>)
+    Except { function: Ref, updates: Vec<Update> }
+    ExceptAt
+    Index { function: Ref, args: Vec<Ref> }
+    Bracket(Vec<Ref>)
+    FieldAccess { record: Ref, field: str }
+    Product(Vec<Ref>)
+    BoxAction { action: Ref, subscript: Ref }
+    AngleAction { action: Ref, subscript: Ref }
+    Fairness { strong: bool, subscript: Ref, action: Ref }
+    Label { name: str, params: Vec<str>, body: Ref }
+}
+
+pub struct Assumption {
+    name: Option<str>
+    expression: Ref
+    is_axiom: bool
+    location: Location
+}
+
+pub struct Theorem {
+    name: Option<str>
+    statement: Ref
+    location: Location
+}
+
+pub struct Module {
+    name: str
+    extends: Vec<str> = []
+    constants: Vec<Declaration> = []
+    variables: Vec<Declaration> = []
+    definitions: Vec<Definition> = []
+    instances: Vec<Instance> = []
+    recursive: Vec<Declaration> = []
+    modules: Vec<Module> = []
+    assumptions: Vec<Assumption> = []
+    theorems: Vec<Theorem> = []
+    location: Location
+}
+
+priv struct Entry {
+    node: Node
+    location: Location
+    /// Levels of the tree below and including this node.
+    height: u64
+}
+
+pub struct Arena {
+    priv entries: Vec<Entry>
+}
+
+pub fn Arena.new() -> Arena { Arena { entries: [] } }
+
+pub fn Arena.node(a: Arena, r: Ref) -> view Node { a.entries[r.at].node }
+
+pub fn Arena.location(a: Arena, r: Ref) -> Location { a.entries[r.at].location }
+
+pub fn Arena.height(a: Arena, r: Ref) -> u64 { a.entries[r.at].height }
+
+pub fn Arena.add(mut a: Arena, location: Location, move node: Node) -> Ref {
+    let height = a.above(node)
+    a.entries.push(Entry { node, location, height })
+    Ref { at: a.entries.len() - 1 }
+}
+
+/// Puts another node in the place of `r`, which nothing above may refer to yet.
+pub fn Arena.replace(mut a: Arena, r: Ref, location: Location, move node: Node) {
+    let height = a.above(node)
+    a.entries[r.at] = Entry { node, location, height }
+}
+
+/// Adds the operand `last` to the `And`, `Or` or `Product` at `r`.
+pub fn Arena.extend(mut a: Arena, r: Ref, location: Location, last: Ref) {
+    let height = std.num.max(a.height(r), a.height(last) + 1)
+    a.entries[r.at].height = height
+    a.entries[r.at].location = location
+    // A payload cannot be changed where it lies: take the node out, and put it back longer.
+    let node = std.mem.replace(mut a.entries[r.at].node, .ExceptAt)
+    a.entries[r.at].node = match move node {
+        .And { operands, bulleted } => {
+            operands.push(last)
+            .And { operands, bulleted }
+        },
+        .Or { operands, bulleted } => {
+            operands.push(last)
+            .Or { operands, bulleted }
+        },
+        .Product(factors) => {
+            factors.push(last)
+            .Product(factors)
+        },
+        other => other,
+    }
+}
+
+priv fn Arena.highest(a: Arena, refs: Vec<Ref>) -> u64 {
+    let height: u64 = 0
+    for r in refs { height = std.num.max(height, a.height(r)) }
+    height
+}
+
+priv fn Arena.highest_set(a: Arena, bounds: Vec<Bound>) -> u64 {
+    let height: u64 = 0
+    for b in bounds { height = std.num.max(height, a.height(b.set)) }
+    height
+}
+
+priv fn Arena.highest_field(a: Arena, fields: Vec<Field>) -> u64 {
+    let height: u64 = 0
+    for f in fields { height = std.num.max(height, a.height(f.value)) }
+    height
+}
+
+priv fn Arena.highest_definition(a: Arena, scope: Scope) -> u64 {
+    let height: u64 = 0
+    for d in scope.definitions {
+        height = std.num.max(height, a.height(d.body))
+        if d.head is .Function(bounds) { height = std.num.max(height, a.highest_set(bounds)) }
+    }
+    for i in scope.instances {
+        for s in i.substitutions { height = std.num.max(height, a.height(s.expression)) }
+    }
+    height
+}
+
+/// The height of a node over the nodes it refers to.
+priv fn Arena.above(a: Arena, node: Node) -> u64 {
+    let below = match node {
+        .Number(_) | .Integer(_) | .Decimal(_) | .Text(_) | .Identifier(_) | .ExceptAt => 0,
+        .Prime(e) | .Unchanged(e) | .Enabled(e) | .Always(e) | .Eventually(e) => a.height(e),
+        .Apply { args, .. } => a.highest(args),
+        .Enumeration(args) | .Tuple(args) | .Bracket(args) | .Product(args) => a.highest(args),
+        .And { operands, .. } | .Or { operands, .. } => a.highest(operands),
+        .Lambda { body, .. } | .Unbounded { body, .. } | .Label { body, .. } => a.height(body),
+        .Selection { expression, selectors } => {
+            let height = a.height(expression)
+            for s in selectors {
+                if s is .Name { args, .. } { height = std.num.max(height, a.highest(args)) }
+                if s is .Arguments(args) { height = std.num.max(height, a.highest(args)) }
+            }
+            height
+        },
+        .If { condition, consequent, alternative } => {
+            std.num.max(a.height(condition), std.num.max(a.height(consequent), a.height(alternative)))
+        },
+        .Case { arms, other } => {
+            let height = if other is .Some(e) { a.height(e) } else { 0 }
+            for arm in arms {
+                height = std.num.max(height, std.num.max(a.height(arm.condition), a.height(arm.body)))
+            }
+            height
+        },
+        .Let { scope, body } => std.num.max(a.height(body), a.highest_definition(scope)),
+        .Forall { bounds, body } | .Exists { bounds, body } | .Function { bounds, body } => {
+            std.num.max(a.highest_set(bounds), a.height(body))
+        },
+        .Map { expression, bounds } => std.num.max(a.highest_set(bounds), a.height(expression)),
+        .Choose { set, body, .. } => {
+            std.num.max(a.height(body), if set is .Some(e) { a.height(e) } else { 0 })
+        },
+        .Filter { bound, predicate } => std.num.max(a.height(bound.set), a.height(predicate)),
+        .FunctionSet { domain, range } => std.num.max(a.height(domain), a.height(range)),
+        .Record(fields) | .RecordSet(fields) => a.highest_field(fields),
+        .Except { function, updates } => {
+            let height = a.height(function)
+            for u in updates {
+                height = std.num.max(height, a.height(u.value))
+                for step in u.path {
+                    if step is .Index(args) { height = std.num.max(height, a.highest(args)) }
+                }
+            }
+            height
+        },
+        .Index { function, args } => std.num.max(a.height(function), a.highest(args)),
+        .FieldAccess { record, .. } => a.height(record),
+        .BoxAction { action, subscript }
+        | .AngleAction { action, subscript }
+        | .Fairness { action, subscript, .. } => std.num.max(a.height(action), a.height(subscript)),
+    }
+    below + 1
+}

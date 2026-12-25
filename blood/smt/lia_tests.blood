@@ -1,0 +1,68 @@
+namespace smt.lia
+
+priv fn row(terms: Vec<(u64, i64)>, bound: i64) -> smt.formula.Inequality {
+    let products: Vec<smt.formula.Product> = []
+    for (slot, factor) in terms {
+        products.push(smt.formula.Product { slot, factor: .Small(factor) })
+    }
+    smt.formula.Inequality { terms: products, bound: .Small(bound) }
+}
+
+priv fn satisfied(rows: Vec<smt.formula.Inequality>, values: Vec<(u64, smt.num.Num)>) -> bool {
+    for r in rows {
+        let sum = smt.num.Num.Small(0)
+        for t in r.terms {
+            for (slot, value) in values {
+                if slot == t.slot { sum = sum.add(value.mul(t.factor)) }
+            }
+        }
+        if sum > r.bound { return false }
+    }
+    true
+}
+
+test "an integer point behind a rational one" {
+    // 2x + 2y >= 3, x + y <= 2, x - y <= 0, y - x <= 0 holds at x = y = 1 only.
+    let rows: Vec<smt.formula.Inequality> = [row([(1, -2), (2, -2)], -3), row([(1, 1), (2, 1)], 2), row([(1, 1), (2, -1)], 0), row([(1, -1), (2, 1)], 0)]
+    let stats = smt.Stats { limit: 10_000 }
+    let .Sat(values) = solve(rows, mut stats)? else { fail std.NotFound {} }
+    assert satisfied(rows, values)
+}
+
+test "a conflict names the rows of every branch" {
+    // 2x = 1 has a rational solution only; the third row takes no part.
+    let rows: Vec<smt.formula.Inequality> = [row([(1, 2)], 1), row([(1, -2)], -1), row([(2, 1)], 5)]
+    let stats = smt.Stats { limit: 10_000 }
+    let .Conflict(names) = solve(rows, mut stats)? else { fail std.NotFound {} }
+    assert names == [0, 1]
+}
+
+test "small random systems against enumeration" (seed: u64) {
+    let state = seed * 104_729 + 3
+    for _ in 0..40 {
+        let rows: Vec<smt.formula.Inequality> = []
+        for slot in 1u64..3 {
+            rows.push(row([(slot, 1)], 4))
+            rows.push(row([(slot, -1)], 4))
+        }
+        for _ in 0..3 {
+            let draw: Vec<i64> = []
+            for _ in 0..3 {
+                state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407)
+                draw.push(((state >> 33) % 13).to_i64() - 6)
+            }
+            rows.push(row([(1, draw[0]), (2, draw[1])], draw[2]))
+        }
+        let some = false
+        for x in -4i64..5 {
+            for y in -4i64..5 {
+                some = some || satisfied(rows, [(1, smt.num.Num.Small(x)), (2, smt.num.Num.Small(y))])
+            }
+        }
+        let stats = smt.Stats { limit: 100_000 }
+        match solve(rows, mut stats)? {
+            .Sat(values) => { assert satisfied(rows, values) },
+            .Conflict(_) => { assert !some },
+        }
+    }
+}

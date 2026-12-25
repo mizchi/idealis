@@ -1,0 +1,79 @@
+namespace tlc
+
+priv fn next(mut state: u64, below: u64) -> u64 {
+    state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407)
+    (state >> 33) % below
+}
+
+/// A value of integers, and of sets and sequences of such, `depth` deep at most.
+priv fn draw(mut h: Heap, mut state: u64, depth: u64) -> Value fails { Fault } {
+    let kind = if depth == 0 { 0 } else { next(mut state, 3) }
+    if kind == 0 { return Value.integer(next(mut state, 5).to_i32() - 2) }
+    let items: Vec<Value> = []
+    for _ in 0..next(mut state, 4) { items.push(draw(mut h, mut state, 0)?) }
+    if depth > 1 {
+        items = []
+        // Members of one kind can be compared.
+        for _ in 0..next(mut state, 4) {
+            let inner: Vec<Value> = []
+            for _ in 0..next(mut state, 3) { inner.push(draw(mut h, mut state, 0)?) }
+            items.push(h.set(inner)?)
+        }
+    }
+    if kind == 1 { h.set(items)? } else { h.sequence(items) }
+}
+
+test "sets do not keep the order or the number of what they are made of" {
+    let h = Heap.new()
+    let (one, two): (Value, Value) = (Value.integer(1), Value.integer(2))
+    let a = h.set([one, two, one])?
+    let b = h.set([two, one])?
+    assert a == b
+    assert h.size(a) == 2
+    assert h.contains(a, one)?
+    assert !h.contains(a, Value.integer(3))?
+    assert h.set([])? == h.empty()
+}
+
+test "a function on 1..n is a sequence" {
+    let h = Heap.new()
+    let domain = h.interval(1, 3)?
+    let items: Vec<Value> = [Value.integer(7), Value.integer(8), Value.integer(9)]
+    let f = h.function(domain, items)
+    assert f == h.sequence(items)
+    assert h.domain(f)? == domain
+    assert h.find(f, Value.integer(2)) == .Some(1)
+    assert h.find(f, Value.integer(4)) == .None
+}
+
+test "the order of values is total, and equal values are one value" (seed: u64) {
+    let state = seed * 7919 + 1
+    for _ in 0..200 {
+        let h = Heap.new()
+        let a = draw(mut h, mut state, 2)?
+        let b = draw(mut h, mut state, 2)?
+        let c = draw(mut h, mut state, 2)?
+        assert (h.compare(a, b) == .Equal) == (a == b)
+        assert (h.compare(a, b) == .Less) == (h.compare(b, a) == .Greater)
+        if h.compare(a, b) != .Greater && h.compare(b, c) != .Greater {
+            assert h.compare(a, c) != .Greater
+        }
+    }
+}
+
+test "strings are in the order of their UTF-16 units" {
+    let h = Heap.new()
+    let high = h.text("\u{1F600}")
+    let private = h.text("\u{E000}")
+    assert h.compare(high, private) == .Less
+    assert h.compare(h.text("a"), h.text("ab")) == .Less
+}
+
+test "values of different kinds are not equal but incomparable" {
+    let h = Heap.new()
+    let text = h.text("1")
+    let model = h.model("m")
+    assert (try h.equal(Value.integer(1), text)) is .Err(_)
+    assert !h.equal(Value.integer(1), model)?
+    assert (try h.set([Value.integer(1), text])) is .Err(_)
+}

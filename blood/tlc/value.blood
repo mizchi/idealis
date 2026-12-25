@@ -1,0 +1,380 @@
+/// TLA+ values, kept once each in one heap.
+///
+/// A value is a `u64`: a tag in the low bits, and above it the integer or the place in the heap.
+/// Sets and functions with the same members are stored once, so values are equal exactly when
+/// their handles are, and a handle is free to copy.
+namespace tlc
+
+/// Why a model could not be checked. `kind` is `unsupported`, `evaluation`, `budget` or `input`.
+@derive(Eq, Show)
+pub struct Fault {
+    kind: str
+    message: str
+}
+
+pub fn unsupported(message: str) -> Fault { Fault { kind: "unsupported", message: message.clone() } }
+
+pub fn wrong(message: str) -> Fault { Fault { kind: "evaluation", message: message.clone() } }
+
+@derive(Copy, Eq, Hash)
+pub struct Value { priv bits: u64 }
+
+// The tags are in the order that values of different kinds have.
+const ABSENT: u64 = 0
+const MODEL: u64 = 1
+const BOOLEAN: u64 = 2
+const INTEGER: u64 = 3
+const TEXT: u64 = 4
+const SET: u64 = 5
+const FUNCTION: u64 = 6
+
+/// No value: a variable that has not been assigned.
+pub const NONE: Value = Value { bits: ABSENT }
+pub const FALSE: Value = Value { bits: BOOLEAN }
+pub const TRUE: Value = Value { bits: BOOLEAN | 8 }
+
+priv fn Value.of(tag: u64, payload: u64) -> Value { Value { bits: (payload << 3) | tag } }
+
+priv fn Value.tag(v: Value) -> u64 { v.bits & 7 }
+
+priv fn Value.payload(v: Value) -> u64 { v.bits >> 3 }
+
+pub fn Value.boolean(b: bool) -> Value { if b { TRUE } else { FALSE } }
+
+pub fn Value.integer(n: i32) -> Value { Value.of(INTEGER, n.to_u32().to_u64()) }
+
+pub fn Value.is_none(v: Value) -> bool { v == NONE }
+
+pub fn Value.is_set(v: Value) -> bool { v.tag() == SET }
+
+pub fn Value.is_function(v: Value) -> bool { v.tag() == FUNCTION }
+
+pub fn Value.is_text(v: Value) -> bool { v.tag() == TEXT }
+
+pub fn Value.is_integer(v: Value) -> bool { v.tag() == INTEGER }
+
+pub fn Value.is_model(v: Value) -> bool { v.tag() == MODEL }
+
+pub fn Value.as_bool(v: Value) -> bool fails { Fault } {
+    if v.tag() != BOOLEAN { fail wrong("Expected a boolean") }
+    v == TRUE
+}
+
+pub fn Value.as_int(v: Value) -> i32 fails { Fault } {
+    if v.tag() != INTEGER { fail wrong("Expected an integer") }
+    v.payload().to_u32().to_i32()
+}
+
+/// A set has its members in order. A function has its results in the order of its domain, a set;
+/// the domain of a sequence, `1..n`, is left as `NONE`.
+@derive(Copy)
+priv struct Node {
+    from: u64
+    len: u64
+    domain: Value
+    hash: u64
+    /// How many sets and functions are inside each other here, with this one.
+    height: u64
+}
+
+/// How deep a value may nest.
+priv const MAX_HEIGHT: u64 = 4000
+
+pub struct Heap {
+    priv cells: Vec<Value>
+    priv nodes: Vec<Node>
+    /// One more than the place in `nodes`, or 0; a power of two of them.
+    priv slots: Vec<u64>
+    priv texts: Vec<str>
+    priv names: Map<str, u64>
+    /// The greatest height of a value.
+    priv height: u64
+}
+
+pub fn Heap.new() -> Heap {
+    Heap { cells: [], nodes: [], slots: Vec.filled(1024, 0), texts: [], names: Map.new(), height: 0 }
+}
+
+/// Whether a value nests so deep that comparing or printing it, which follow it down on the native
+/// stack, could end that stack.
+pub fn Heap.is_too_high(h: Heap) -> bool { h.height > MAX_HEIGHT }
+
+priv fn Heap.height_of(h: Heap, v: Value) -> u64 {
+    if v.is_set() || v.is_function() { h.nodes[v.payload()].height } else { 0 }
+}
+
+/// The number of sets and functions stored.
+pub fn Heap.len(h: Heap) -> u64 { h.nodes.len() }
+
+priv fn Heap.name(mut h: Heap, s: str) -> u64 {
+    if h.names.get_view_str(s) is .Some(at) { return at.to_owned() }
+    let at = h.texts.len()
+    h.texts.push(s.clone())
+    h.names.insert(s.clone(), at)
+    at
+}
+
+pub fn Heap.text(mut h: Heap, s: str) -> Value { Value.of(TEXT, h.name(s)) }
+
+pub fn Heap.model(mut h: Heap, s: str) -> Value { Value.of(MODEL, h.name(s)) }
+
+/// The characters of a string or the name of a model value.
+pub fn Heap.str_of(h: Heap, v: Value) -> view str { h.texts[v.payload()] }
+
+pub fn mix(hash: u64, x: u64) -> u64 {
+    let h = (hash ^ x).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+    h ^ (h >> 32)
+}
+
+priv fn Heap.intern(mut h: Heap, tag: u64, domain: Value, items: [Value]) -> Value {
+    let hash = mix(tag, domain.bits)
+    for v in items { hash = mix(hash, v.bits) }
+    // A set and a function never share a node: their hashes start apart, and the domain of a set
+    // is itself no value a function can have as its domain.
+    let mark = if tag == SET { TRUE } else { domain }
+    let mask = h.slots.len() - 1
+    let at = hash & mask
+    while h.slots[at] != 0 {
+        let index = h.slots[at] - 1
+        let n = h.nodes[index]
+        if n.hash == hash && n.len == items.len() && n.domain == mark {
+            let same = for i in 0..n.len {
+                if h.cells[n.from + i] != items[i] { break false }
+            } else {
+                true
+            }
+            if same { return Value.of(tag, index) }
+        }
+        at = (at + 1) & mask
+    }
+    let from = h.cells.len()
+    let height = if tag == SET { 0 } else { h.height_of(domain) }
+    for v in items {
+        h.cells.push(v)
+        height = std.num.max(height, h.height_of(v))
+    }
+    height += 1
+    h.height = std.num.max(h.height, height)
+    h.nodes.push(Node { from, len: items.len(), domain: mark, hash, height })
+    h.slots[at] = h.nodes.len()
+    if h.nodes.len() * 2 > h.slots.len() { h.grow() }
+    Value.of(tag, h.nodes.len() - 1)
+}
+
+priv fn Heap.grow(mut h: Heap) {
+    let slots: Vec<u64> = Vec.filled(h.slots.len() * 2, 0)
+    let mask = slots.len() - 1
+    for i in 0..h.nodes.len() {
+        let at = h.nodes[i].hash & mask
+        while slots[at] != 0 { at = (at + 1) & mask }
+        slots[at] = i + 1
+    }
+    h.slots = slots
+}
+
+/// The number of members of a set, or of arguments of a function.
+pub fn Heap.size(h: Heap, v: Value) -> u64 { h.nodes[v.payload()].len }
+
+/// Member `i` of a set, or the result for argument `i` of a function.
+pub fn Heap.item(h: Heap, v: Value, i: u64) -> Value { h.cells[h.nodes[v.payload()].from + i] }
+
+pub fn Heap.items(h: Heap, v: Value) -> [Value] {
+    let n = h.nodes[v.payload()]
+    h.cells.view_of()[n.from..n.from + n.len]
+}
+
+/// The members of a set, or the results of a function, as a list of its own.
+pub fn Heap.list(h: Heap, v: Value) -> Vec<Value> {
+    let list = Vec.with_capacity<Value>(h.size(v))
+    for x in h.items(v) { list.push(x) }
+    list
+}
+
+/// Argument `i` of a function.
+pub fn Heap.key(h: Heap, f: Value, i: u64) -> Value {
+    let domain = h.nodes[f.payload()].domain
+    if domain.is_none() { Value.integer((i + 1).to_i32()) } else { h.item(domain, i) }
+}
+
+pub fn Heap.is_sequence(h: Heap, v: Value) -> bool {
+    v.is_function() && h.nodes[v.payload()].domain.is_none()
+}
+
+/// Whether every argument of a function, which has some, is a string.
+pub fn Heap.is_record(h: Heap, f: Value) -> bool {
+    for i in 0..h.size(f) {
+        if !h.key(f, i).is_text() { return false }
+    }
+    h.size(f) > 0
+}
+
+/// The total order that sets are kept in: by kind, integers by value, strings by their UTF-16
+/// units, sets and functions by size and then member by member.
+pub fn Heap.compare(h: Heap, a: Value, b: Value) -> Ordering {
+    if a == b { return .Equal }
+    let tag = a.tag()
+    if tag != b.tag() { return tag.cmp(b.tag()) }
+    if tag == INTEGER { return a.payload().to_u32().to_i32().cmp(b.payload().to_u32().to_i32()) }
+    if tag == TEXT { return compare_utf16(h.str_of(a), h.str_of(b)) }
+    if tag == MODEL { return h.str_of(a).cmp(h.str_of(b)) }
+    if tag != SET && tag != FUNCTION { return a.bits.cmp(b.bits) }
+    let len = h.size(a)
+    let sizes = len.cmp(h.size(b))
+    if sizes != .Equal { return sizes }
+    let same_keys = tag == SET || h.nodes[a.payload()].domain == h.nodes[b.payload()].domain
+    for i in 0..len {
+        if !same_keys {
+            let keys = h.compare(h.key(a, i), h.key(b, i))
+            if keys != .Equal { return keys }
+        }
+        let items = h.compare(h.item(a, i), h.item(b, i))
+        if items != .Equal { return items }
+    }
+    .Equal
+}
+
+/// UTF-16 puts the characters past U+FFFF, which start with a surrogate, before U+E000.
+priv fn compare_utf16(a: str, b: str) -> Ordering {
+    let x: [u8] = a
+    let y: [u8] = b
+    for i in 0..std.num.min(x.len(), y.len()) {
+        if x[i] == y[i] { continue }
+        if x[i] >= 0xF0 && (y[i] == 0xEE || y[i] == 0xEF) { return .Less }
+        if y[i] >= 0xF0 && (x[i] == 0xEE || x[i] == 0xEF) { return .Greater }
+        return x[i].cmp(y[i])
+    }
+    x.len().cmp(y.len())
+}
+
+/// The letter of a typed model value `a_name`, or 0.
+priv fn Heap.kind_of_model(h: Heap, v: Value) -> u8 {
+    if v.tag() != MODEL { return 0 }
+    let b: [u8] = h.str_of(v)
+    if b.len() > 2 && b[1] == '_' { b[0] } else { 0 }
+}
+
+/// Whether `v` is a model value without a type, which is in no set of other values. One with a type
+/// cannot be looked for in such a set.
+pub fn Heap.is_plain_model(h: Heap, v: Value) -> bool fails { Fault } {
+    if h.kind_of_model(v) != 0 { fail wrong("Incomparable typed model values") }
+    v.is_model()
+}
+
+/// Whether two values are equal. Values of different kinds are not comparable, wherever the
+/// comparison meets them first; a model value differs from every other value.
+pub fn Heap.equal(h: Heap, a: Value, b: Value) -> bool fails { Fault } {
+    if a == b { return true }
+    let tag = a.tag()
+    if tag == MODEL || b.tag() == MODEL {
+        let left = h.kind_of_model(a)
+        let right = h.kind_of_model(b)
+        let mismatch = (left != 0 && (b.tag() != MODEL || (right != 0 && left != right)))
+            || (right != 0 && tag != MODEL)
+        if mismatch { fail wrong("Incomparable typed model values") }
+        return false
+    }
+    if tag != b.tag() { fail wrong("Incomparable TLA values") }
+    if (tag != SET && tag != FUNCTION) || h.size(a) != h.size(b) { return false }
+    let same_keys = tag == SET || h.nodes[a.payload()].domain == h.nodes[b.payload()].domain
+    for i in 0..h.size(a) {
+        if !same_keys && !h.equal(h.key(a, i), h.key(b, i))? { return false }
+        if !h.equal(h.item(a, i), h.item(b, i))? { return false }
+    }
+    true
+}
+
+/// The set of `items`, which may repeat and come in any order.
+pub fn Heap.set(mut h: Heap, move items: Vec<Value>) -> Value fails { Fault } {
+    let sorted = for i in 1..std.num.max(items.len(), 1) {
+        if h.compare(items[i - 1], items[i]) != .Less { break false }
+    } else {
+        true
+    }
+    if !sorted {
+        items.sort_by { a, b => h.compare(a, b) }
+        items.dedup()
+    }
+    for i in 1..std.num.max(items.len(), 1) { let _ = h.equal(items[i - 1], items[i])? }
+    h.intern(SET, NONE, items)
+}
+
+pub fn Heap.empty(mut h: Heap) -> Value { h.intern(SET, NONE, []) }
+
+/// The set `low..high`.
+pub fn Heap.interval(mut h: Heap, low: i32, high: i32) -> Value fails { Fault } {
+    let items: Vec<Value> = []
+    if low <= high {
+        let len = high.to_i64() - low.to_i64() + 1
+        if len > 1_000_000 { fail Fault { kind: "budget", message: "An interval has over 1000000 members" } }
+        for n in low..high { items.push(Value.integer(n)) }
+        items.push(Value.integer(high))
+    }
+    h.intern(SET, NONE, items)
+}
+
+pub fn Heap.contains(h: Heap, set: Value, v: Value) -> bool fails { Fault } {
+    let low: u64 = 0
+    let high = h.size(set)
+    while low < high {
+        let middle = low + (high - low) / 2
+        let x = h.item(set, middle)
+        if h.equal(v, x)? { return true }
+        if h.compare(v, x) == .Less { high = middle } else { low = middle + 1 }
+    }
+    false
+}
+
+pub fn Heap.sequence(mut h: Heap, items: [Value]) -> Value { h.intern(FUNCTION, NONE, items) }
+
+/// The function from the members of the set `domain`, in order, to `results`.
+pub fn Heap.function(mut h: Heap, domain: Value, results: [Value]) -> Value {
+    let len = h.size(domain)
+    let from_one = len == 0
+        || (h.item(domain, 0) == Value.integer(1) && h.item(domain, len - 1) == Value.integer(len.to_i32()))
+    h.intern(FUNCTION, if from_one { NONE } else { domain }, results)
+}
+
+pub fn Heap.domain(mut h: Heap, f: Value) -> Value fails { Fault } {
+    let n = h.nodes[f.payload()]
+    if !n.domain.is_none() { return n.domain }
+    if n.len == 0 { return h.empty() }
+    h.interval(1, n.len.to_i32())?
+}
+
+/// The place of `key` among the arguments of `f`. Like TLC, an argument of another kind is only
+/// outside the domain.
+pub fn Heap.find(h: Heap, f: Value, key: Value) -> Option<u64> {
+    let n = h.nodes[f.payload()]
+    if n.domain.is_none() {
+        if !key.is_integer() { return .None }
+        let i = key.payload().to_u32().to_i32()
+        return if i >= 1 && i.to_i64().to_u64() <= n.len { .Some(i.to_i64().to_u64() - 1) } else { .None }
+    }
+    let low: u64 = 0
+    let high = n.len
+    while low < high {
+        let middle = low + (high - low) / 2
+        let order = h.compare(key, h.item(n.domain, middle))
+        if order == .Equal { return .Some(middle) }
+        if order == .Less { high = middle } else { low = middle + 1 }
+    }
+    .None
+}
+
+/// `f` with the result for argument `i` changed to `v`.
+pub fn Heap.updated(mut h: Heap, f: Value, i: u64, v: Value) -> Value {
+    let results = h.list(f)
+    results[i] = v
+    h.intern(FUNCTION, h.nodes[f.payload()].domain, results)
+}
+
+/// Whether `v` is or holds a string.
+pub fn Heap.has_text(h: Heap, v: Value) -> bool {
+    if v.is_text() { return true }
+    if !v.is_set() && !v.is_function() { return false }
+    if v.is_function() && !h.is_sequence(v) && h.has_text(h.nodes[v.payload()].domain) { return true }
+    for x in h.items(v) {
+        if h.has_text(x) { return true }
+    }
+    false
+}

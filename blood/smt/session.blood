@@ -1,0 +1,228 @@
+/// An assertion context with scopes. It answers as if its accumulated commands had been compiled
+/// from scratch, while an `assert` compiles only the new expression, and the earlier assertions
+/// that name a symbol the new one fixed to a constant.
+namespace smt
+
+priv const SOURCE_LIMIT: u64 = 1_048_576
+priv const TOKEN_LIMIT: u64 = 200_000
+priv const NESTING_LIMIT: u64 = 64
+priv const SCOPE_LIMIT: u64 = 256
+
+/// What a scope restores. The assertions and the constants only grow inside a scope, so their
+/// counts are enough; a formula may have been compiled again, so the handles are kept.
+priv struct Frame {
+    formulas: Vec<smt.formula.Ref>
+    constants: u64
+    length: u64
+    tokens: u64
+    nodes: u64
+}
+
+pub struct Session {
+    priv arena: smt.formula.Arena
+    priv declarations: smt.compile.Declarations
+    priv assertions: Vec<smt.compile.Asserted>
+    priv formulas: Vec<smt.formula.Ref>
+    priv constants: smt.compile.Constants
+    /// Length and tokens of the normalized source the context stands for.
+    priv length: u64
+    priv tokens: u64
+    priv frames: Vec<Frame>
+}
+
+/// A Boolean symbol assumed true (`positive`) or false for one check.
+pub struct Assumption {
+    symbol: str
+    positive: bool
+}
+
+/// One check: the goals, and the edges of the constants it was asked under.
+pub struct Query {
+    goals: Vec<Goal>
+    anchors: Vec<formula.Edge>
+}
+
+/// Compiles a sequence of commands.
+pub fn Session.from_nodes(move nodes: Vec<syntax.Node>, limits: Limits) -> Session fails { Error } {
+    let length: u64 = 0
+    let tokens: u64 = 0
+    let count = nodes.len()
+    for i in 0..nodes.len() {
+        if i + 1 == nodes.len() && is_check(nodes[i]) {
+            count -= 1
+        } else {
+            length += nodes[i].rendered_len()
+            tokens += nodes[i].token_count()
+        }
+    }
+    if count > 0 { length += count - 1 }
+    let compile.Context { declarations, assertions } = compile.commands(move nodes, limits)?
+    let constants = compile.Constants.new(declarations)
+    for a in assertions { compile.bind_constants(a, declarations, mut constants) }
+    let arena = formula.Arena.new()
+    let formulas: Vec<formula.Ref> = []
+    for a in assertions {
+        formulas.push(compile.formula(mut arena, declarations, constants, a, limits.linear)?)
+    }
+    Session { arena, declarations, assertions, formulas, constants, length, tokens, frames: [] }
+}
+
+/// A context that later asserts extend, so the normalized text it stands for is bounded too.
+pub fn Session.open(move nodes: Vec<syntax.Node>) -> Session fails { Error } {
+    let s = Session.from_nodes(move nodes, Limits {})?
+    if s.length > SOURCE_LIMIT {
+        fail Error { code: "resource", message: "normalized source exceeds 1 MiB" }
+    }
+    s
+}
+
+priv fn is_check(node: syntax.Node) -> bool {
+    node is .List(parts) && parts.len() > 0 && parts[0].is_word("check-sat")
+}
+
+/// Adds one assertion from its text. On an error the context is unchanged.
+pub fn Session.assert_text(mut s: Session, expression: str) fails { Error } {
+    let nodes = syntax.parse(expression, Limits {})?
+    if nodes.len() != 1 {
+        fail Error { code: "syntax", message: "assert needs a single expression" }
+    }
+    s.assert_node(nodes.pop() ?? syntax.Node.List([]))?
+}
+
+/// The checks follow the order in which reading the accumulated source again would report them;
+/// `(assert ` and `)` add 9 bytes and 3 tokens.
+pub fn Session.assert_node(mut s: Session, move node: syntax.Node) fails { Error } {
+    let length = s.length + 10 + node.rendered_len()
+    if length > SOURCE_LIMIT { fail Error { code: "resource", message: "source exceeds 1 MiB" } }
+    let tokens = s.tokens + 3 + node.token_count()
+    if tokens > TOKEN_LIMIT { fail Error { code: "resource", message: "too many tokens" } }
+    if node.nesting() >= NESTING_LIMIT {
+        fail Error { code: "resource", message: "nesting exceeds 64" }
+    }
+    let assertion = compile.Asserted { node, visible: s.declarations.names.len() }
+    let known = s.constants.order.len()
+    let built = s.arena.len()
+    compile.bind_constants(assertion, s.declarations, mut s.constants)
+    match try compiled(mut s, assertion, known) {
+        .Ok(formulas) => {
+            s.formulas = formulas.clone()
+            s.assertions.push(assertion)
+            s.length = length
+            s.tokens = tokens
+        },
+        .Err(e) => {
+            s.constants.truncate(known)
+            s.arena.truncate(built)
+            fail e.clone()
+        },
+    }
+}
+
+/// The formulas after adding `assertion`, which fixed the constants after the first `known`.
+priv fn compiled(
+    mut s: Session,
+    assertion: compile.Asserted,
+    known: u64,
+) -> Vec<formula.Ref> fails { Error } {
+    let formulas = s.formulas.clone()
+    if s.constants.order.len() > known {
+        for i in 0..s.assertions.len() {
+            if compile.mentions(s.assertions[i].node, s.declarations, s.constants, known) {
+                formulas[i] = compile.formula(
+                    mut s.arena, s.declarations, s.constants, s.assertions[i], false,
+                )?
+            }
+        }
+    }
+    formulas.push(compile.formula(mut s.arena, s.declarations, s.constants, assertion, false)?)
+    formulas
+}
+
+pub fn Session.push(mut s: Session, count: u64) fails { Error } {
+    if count > SCOPE_LIMIT - s.frames.len() {
+        fail Error { code: "resource", message: "scope depth exceeds 256" }
+    }
+    for _ in 0..count {
+        s.frames.push(Frame {
+            formulas: s.formulas.clone(),
+            constants: s.constants.order.len(),
+            length: s.length,
+            tokens: s.tokens,
+            nodes: s.arena.len(),
+        })
+    }
+}
+
+/// Leaves `count` scopes. The formulas built inside them are dropped, unless `keep` says that
+/// queries taken there are still to be solved.
+pub fn Session.pop(mut s: Session, count: u64, keep: bool) fails { Error } {
+    if count > s.frames.len() {
+        fail Error { code: "protocol", message: "pop exceeds scope depth" }
+    }
+    if count == 0 { return }
+    let level = s.frames.len() - count
+    let frame = std.mem.replace(mut s.frames[level], Frame { formulas: [], constants: 0, length: 0, tokens: 0, nodes: 0 })
+    s.frames.truncate(level)
+    s.assertions.truncate(frame.formulas.len())
+    s.constants.truncate(frame.constants)
+    s.length = frame.length
+    s.tokens = frame.tokens
+    if !keep { s.arena.truncate(frame.nodes) }
+    s.formulas = frame.formulas
+}
+
+/// The check of every assertion under `assumptions`.
+pub fn Session.query(mut s: Session, assumptions: Vec<Assumption>) -> Query fails { Error } {
+    let root = s.arena.add(.And(s.formulas.clone()))
+    let query = Query {
+        goals: [Goal { formula: root, positive: true }],
+        anchors: compile.anchors(s.declarations, s.constants),
+    }
+    s.assume(move query, assumptions)?
+}
+
+/// `query` under more assumptions.
+pub fn Session.assume(
+    mut s: Session,
+    move query: Query,
+    assumptions: Vec<Assumption>,
+) -> Query fails { Error } {
+    if assumptions.len() > 256 { fail Error { code: "resource", message: "assumptions exceed 256" } }
+    for a in assumptions {
+        let .Some(at) = s.declarations.find(a.symbol) else {
+            fail Error { code: "type", message: "undeclared assumption symbol" }
+        }
+        let .Bool(slot) = s.declarations.variables[at] else {
+            fail Error { code: "type", message: "assumption needs a Bool symbol" }
+        }
+        query.goals.push(Goal { formula: s.arena.add(.Boolean(slot)), positive: a.positive })
+    }
+    query
+}
+
+pub fn Session.solve(s: Session, q: Query, max_work: u32) -> Solution {
+    search.solve(s.arena, s.declarations, q.anchors, q.goals, max_work)
+}
+
+/// Like `solve`, by clause learning.
+pub fn Session.learn(s: Session, q: Query, max_work: u32) -> Solution {
+    lazy.solve(s.arena, s.declarations, q.anchors, q.goals, max_work)
+}
+
+/// Checks the context under `assumptions`, leaving it as it was.
+pub fn Session.check(mut s: Session, assumptions: Vec<Assumption>, max_work: u32) -> Solution fails { Error } {
+    let built = s.arena.len()
+    let query = try s.query(assumptions)
+    let answer = match query {
+        .Ok(q) => s.solve(q, max_work),
+        .Err(e) => {
+            s.arena.truncate(built)
+            fail e.clone()
+        },
+    }
+    s.arena.truncate(built)
+    answer
+}
+
+/// The name of a declared symbol.
+pub fn Session.name(s: Session, at: u64) -> view str { s.declarations.names[at] }

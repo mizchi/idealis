@@ -1,0 +1,82 @@
+/// Boolean formulas over integer constraints, kept in one arena.
+///
+/// The Rust version shares subformulas through `Arc`. Here a subformula is a `Ref` into the arena:
+/// copying a handle is free, and two uses of one handle are the same node, which the clause
+/// encoding relies on.
+namespace smt.formula
+
+@derive(Copy, Eq)
+pub struct Ref { at: u64 }
+
+/// `to - from <= bound`; slot 0 is the constant zero.
+@derive(Eq, Hash)
+pub struct Edge {
+    from: u64
+    to: u64
+    bound: smt.num.Num
+}
+
+/// The edge that holds exactly when `e` fails, over the integers.
+pub fn Edge.complement(e: Edge) -> Edge {
+    Edge { from: e.to, to: e.from, bound: e.bound.complement() }
+}
+
+/// `factor * slot`.
+@derive(Eq, Hash)
+pub struct Product {
+    slot: u64
+    factor: smt.num.Num
+}
+
+/// `sum of products <= bound`, outside difference logic.
+@derive(Eq, Hash)
+pub struct Inequality {
+    terms: Vec<Product>
+    bound: smt.num.Num
+}
+
+pub fn Inequality.complement(e: Inequality) -> Inequality {
+    let terms: Vec<Product> = []
+    for t in e.terms { terms.push(Product { slot: t.slot, factor: t.factor.neg() }) }
+    Inequality { terms, bound: e.bound.complement() }
+}
+
+pub enum Formula {
+    Constant(bool)
+    Boolean(u64)
+    Edge(Edge)
+    Linear(Inequality)
+    Not(Ref)
+    And(Vec<Ref>)
+    Or(Vec<Ref>)
+    Iff(Ref, Ref)
+}
+
+pub struct Arena {
+    priv nodes: Vec<Formula>
+}
+
+pub fn Arena.new() -> Arena { Arena { nodes: [] } }
+
+pub fn Arena.add(mut a: Arena, move f: Formula) -> Ref {
+    a.nodes.push(f)
+    Ref { at: a.nodes.len() - 1 }
+}
+
+pub fn Arena.at(a: Arena, r: Ref) -> view Formula { a.nodes[r.at] }
+
+pub fn Arena.len(a: Arena) -> u64 { a.nodes.len() }
+
+/// Drops the nodes added after the arena had `len` of them.
+pub fn Arena.truncate(mut a: Arena, len: u64) { a.nodes.truncate(len) }
+
+/// The conjunction of `parts` without its true members; a single one is returned as it is.
+pub fn Arena.all(mut a: Arena, parts: [Ref]) -> Ref {
+    let kept: Vec<Ref> = []
+    for r in parts {
+        if !(a.nodes[r.at] is .Constant(value) && value) { kept.push(r) }
+    }
+    if kept.len() == 0 { return a.add(.Constant(true)) }
+    if kept.len() == 1 { return kept[0] }
+    a.add(.And(kept))
+}

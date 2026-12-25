@@ -1,0 +1,189 @@
+/// Formulas in clauses, over their Boolean and integer-constraint atoms.
+namespace smt.clauses
+
+/// The polarities a literal is needed in.
+@derive(Copy, Eq)
+pub struct Polarity {
+    positive: bool
+    negative: bool
+}
+
+pub const NEITHER: Polarity = Polarity { positive: false, negative: false }
+priv const BOTH: Polarity = Polarity { positive: true, negative: true }
+
+pub fn Polarity.of(positive: bool) -> Polarity { Polarity { positive, negative: !positive } }
+
+priv fn Polarity.swapped(p: Polarity) -> Polarity {
+    Polarity { positive: p.negative, negative: p.positive }
+}
+
+priv fn Polarity.with(p: Polarity, q: Polarity) -> Polarity {
+    Polarity { positive: p.positive || q.positive, negative: p.negative || q.negative }
+}
+
+priv fn Polarity.without(p: Polarity, q: Polarity) -> Polarity {
+    Polarity { positive: p.positive && !q.positive, negative: p.negative && !q.negative }
+}
+
+/// The literal of an encoded formula, and the polarities whose clauses it has.
+@derive(Copy)
+priv struct Encoded {
+    lit: u32
+    done: Polarity
+}
+
+/// An integer constraint and the variable that stands for it.
+pub struct EdgeAtom {
+    variable: u64
+    edge: smt.formula.Edge
+}
+
+pub struct LinearAtom {
+    variable: u64
+    row: smt.formula.Inequality
+}
+
+pub struct Clauses {
+    clauses: Vec<Vec<u32>>
+    variables: u64
+    edges: Vec<EdgeAtom>
+    rows: Vec<LinearAtom>
+    /// The polarities in which each variable's constraint occurs.
+    occurs: Vec<Polarity>
+    priv encoded: Vec<Option<Encoded>>
+    priv edge_lits: Map<smt.formula.Edge, u32>
+    priv row_lits: Map<smt.formula.Inequality, u32>
+    priv truth: Option<u32>
+}
+
+pub fn Clauses.new(booleans: u64, formulas: u64) -> Clauses {
+    Clauses {
+        clauses: [],
+        variables: booleans,
+        edges: [],
+        rows: [],
+        occurs: Vec.filled(booleans, NEITHER),
+        encoded: Vec.filled(formulas, Option<Encoded>.None),
+        edge_lits: Map.new(),
+        row_lits: Map.new(),
+        truth: .None,
+    }
+}
+
+priv fn fresh(mut c: Clauses) -> u32 {
+    c.variables += 1
+    c.occurs.push(NEITHER)
+    (c.variables - 1).to_u32() * 2
+}
+
+priv fn truth(mut c: Clauses) -> u32 {
+    if c.truth is .Some(lit) { return lit }
+    let lit = fresh(mut c)
+    c.clauses.push([lit])
+    c.truth = .Some(lit)
+    lit
+}
+
+/// A constraint and its complement share a variable: over the integers, `not (x <= b)` is
+/// `-x <= -b - 1`.
+priv fn edge_lit(mut c: Clauses, edge: smt.formula.Edge) -> u32 {
+    if c.edge_lits.lookup(edge) is .Some(lit) { return lit }
+    if c.edge_lits.lookup(edge.complement()) is .Some(lit) { return smt.cdcl.negate(lit) }
+    let lit = fresh(mut c)
+    c.edge_lits.insert(edge.clone(), lit)
+    c.edges.push(EdgeAtom { variable: c.variables - 1, edge: edge.clone() })
+    lit
+}
+
+priv fn row_lit(mut c: Clauses, row: smt.formula.Inequality) -> u32 {
+    if c.row_lits.lookup(row) is .Some(lit) { return lit }
+    if c.row_lits.lookup(row.complement()) is .Some(lit) { return smt.cdcl.negate(lit) }
+    let lit = fresh(mut c)
+    c.row_lits.insert(row.clone(), lit)
+    c.rows.push(LinearAtom { variable: c.variables - 1, row: row.clone() })
+    lit
+}
+
+priv fn literal_of(mut c: Clauses, formula: smt.formula.Formula) -> u32 {
+    match formula {
+        .Constant(value) => {
+            let lit = truth(mut c)
+            if value { lit } else { smt.cdcl.negate(lit) }
+        },
+        .Boolean(slot) => slot.to_u32() * 2,
+        .Edge(edge) => edge_lit(mut c, edge),
+        .Linear(row) => row_lit(mut c, row),
+        _ => fresh(mut c),
+    }
+}
+
+/// `lit` implies every one of `parts` where positive is needed, and they imply it where negative
+/// is. With `lit` and the parts negated, the same clauses encode a disjunction.
+priv fn gate(mut c: Clauses, lit: u32, parts: Vec<u32>, positive: bool, negative: bool) {
+    if positive {
+        for part in parts { c.clauses.push([smt.cdcl.negate(lit), part]) }
+    }
+    if negative {
+        let back: Vec<u32> = []
+        for part in parts { back.push(smt.cdcl.negate(part)) }
+        back.push(lit)
+        c.clauses.push(back)
+    }
+}
+
+/// Plaisted-Greenbaum: a literal that implies the formula where `need` is positive and is implied
+/// by it where negative. With both polarities everywhere, the theory check would have to assert
+/// the negation of every false atom that only ever needs to hold.
+pub fn Clauses.encode(
+    mut c: Clauses,
+    arena: smt.formula.Arena,
+    r: smt.formula.Ref,
+    wanted: Polarity,
+) -> u32 {
+    let formula = arena.at(r)
+    let found = c.encoded[r.at] ?? Encoded { lit: literal_of(mut c, formula), done: NEITHER }
+    let lit = found.lit
+    let need = wanted.without(found.done)
+    c.encoded[r.at] = .Some(Encoded { lit, done: found.done.with(wanted) })
+    if need == NEITHER { return lit }
+    match formula {
+        .Constant(_) | .Boolean(_) => {},
+        .Edge(_) | .Linear(_) => {
+            // The atom's own variable, in the polarity it occurs.
+            let v = (lit >> 1).to_u64()
+            c.occurs[v] = c.occurs[v].with(if lit & 1 == 1 { need.swapped() } else { need })
+        },
+        .Not(inner) => {
+            let part = c.encode(arena, inner, need.swapped())
+            if need.positive { c.clauses.push([smt.cdcl.negate(lit), smt.cdcl.negate(part)]) }
+            if need.negative { c.clauses.push([lit, part]) }
+        },
+        .And(children) => {
+            let parts: Vec<u32> = []
+            for child in children { parts.push(c.encode(arena, child, need)) }
+            gate(mut c, lit, parts, need.positive, need.negative)
+        },
+        .Or(children) => {
+            let parts: Vec<u32> = []
+            for child in children { parts.push(smt.cdcl.negate(c.encode(arena, child, need))) }
+            // The disjunction's own clause comes first, as in the Rust version.
+            let not = smt.cdcl.negate(lit)
+            if need.positive { gate(mut c, not, parts, false, true) }
+            if need.negative { gate(mut c, not, parts, true, false) }
+        },
+        .Iff(left, right) => {
+            let a = c.encode(arena, left, BOTH)
+            let b = c.encode(arena, right, BOTH)
+            let not = smt.cdcl.negate(lit)
+            if need.positive {
+                c.clauses.push([not, smt.cdcl.negate(a), b])
+                c.clauses.push([not, a, smt.cdcl.negate(b)])
+            }
+            if need.negative {
+                c.clauses.push([lit, a, b])
+                c.clauses.push([lit, smt.cdcl.negate(a), smt.cdcl.negate(b)])
+            }
+        },
+    }
+    lit
+}

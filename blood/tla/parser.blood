@@ -1,0 +1,182 @@
+/// The cursor over the tokens, and the operator tables, that the parsers share.
+namespace tla.parser
+
+pub struct Parser {
+    pub source: view str
+    pub tokens: Vec<tla.lexer.Token>
+    pub cursor: u64
+    /// Columns of the open bulleted lists: a token at or left of the last one ends its item.
+    pub offside: Vec<u64>
+    pub depth: u64
+    /// Whether to read the operators with the precedences of TLC 1.8.0.
+    pub later: bool
+    pub arena: tla.Arena
+}
+
+pub fn Parser.new(source: str, move tokens: Vec<tla.lexer.Token>, later: bool) -> Parser from { source } {
+    Parser { source, tokens, cursor: 0, offside: [], depth: 0, later, arena: tla.Arena.new() }
+}
+
+pub fn Parser.raw(p: Parser) -> view tla.lexer.Token { p.tokens[p.cursor] }
+
+/// The token `offset` tokens on, `.End` past the last one.
+pub fn Parser.peek(p: Parser, offset: u64) -> view tla.lexer.Token {
+    p.tokens[std.num.min(p.cursor + offset, p.tokens.len() - 1)]
+}
+
+pub fn Parser.text(p: Parser, token: u64) -> view str { p.tokens[token].text }
+
+/// The spelling of a token in the source.
+pub fn Parser.spelling(p: Parser, token: u64) -> view str {
+    let at = p.tokens[token].location
+    p.source[at.start..at.end]
+}
+
+pub fn Parser.blocked(p: Parser) -> bool {
+    p.offside.len() > 0 && p.raw().location.column <= p.offside[p.offside.len() - 1]
+}
+
+pub fn Parser.at(p: Parser, text: str) -> bool {
+    p.raw().text == text && p.raw().kind != .Text && !p.blocked()
+}
+
+pub fn Parser.at_any(p: Parser, texts: [str]) -> bool {
+    for text in texts {
+        if p.at(text) { return true }
+    }
+    false
+}
+
+pub fn Parser.accept(mut p: Parser, text: str) -> bool {
+    let found = p.at(text)
+    if found { p.cursor += 1 }
+    found
+}
+
+/// Steps over a token and returns its index.
+pub fn Parser.advance(mut p: Parser) -> u64 fails { tla.Error } {
+    if p.blocked() || p.raw().kind == .End {
+        fail p.error("Expected expression before end of input or offside token")
+    }
+    p.cursor += 1
+    p.cursor - 1
+}
+
+pub fn Parser.expect(mut p: Parser, text: str) -> u64 fails { tla.Error } {
+    if !p.at(text) { fail p.error("Expected $text, found ${quoted(p.spelling(p.cursor))}") }
+    p.advance()?
+}
+
+/// Steps over an identifier and returns its token.
+pub fn Parser.name_token(mut p: Parser) -> u64 fails { tla.Error } {
+    if p.raw().kind != .Name { fail p.error("Expected identifier") }
+    p.advance()?
+}
+
+pub fn Parser.name(mut p: Parser) -> str fails { tla.Error } {
+    let token = p.name_token()?
+    p.text(token).to_owned()
+}
+
+/// A syntax error at the current token.
+pub fn Parser.error(p: Parser, message: str) -> tla.Error {
+    p.error_at(p.cursor, message)
+}
+
+pub fn Parser.error_at(p: Parser, token: u64, message: str) -> tla.Error {
+    tla.Error { kind: "syntax", message: message.clone(), location: p.tokens[token].location }
+}
+
+pub fn Parser.unsupported(p: Parser, message: str) -> tla.Error {
+    tla.Error { kind: "unsupported", message: message.clone(), location: p.raw().location }
+}
+
+/// `text` between quotes, with the escapes of Rust's debug format.
+pub fn quoted(text: str) -> str {
+    let out = "\""
+    let from: u64 = 0
+    let b: [u8] = text
+    for i in 0..b.len() {
+        let c = b[i]
+        if c >= 32 && c != '"' && c != '\\' && c != 127 { continue }
+        out.push(text[from..i])
+        from = i + 1
+        match c {
+            '"' => out.push("\\\""),
+            '\\' => out.push("\\\\"),
+            '\n' => out.push("\\n"),
+            '\r' => out.push("\\r"),
+            '\t' => out.push("\\t"),
+            0 => out.push("\\0"),
+            _ => {
+                let digits = std.bytes.Bytes.new()
+                digits.push_hex(c.to_u64(), if c < 16 { 1 } else { 2 }, .Lower)
+                out.push("\\u{")
+                out.push(digits.to_str() ?? "")
+                out.push("}")
+            },
+        }
+    }
+    out.push(text[from..])
+    out.push("\"")
+    out
+}
+
+/// An operator binds as tightly as `low` to `high`; both bounds count when two meet.
+@derive(Copy)
+pub struct Precedence {
+    low: u64
+    high: u64
+    associative: bool
+}
+
+pub fn infix(operator: str) -> Option<Precedence> {
+    let (low, high, associative): (u64, u64, bool) = match operator {
+        "=>" => (1, 1, false),
+        "<=>" | "~>" | "-+->" => (2, 2, false),
+        "/\\" | "\\/" => (3, 3, true),
+        "=" | ":=" | "#" | "<" | ">" | "<=" | ">=" | "\\in" | "\\notin" | "\\subseteq" | "|-" | "|="
+        | "-|" | "=|" | "::=" | "\\prec" | "\\succ" | "\\preceq" | "\\succeq" | "\\sim" | "\\simeq"
+        | "\\ll" | "\\gg" | "\\asymp" | "\\subset" | "\\supset" | "\\supseteq" | "\\approx"
+        | "\\cong" | "\\sqsubset" | "\\sqsubseteq" | "\\sqsupset" | "\\sqsupseteq" | "\\doteq"
+        | "\\propto" => (5, 5, false),
+        "\\cdot" => (5, 14, true),
+        "@@" => (6, 6, true),
+        ":>" | "<:" => (7, 7, false),
+        "\\cup" | "\\cap" => (8, 8, true),
+        "\\" => (8, 8, false),
+        ".." | "..." => (9, 9, false),
+        r"$" | r"$$" | "??" | "##" | "\\uplus" | "\\sqcap" | "\\sqcup" => (9, 13, true),
+        "!!" => (9, 13, false),
+        "\\wr" => (9, 14, false),
+        "+" | "++" | "\\oplus" => (10, 10, true),
+        "%" => (10, 11, false),
+        "%%" | "|" | "||" => (10, 11, true),
+        "\\X" => (10, 13, false),
+        "-" | "--" | "\\ominus" => (11, 11, true),
+        "*" | "**" | "\\o" | "&" | "&&" | "\\odot" | "\\otimes" | "\\star" | "\\bigcirc"
+        | "\\bullet" => (13, 13, true),
+        "/" | "//" | "\\div" | "\\oslash" => (13, 13, false),
+        "^" | "^^" => (14, 14, false),
+        _ => return .None,
+    }
+    .Some(Precedence { low, high, associative })
+}
+
+/// The prefix operators a module may define.
+pub fn is_prefix(operator: str) -> bool {
+    match operator {
+        "~" | "-." | "[]" | "<>" | "ENABLED" | "UNCHANGED" | "SUBSET" | "UNION" | "DOMAIN" => true,
+        _ => false,
+    }
+}
+
+/// The postfix operators a module may define, and `'`.
+pub fn is_postfix(operator: str) -> bool {
+    operator == "'" || operator == "^+" || operator == "^*" || operator == "^#"
+}
+
+pub fn is_symbolic(t: tla.lexer.Token) -> bool {
+    (t.kind == .Symbol || t.kind == .Keyword)
+        && (is_prefix(t.text) || is_postfix(t.text) || infix(t.text) is .Some(_))
+}

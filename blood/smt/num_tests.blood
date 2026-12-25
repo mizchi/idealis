@@ -1,0 +1,39 @@
+namespace smt.num
+
+priv const MAX: i64 = 9_223_372_036_854_775_807
+
+test "a value leaves and reenters the machine word" {
+    let one = Num.Small(1)
+    let over = Num.Small(MAX).add(one)
+    assert over.to_str() == "9223372036854775808"
+    assert over is .Big(_)
+    assert over.sub(one) == Num.Small(MAX)
+    assert Num.Small(MAX).mul(.Small(MAX)).to_str() == "85070591730234615847396907784232501249"
+    assert over.neg().sub(one).add(over).add(one) == Num.Small(0)
+}
+
+test "division rounds as asked" {
+    assert Num.Small(-7).quot(.Small(2)) == Num.Small(-3)
+    assert Num.Small(-7).rem(.Small(2)) == Num.Small(-1)
+    assert Num.Small(-7).div_floor(.Small(2)) == Num.Small(-4)
+    assert Num.Small(-8).div_floor(.Small(2)) == Num.Small(-4)
+    assert Num.Small(7).div_floor(.Small(2)) == Num.Small(3)
+}
+
+test "gcd and complement" {
+    assert Num.Small(-12).gcd(.Small(18)) == Num.Small(6)
+    assert Num.Small(0).gcd(.Small(0)) == Num.Small(0)
+    assert Num.Small(4).complement() == Num.Small(-5)
+}
+
+test "order crosses the word boundary" {
+    let over = Num.Small(MAX).add(.Small(1))
+    assert Num.Small(5) < over
+    assert over.neg().sub(.Small(1)) < Num.Small(-5)
+    assert Num.Small(-1) < Num.Small(0)
+}
+
+test "decimal text" {
+    assert Num.parse("123456789012345678901234567890")?.to_str() == "123456789012345678901234567890"
+    assert Num.parse("42")? == Num.Small(42)
+}

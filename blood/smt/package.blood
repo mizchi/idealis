@@ -1,0 +1,5 @@
+Package {
+    name: "smt"
+    entry: "smt.main"
+    deps: [Dep { name: "jsonl", caps: [.Stdio] }]
+}

@@ -1,0 +1,389 @@
+/// A small clause-learning SAT solver: two watched literals, first-UIP learning, backjumping,
+/// activity-ordered decisions with saved phases and Luby restarts. Every propagated literal and
+/// every conflict spends one unit of work.
+///
+/// Clauses lie end to end in one buffer; a clause is its start and length there.
+namespace smt.cdcl
+
+/// A literal is `variable * 2 + negated`.
+pub fn negate(lit: u32) -> u32 { lit ^ 1 }
+
+@inline
+priv fn variable(lit: u32) -> u64 { (lit >> 1).to_u64() }
+
+@inline
+priv fn is_negated(lit: u32) -> bool { lit & 1 == 1 }
+
+priv const NONE: u64 = 18_446_744_073_709_551_615
+
+/// The value of a variable: `FALSE`, `TRUE` or `OPEN`.
+priv const FALSE: u8 = 0
+priv const TRUE: u8 = 1
+priv const OPEN: u8 = 2
+
+/// A theory over the assignment. `trail` holds the assigned literals in order, and the first
+/// `kept` of them are unchanged since the last check, so the theory can keep what it derived from
+/// that prefix.
+pub trait Theory {
+    /// A clause of false literals when the assignment is inconsistent.
+    fn check(
+        mut t: Self,
+        trail: Vec<u32>,
+        kept: u64,
+        mut stats: smt.Stats,
+    ) -> Option<Vec<u32>> fails { smt.OutOfWork };
+}
+
+@derive(Copy)
+priv struct Clause {
+    start: u64
+    len: u64
+}
+
+pub struct Solver {
+    priv lits: Vec<u32>
+    priv clauses: Vec<Clause>
+    /// Clauses watching each literal; visited when it becomes false.
+    priv watches: Vec<Vec<u32>>
+    priv values: Vec<u8>
+    priv levels: Vec<u64>
+    /// The clause that implied each variable, or `NONE`.
+    priv reasons: Vec<u64>
+    priv trail: Vec<u32>
+    priv limits: Vec<u64>
+    /// The shortest the trail has been since the last theory check.
+    priv kept: u64
+    priv head: u64
+    priv activity: Vec<f64>
+    /// Unassigned variables (and some assigned ones, skipped when popped), a max-heap by
+    /// activity; `position` is each one's index or `NONE`.
+    priv heap: Vec<u64>
+    priv position: Vec<u64>
+    /// Scratch marks of `analyze`, all false between conflicts.
+    priv seen: Vec<bool>
+    priv increment: f64
+    priv phases: Vec<bool>
+    /// An empty clause or a contradiction among units was added.
+    priv contradiction: bool
+}
+
+pub fn Solver.new(variables: u64) -> Solver {
+    Solver {
+        lits: [],
+        clauses: [],
+        watches: Vec.from_fn(variables * 2) { _ => Vec.new<u32>() },
+        values: Vec.filled(variables, OPEN),
+        levels: Vec.filled(variables, 0u64),
+        reasons: Vec.filled(variables, NONE),
+        trail: [],
+        limits: [],
+        kept: 0,
+        head: 0,
+        activity: Vec.filled(variables, 0.0f64),
+        heap: Vec.from_fn(variables) { i => i },
+        position: Vec.from_fn(variables) { i => i },
+        seen: Vec.filled(variables, false),
+        increment: 1.0,
+        phases: Vec.filled(variables, false),
+        contradiction: false,
+    }
+}
+
+@inline
+priv fn is_true(s: Solver, lit: u32) -> bool {
+    s.values[variable(lit)] == (if is_negated(lit) { FALSE } else { TRUE })
+}
+
+@inline
+priv fn is_false(s: Solver, lit: u32) -> bool {
+    s.values[variable(lit)] == (if is_negated(lit) { TRUE } else { FALSE })
+}
+
+priv fn assign(mut s: Solver, lit: u32, reason: u64) {
+    let v = variable(lit)
+    s.values[v] = if is_negated(lit) { FALSE } else { TRUE }
+    s.levels[v] = s.limits.len()
+    s.reasons[v] = reason
+    s.trail.push(lit)
+}
+
+/// Stores a clause, watching its first two literals.
+priv fn store(mut s: Solver, clause: Vec<u32>) -> u64 {
+    let index = s.clauses.len()
+    s.clauses.push(Clause { start: s.lits.len(), len: clause.len() })
+    s.lits.append_copy(clause)
+    if clause.len() >= 2 {
+        s.watches[clause[0].to_u64()].push(index.to_u32())
+        s.watches[clause[1].to_u64()].push(index.to_u32())
+    }
+    index
+}
+
+/// Adds a clause, also after a solve: the search returns to level 0, and literals fixed there are
+/// dropped. Duplicate literals and tautologies are removed.
+pub fn Solver.add(mut s: Solver, clause: Vec<u32>) {
+    backjump(mut s, 0)
+    let lits: Vec<u32> = []
+    for lit in clause {
+        if is_true(s, lit) { return }
+        if !is_false(s, lit) { lits.push(lit) }
+    }
+    lits.sort()
+    lits.dedup()
+    for i in 1..lits.len() {
+        if lits[i - 1] == negate(lits[i]) { return }
+    }
+    if lits.len() == 0 {
+        s.contradiction = true
+    } else if lits.len() == 1 {
+        assign(mut s, lits[0], NONE)
+    } else if !s.contradiction {
+        let _ = store(mut s, lits)
+    }
+}
+
+/// Unit propagation from the trail; returns a conflicting clause.
+priv fn propagate(mut s: Solver, mut stats: smt.Stats) -> Option<u64> fails { smt.OutOfWork } {
+    while s.head < s.trail.len() {
+        stats.tick()?
+        let falsified = negate(s.trail[s.head])
+        s.head += 1
+        let watching = std.mem.replace(mut s.watches[falsified.to_u64()], Vec.new<u32>())
+        let kept: u64 = 0
+        let conflict = NONE
+        for position in 0..watching.len() {
+            let index = watching[position]
+            if conflict != NONE {
+                watching[kept] = index
+                kept += 1
+                continue
+            }
+            let clause = s.clauses[index]
+            if s.lits[clause.start] == falsified { s.lits.swap(clause.start, clause.start + 1) }
+            let other = s.lits[clause.start]
+            if !is_true(s, other) {
+                let candidate = clause.start + 2
+                let end = clause.start + clause.len
+                while candidate < end && is_false(s, s.lits[candidate]) { candidate += 1 }
+                if candidate < end {
+                    s.lits.swap(clause.start + 1, candidate)
+                    s.watches[s.lits[clause.start + 1].to_u64()].push(index)
+                    continue
+                }
+                if is_false(s, other) {
+                    conflict = index.to_u64()
+                } else {
+                    assign(mut s, other, index.to_u64())
+                }
+            }
+            watching[kept] = index
+            kept += 1
+        }
+        watching.truncate(kept)
+        s.watches[falsified.to_u64()] = watching
+        if conflict != NONE { return .Some(conflict) }
+    }
+    .None
+}
+
+/// Marks the literals of a clause that the conflict depends on, and returns how many of them
+/// belong to the current level; the others go to `learnt`.
+priv fn resolve(
+    mut s: Solver,
+    index: u64,
+    implied: u64,
+    mut learnt: Vec<u32>,
+    mut touched: Vec<u64>,
+) -> u64 {
+    let clause = s.clauses[index]
+    let pending: u64 = 0
+    for i in clause.start..clause.start + clause.len {
+        let lit = s.lits[i]
+        let v = variable(lit)
+        if v == implied || s.seen[v] || s.levels[v] == 0 { continue }
+        s.seen[v] = true
+        touched.push(v)
+        bump(mut s, v)
+        if s.levels[v] == s.limits.len() { pending += 1 } else { learnt.push(lit) }
+    }
+    pending
+}
+
+/// First-UIP learning; returns the learnt clause (asserting literal first) and the level to jump
+/// back to.
+priv fn analyze(mut s: Solver, conflict: u64) -> (Vec<u32>, u64) {
+    let touched: Vec<u64> = []
+    let learnt: Vec<u32> = [0]
+    let at = s.trail.len()
+    let pending = resolve(mut s, conflict, NONE, mut learnt, mut touched)
+    let asserting = loop {
+        at -= 1
+        while !s.seen[variable(s.trail[at])] { at -= 1 }
+        let v = variable(s.trail[at])
+        s.seen[v] = false
+        pending -= 1
+        if pending == 0 { break s.trail[at] }
+        pending += resolve(mut s, s.reasons[v], v, mut learnt, mut touched)
+    }
+    for v in touched { s.seen[v] = false }
+    learnt[0] = negate(asserting)
+    let jump: u64 = 0
+    let position: u64 = 1
+    for i in 1..learnt.len() {
+        let level = s.levels[variable(learnt[i])]
+        if level > jump {
+            jump = level
+            position = i
+        }
+    }
+    if learnt.len() > 1 { learnt.swap(1, position) }
+    s.increment *= 1.05
+    (learnt, jump)
+}
+
+priv fn bump(mut s: Solver, v: u64) {
+    s.activity[v] += s.increment
+    if s.position[v] != NONE { sift_up(mut s, s.position[v]) }
+    if s.activity[v] > 1e100 {
+        for a in mut s.activity { a *= 1e-100 }
+        s.increment *= 1e-100
+    }
+}
+
+priv fn backjump(mut s: Solver, level: u64) {
+    if s.limits.len() <= level { return }
+    let start = s.limits[level]
+    s.kept = std.num.min(s.kept, start)
+    for i in start..s.trail.len() {
+        let lit = s.trail[i]
+        let v = variable(lit)
+        s.phases[v] = !is_negated(lit)
+        s.values[v] = OPEN
+        s.reasons[v] = NONE
+        if s.position[v] == NONE {
+            s.position[v] = s.heap.len()
+            s.heap.push(v)
+            sift_up(mut s, s.heap.len() - 1)
+        }
+    }
+    s.trail.truncate(start)
+    s.limits.truncate(level)
+    s.head = start
+}
+
+@inline
+priv fn higher(s: Solver, a: u64, b: u64) -> bool { s.activity[s.heap[a]] > s.activity[s.heap[b]] }
+
+priv fn swap(mut s: Solver, a: u64, b: u64) {
+    s.heap.swap(a, b)
+    s.position[s.heap[a]] = a
+    s.position[s.heap[b]] = b
+}
+
+priv fn sift_up(mut s: Solver, from: u64) {
+    let at = from
+    while at > 0 && higher(s, at, (at - 1) / 2) {
+        swap(mut s, at, (at - 1) / 2)
+        at = (at - 1) / 2
+    }
+}
+
+priv fn pop_highest(mut s: Solver) -> Option<u64> {
+    if s.heap.len() == 0 { return .None }
+    let last = s.heap.len() - 1
+    swap(mut s, 0, last)
+    let top = s.heap[last]
+    s.heap.truncate(last)
+    s.position[top] = NONE
+    let at: u64 = 0
+    loop {
+        let left = 2 * at + 1
+        let best = at
+        if left < last && higher(s, left, best) { best = left }
+        if left + 1 < last && higher(s, left + 1, best) { best = left + 1 }
+        if best == at { return .Some(top) }
+        swap(mut s, at, best)
+        at = best
+    }
+}
+
+/// The open variable of the highest activity, in its saved phase; `.None` when all are assigned.
+priv fn decide(mut s: Solver) -> Option<u32> {
+    while pop_highest(mut s) is .Some(v) {
+        if s.values[v] == OPEN { return .Some(v.to_u32() * 2 + (if s.phases[v] { 0u32 } else { 1u32 })) }
+    }
+    .None
+}
+
+/// The Luby sequence 1, 1, 2, 1, 1, 2, 4, ...
+pub fn luby(index: u64) -> u64 {
+    let i = index
+    loop {
+        let bits: u64 = 1
+        while (1u64 << bits) - 1 < i { bits += 1 }
+        if (1u64 << bits) - 1 == i { return 1u64 << (bits - 1) }
+        i -= (1u64 << (bits - 1)) - 1
+    }
+}
+
+/// What a round of propagation and theory checking ended in.
+@derive(Copy)
+priv enum Round { Consistent, Conflict(u64), Refuted }
+
+priv fn round<T: Theory>(
+    mut s: Solver,
+    mut theory: T,
+    mut stats: smt.Stats,
+) -> Round fails { smt.OutOfWork } {
+    if propagate(mut s, mut stats)? is .Some(conflict) { return .Conflict(conflict) }
+    let kept = s.kept
+    s.kept = s.trail.len()
+    let .Some(clause) = theory.check(s.trail, kept, mut stats)? else { return .Consistent }
+    let level: u64 = 0
+    for lit in clause { level = std.num.max(level, s.levels[variable(lit)]) }
+    if level == 0 { return .Refuted }
+    backjump(mut s, level)
+    // Watch the two literals assigned last.
+    let ordered = clause.clone()
+    ordered.sort_by { a, b => s.levels[variable(b)].cmp(s.levels[variable(a)]) }
+    .Conflict(store(mut s, ordered))
+}
+
+/// Solves, asking `theory` after every propagation whether the assignment so far is consistent.
+/// Returns the value of each variable, or `.None` when unsatisfiable.
+pub fn Solver.solve<T: Theory>(
+    mut s: Solver,
+    mut theory: T,
+    mut stats: smt.Stats,
+) -> Option<Vec<bool>> fails { smt.OutOfWork } {
+    if s.contradiction { return .None }
+    let conflicts: u64 = 0
+    // As in the Rust version, the first interval is the second element of the sequence.
+    let restart: u64 = 2
+    loop {
+        match round(mut s, mut theory, mut stats)? {
+            .Refuted => return .None,
+            .Consistent => {
+                let .Some(lit) = decide(mut s) else {
+                    return .Some(Vec.from_fn(s.values.len()) { v => s.values[v] == TRUE })
+                }
+                s.limits.push(s.trail.len())
+                assign(mut s, lit, NONE)
+            },
+            .Conflict(conflict) => {
+                stats.tick()?
+                if s.limits.len() == 0 { return .None }
+                let (learnt, jump) = analyze(mut s, conflict)
+                backjump(mut s, jump)
+                let reason = if learnt.len() == 1 { NONE } else { store(mut s, learnt) }
+                assign(mut s, learnt[0], reason)
+                conflicts += 1
+                if conflicts >= luby(restart) * 64 {
+                    conflicts = 0
+                    restart += 1
+                    backjump(mut s, 0)
+                }
+            },
+        }
+    }
+}

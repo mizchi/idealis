@@ -1,0 +1,235 @@
+/// `tlc [-config FILE] [-deadlock] SPEC`: checks a model, and prints what `idealis tlc` prints.
+namespace tlc
+
+priv struct Options {
+    spec: str
+    config: str
+    check_deadlock: bool
+}
+
+/// The native stack that evaluation asks for. Linux lets a running program raise its limit; where
+/// that fails, less nesting is allowed.
+priv const WANTED_STACK: u64 = 268_435_456
+/// What is there when the system tells no limit.
+priv const USUAL_STACK: u64 = 8_388_608
+
+const USAGE: str = "Usage: tlc [-config FILE] [-deadlock] SPEC"
+
+priv fn read_options(args: Vec<str>) -> Options fails { Fault } {
+    let spec: Option<str> = .None
+    let config: Option<str> = .None
+    let check_deadlock = true
+    let i: u64 = 0
+    while i < args.len() {
+        let arg = args[i].clone()
+        i += 1
+        if arg == "-config" {
+            if i == args.len() { fail bad(USAGE) }
+            config = .Some(args[i].clone())
+            i += 1
+        } else if arg == "-deadlock" {
+            check_deadlock = false
+        } else if arg.starts_with("-") || spec is .Some(_) {
+            fail bad(USAGE)
+        } else {
+            spec = .Some(arg)
+        }
+    }
+    let given = spec ?? fail bad(USAGE)
+    let path = if given.ends_with(".tla") { given[0..given.len() - 4].clone() } else { given.clone() }
+    let file = config ?? "$path.cfg"
+    Options { config: file, spec: path, check_deadlock }
+}
+
+priv fn read_file(path: str) -> str needs { std.sys.Fs } fails { Fault } {
+    try {
+        std.sys.Fs.read_text(path)?
+    } catch {
+        std.sys.IoError { .. } => fail bad("$path cannot be read"),
+        std.Malformed => fail bad("$path is not UTF-8 text"),
+    }
+}
+
+priv fn syntax_fault(path: str, e: tla.Error) -> Fault {
+    let kind = if e.kind == "unsupported" { "unsupported" } else { "input" }
+    Fault { kind, message: "$path:${e.location.line}:${e.location.column}: ${e.message}" }
+}
+
+priv fn read_module(path: str) -> tla.Parsed<tla.Module> needs { std.sys.Fs } fails { Fault } {
+    let text = read_file(path)?
+    try {
+        tla.parse_module(text, false)?
+    } catch {
+        tla.Error { kind, message, location } => {
+            fail syntax_fault(path, tla.Error { kind, message, location })
+        },
+    }
+}
+
+/// The module `spec` and those beside it that it extends, directly or not.
+priv fn read_modules(spec: str) -> Vec<tla.Parsed<tla.Module>> needs { std.sys.Fs } fails { Fault } {
+    let sources: Vec<tla.Parsed<tla.Module>> = [read_module("$spec.tla")?]
+    let directory = std.path.parent(spec) ?? "."
+    let done: u64 = 0
+    while done < sources.len() {
+        let names = sources[done].root.extends.clone()
+        for name in names {
+            let known = is_standard(name)
+            for s in sources { known = known || s.root.name == name }
+            let path = std.path.join(directory, "$name.tla")
+            if !known && (std.sys.Fs.exists(path) ?? false) { sources.push(read_module(path)?) }
+        }
+        done += 1
+    }
+    sources
+}
+
+priv fn read_config(path: str) -> tla.Config needs { std.sys.Fs } fails { Fault } {
+    let text = read_file(path)?
+    try {
+        tla.parse_config(text)?
+    } catch {
+        tla.Error { kind, message, location } => {
+            fail syntax_fault(path, tla.Error { kind, message, location })
+        },
+    }
+}
+
+/// Writes a value in the tagged JSON of the Rust version.
+priv fn put_value(mut out: std.bytes.Bytes, h: Heap, v: Value) {
+    if v.is_model() || v.is_text() {
+        out.push_str(if v.is_text() { "{\"type\":\"string\",\"value\":" } else { "{\"type\":\"model-value\",\"value\":" })
+        jsonl.put_text(mut out, h.str_of(v))
+    } else if v.is_integer() {
+        out.push_str("{\"type\":\"int\",\"value\":\"${v.as_int() ?? 0}\"")
+    } else if v.is_set() || h.is_sequence(v) {
+        out.push_str(if v.is_set() { "{\"type\":\"set\",\"value\":[" } else { "{\"type\":\"list\",\"value\":[" })
+        for i in 0..h.size(v) {
+            if i > 0 { out.push_byte(',') }
+            put_value(mut out, h, h.item(v, i))
+        }
+        out.push_byte(']')
+    } else if v.is_function() {
+        let record = h.is_record(v)
+        out.push_str(if record { "{\"type\":\"record\",\"value\":[" } else { "{\"type\":\"map\",\"value\":[" })
+        for i in 0..h.size(v) {
+            out.push_str(if i > 0 { ",[" } else { "[" })
+            if record {
+                jsonl.put_text(mut out, h.str_of(h.key(v, i)))
+            } else {
+                put_value(mut out, h, h.key(v, i))
+            }
+            out.push_byte(',')
+            put_value(mut out, h, h.item(v, i))
+            out.push_byte(']')
+        }
+        out.push_byte(']')
+    } else {
+        out.push_str("{\"type\":\"bool\",\"value\":${v == TRUE}")
+    }
+    out.push_byte('}')
+}
+
+/// The variables of a state in the order of their names.
+priv fn by_name(variables: Vec<str>) -> Vec<u64> {
+    let order: Vec<u64> = []
+    for i in 0..variables.len() { order.push(i) }
+    order.sort_by { a, b => variables[a].cmp(variables[b]) }
+    order
+}
+
+priv fn put_trace(mut out: std.bytes.Bytes, name: str, trace: Vec<Moment>, variables: Vec<str>, h: Heap) {
+    let order = by_name(variables)
+    out.push_str("{\"name\":")
+    jsonl.put_text(mut out, name)
+    out.push_str(",\"trace\":[")
+    for i in 0..trace.len() {
+        out.push_str(if i > 0 { ",{\"action\":" } else { "{\"action\":" })
+        match trace[i].action {
+            .Some(action) => jsonl.put_text(mut out, action),
+            .None => out.push_str("null"),
+        }
+        out.push_str(",\"values\":[")
+        for j in 0..order.len() {
+            if j > 0 { out.push_byte(',') }
+            put_value(mut out, h, trace[i].values[order[j]])
+        }
+        out.push_str("]}")
+    }
+    out.push_str("]}\n")
+}
+
+/// Writes the outcome of the check and returns the exit code of TLC for it.
+priv fn put_report(mut out: std.bytes.Bytes, r: Report, variables: Vec<str>, h: Heap) -> u8 {
+    match r.verdict {
+        .Complete => {
+            out.push_str("Model checking completed. No error has been found.\n")
+            0
+        },
+        .Assumption(number) => {
+            out.push_str("Error: Assumption $number is false.\n")
+            10
+        },
+        .Deadlock => {
+            out.push_str("Error: Deadlock reached.\n")
+            put_trace(mut out, "deadlock", r.trace, variables, h)
+            11
+        },
+        .Invariant(name) => {
+            out.push_str("Error: Invariant $name is violated.\n")
+            put_trace(mut out, name, r.trace, variables, h)
+            12
+        },
+        .Property(name) => {
+            out.push_str("Error: Property $name is violated.\n")
+            put_trace(mut out, name, r.trace, variables, h)
+            13
+        },
+    }
+}
+
+priv fn run(mut out: std.bytes.Bytes) -> u8
+    needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.os.Libc }
+    fails { Fault }
+{
+    let options = read_options(std.os.args())?
+    let config = read_config(options.config)?
+    if !options.check_deadlock { config.check_deadlock = false }
+    let sources = read_modules(options.spec)?
+    let m = build(sources, config)?
+    let started = std.sys.Clock.now()
+    let limits = Limits {}
+    let stack = std.os.raise_stack_limit(WANTED_STACK)
+    let max_depth = depth_for_stack(if stack == 0 { USUAL_STACK } else { std.num.min(stack, WANTED_STACK) })
+    let w = Machine.new(m.program, m.heap.clone(), limits.work, max_depth)
+    let report = try {
+        explore(m, mut w, limits)?
+    } catch {
+        Fault { kind, message } => {
+            if kind == "evaluation" { message.push(" near ${m.program.place(w.current)}") }
+            fail Fault { kind, message }
+        },
+    }
+    let code = put_report(mut out, report, m.program.variables, w.heap)
+    let elapsed = (std.sys.Clock.now() - started) / 1_000_000
+    out.push_str("${report.states} distinct states found. depth ${report.depth}, $elapsed ms\n")
+    code
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Stdio, std.os.Libc } {
+    let out = std.bytes.Bytes.new()
+    let code = try {
+        run(mut out)?
+    } catch {
+        Fault { kind, message } => {
+            out.push_str("Error: $kind: $message\n")
+            255
+        },
+    }
+    try {
+        std.sys.Stdio.write_out(out)?
+        code
+    } catch {
+        std.sys.IoError { .. } => 1,
+    }
+}

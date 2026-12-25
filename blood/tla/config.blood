@@ -1,0 +1,192 @@
+/// TLC configuration files.
+namespace tla
+
+pub enum ConfigValue {
+    Number(i64)
+    Text(str)
+    Boolean(bool)
+    ModelValue(str)
+    Set(Vec<ConfigValue>)
+}
+
+/// `name(args) = [module]value`.
+pub struct Assignment {
+    name: str
+    value: ConfigValue
+    args: Option<Vec<ConfigValue>>
+    module: Option<str>
+}
+
+/// `name <- [module]target`.
+pub struct Override {
+    name: str
+    target: str
+    module: Option<str>
+}
+
+pub struct Config {
+    init: Option<str> = .None
+    next: Option<str> = .None
+    specification: Option<str> = .None
+    invariants: Vec<str> = []
+    properties: Vec<str> = []
+    constraints: Vec<str> = []
+    action_constraints: Vec<str> = []
+    constants: Vec<Assignment> = []
+    overrides: Vec<Override> = []
+    /// The constants as they were written, with one space between tokens.
+    raw_constants: Vec<str> = []
+    check_deadlock: bool = true
+    symmetry: Option<str> = .None
+    view_of: Option<str> = .None
+    alias: Option<str> = .None
+    postconditions: Vec<str> = []
+    possible: Vec<str> = []
+    periodic: Option<str> = .None
+    reward: Option<str> = .None
+}
+
+priv fn is_config_keyword(word: str) -> bool {
+    match word {
+        "INIT" | "NEXT" | "SPECIFICATION" | "CONSTANT" | "CONSTANTS" | "INVARIANT" | "INVARIANTS"
+        | "PROPERTY" | "PROPERTIES" | "CONSTRAINT" | "CONSTRAINTS" | "ACTION_CONSTRAINT"
+        | "ACTION_CONSTRAINTS" | "CHECK_DEADLOCK" | "SYMMETRY" | "VIEW" | "ALIAS"
+        | "POSTCONDITION" | "POSTCONDITIONS" | "_POSSIBLE" | "_PERIODIC" | "_RL_REWARD" => true,
+        _ => false,
+    }
+}
+
+priv fn config_name(mut p: parser.Parser) -> str fails { Error } {
+    if is_config_keyword(p.raw().text) { fail p.error("Expected a configuration argument") }
+    let name = p.name()?
+    while p.accept("!") {
+        name.push("!")
+        name.push(p.name()?)
+    }
+    name
+}
+
+priv fn config_number(mut p: parser.Parser, token: u64) -> i64 fails { Error } {
+    let digits = token
+    let negative = p.text(token) == "-"
+    if negative {
+        digits = p.advance()?
+        if p.tokens[digits].kind != .Number { fail p.error("Expected integer after minus") }
+    }
+    let value = std.text.parse_u64(p.text(digits)) ?? 9_007_199_254_740_992
+    if value > 9_007_199_254_740_991 {
+        fail p.error("Expected an exact decimal configuration integer")
+    }
+    if negative { 0 - value.to_i64() } else { value.to_i64() }
+}
+
+priv fn config_value(mut p: parser.Parser, depth: u64) -> ConfigValue fails { Error } {
+    if depth >= MAX_NESTING { fail p.unsupported("Configuration value nesting exceeds 64") }
+    let token = p.advance()?
+    let kind = p.tokens[token].kind
+    let text = p.text(token).to_owned()
+    if kind == .Text {
+        let spelling = p.spelling(token)
+        if (try std.text.find(spelling, "\\")) is .Ok(_) {
+            fail p.error("TLC configuration string escapes are not supported")
+        }
+        return .Text(text)
+    }
+    if text == "{" {
+        let elements: Vec<ConfigValue> = []
+        if !p.at("}") {
+            elements.push(config_value(mut p, depth + 1)?)
+            while p.accept(",") { elements.push(config_value(mut p, depth + 1)?) }
+        }
+        let _ = p.expect("}")?
+        return .Set(elements)
+    }
+    if kind == .Number || text == "-" { return .Number(config_number(mut p, token)?) }
+    if text == "TRUE" || text == "FALSE" { return .Boolean(text == "TRUE") }
+    if kind == .Name && !is_config_keyword(text) { return .ModelValue(text) }
+    fail p.error("Expected configuration value")
+}
+
+/// The module in brackets that an assignment is limited to.
+priv fn config_module(mut p: parser.Parser) -> Option<str> fails { Error } {
+    if !p.accept("[") { return .None }
+    let module = config_name(mut p)?
+    let _ = p.expect("]")?
+    .Some(module)
+}
+
+priv fn config_constant(mut p: parser.Parser, mut c: Config) fails { Error } {
+    let start = p.cursor
+    let name = config_name(mut p)?
+    if p.accept("<-") {
+        let module = config_module(mut p)?
+        c.overrides.push(Override { name, target: config_name(mut p)?, module })
+    } else {
+        let args: Option<Vec<ConfigValue>> = .None
+        if p.accept("(") {
+            let found: Vec<ConfigValue> = [config_value(mut p, 0)?]
+            while p.accept(",") { found.push(config_value(mut p, 0)?) }
+            let _ = p.expect(")")?
+            args = .Some(found)
+        }
+        let _ = p.expect("=")?
+        let module = config_module(mut p)?
+        c.constants.push(Assignment { name, args, module, value: config_value(mut p, 0)? })
+    }
+    let raw = ""
+    for i in start..p.cursor {
+        if i > start { raw.push(" ") }
+        raw.push(p.spelling(i))
+    }
+    c.raw_constants.push(raw)
+}
+
+priv fn config_names(mut p: parser.Parser, mut into: Vec<str>) fails { Error } {
+    while p.raw().kind != .End && !is_config_keyword(p.raw().text) { into.push(config_name(mut p)?) }
+}
+
+priv fn config_single(mut p: parser.Parser, mut into: Option<str>) fails { Error } {
+    if into is .Some(_) { fail p.error("Duplicate configuration keyword") }
+    into = .Some(config_name(mut p)?)
+}
+
+pub fn parse_config(source: str) -> Config fails { Error } {
+    let p = parser.Parser.new(source, lexer.tokenize(source, 0, false)?, false)
+    let c = Config {}
+    let deadlock_set = false
+    while p.raw().kind != .End {
+        let keyword = p.advance()?
+        let word = p.text(keyword).to_owned()
+        match word {
+            "INIT" => config_single(mut p, mut c.init)?,
+            "NEXT" => config_single(mut p, mut c.next)?,
+            "SPECIFICATION" => config_single(mut p, mut c.specification)?,
+            "SYMMETRY" => config_single(mut p, mut c.symmetry)?,
+            "VIEW" => config_single(mut p, mut c.view_of)?,
+            "ALIAS" => config_single(mut p, mut c.alias)?,
+            "_PERIODIC" => config_single(mut p, mut c.periodic)?,
+            "_RL_REWARD" => config_single(mut p, mut c.reward)?,
+            "INVARIANT" | "INVARIANTS" => config_names(mut p, mut c.invariants)?,
+            "PROPERTY" | "PROPERTIES" => config_names(mut p, mut c.properties)?,
+            "CONSTRAINT" | "CONSTRAINTS" => config_names(mut p, mut c.constraints)?,
+            "ACTION_CONSTRAINT" | "ACTION_CONSTRAINTS" => config_names(mut p, mut c.action_constraints)?,
+            "POSTCONDITION" | "POSTCONDITIONS" => config_names(mut p, mut c.postconditions)?,
+            "_POSSIBLE" => config_names(mut p, mut c.possible)?,
+            "CHECK_DEADLOCK" => {
+                if deadlock_set || (!p.at("TRUE") && !p.at("FALSE")) {
+                    fail p.error("Expected one CHECK_DEADLOCK TRUE or FALSE")
+                }
+                c.check_deadlock = p.accept("TRUE")
+                if !c.check_deadlock { let _ = p.advance()? }
+                deadlock_set = true
+            },
+            "CONSTANT" | "CONSTANTS" => {
+                while p.raw().kind != .End && !is_config_keyword(p.raw().text) {
+                    config_constant(mut p, mut c)?
+                }
+            },
+            _ => fail p.error("Unknown configuration keyword"),
+        }
+    }
+    c
+}

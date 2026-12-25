@@ -1,0 +1,375 @@
+/// Tokens of TLA+ modules, expressions and TLC configurations.
+namespace tla.lexer
+
+@derive(Copy, Eq)
+pub enum Kind {
+    Name
+    Keyword
+    Number
+    Decimal
+    Text
+    Symbol
+    Step
+    End
+}
+
+/// `text` is the canonical spelling: `\land`, `∧` and `/\` are one token. The original one is
+/// the source at `location`.
+pub struct Token {
+    text: str
+    kind: Kind
+    location: tla.Location
+}
+
+pub fn is_keyword(word: str) -> bool {
+    match word {
+        "ASSUME" | "ASSUMPTION" | "AXIOM" | "BY" | "CASE" | "CHOOSE" | "CONSTANT" | "CONSTANTS"
+        | "COROLLARY" | "DEF" | "DOMAIN" | "ELSE" | "ENABLED" | "EXCEPT" | "EXTENDS" | "IF" | "IN"
+        | "INSTANCE" | "LAMBDA" | "LEMMA" | "LET" | "LOCAL" | "MODULE" | "NEW" | "OBVIOUS"
+        | "OMITTED" | "PROOF" | "PROPOSITION" | "PROVE" | "RECURSIVE" | "SUBSET" | "THEN"
+        | "THEOREM" | "UNCHANGED" | "UNION" | "USE" | "HIDE" | "VARIABLE" | "VARIABLES" | "WITH"
+        | "STATE" | "ACTION" | "TEMPORAL" | "ONLY" | "DEFS" | "DEFINE" | "HAVE" | "TAKE"
+        | "WITNESS" | "PICK" | "SUFFICES" | "QED" => true,
+        _ => false,
+    }
+}
+
+/// The longest spelling `canonical` knows, in bytes.
+priv const LONGEST: u64 = 11
+
+/// The canonical text of a symbol, or `.None` when `spelling` is not one.
+priv fn canonical(spelling: str) -> Option<str> {
+    let text = match spelling {
+        "\\lnot" | "\\neg" | "¬" => "~",
+        "□" => "[]",
+        "◇" => "<>",
+        "\\land" | "∧" => "/\\",
+        "\\lor" | "∨" => "\\/",
+        "\\equiv" | "≡" | "⇔" => "<=>",
+        "/=" | "≠" => "#",
+        "\\leq" | "=<" | "≤" => "<=",
+        "\\geq" | "≥" => ">=",
+        "\\times" | "×" => "\\X",
+        "\\intersect" | "∩" => "\\cap",
+        "\\union" | "∪" => "\\cup",
+        "\\circ" | "∘" => "\\o",
+        "(+)" | "⊕" => "\\oplus",
+        "(-)" | "⊖" => "\\ominus",
+        "(.)" | "⊙" => "\\odot",
+        "(/)" | "⊘" => "\\oslash",
+        "(\\X)" | "⊗" => "\\otimes",
+        "≈" => "\\approx",
+        "≔" => ":=",
+        "≍" => "\\asymp",
+        "◯" => "\\bigcirc",
+        "⩴" => "::=",
+        "●" => "\\bullet",
+        "⋅" => "\\cdot",
+        "≅" => "\\cong",
+        "÷" => "\\div",
+        "≐" => "\\doteq",
+        "‥" => "..",
+        "…" => "...",
+        "‼" => "!!",
+        "≫" => "\\gg",
+        "⇒" => "=>",
+        "∈" => "\\in",
+        "⫤" => "=|",
+        "↝" => "~>",
+        "≪" => "\\ll",
+        "⊣" => "-|",
+        "∉" => "\\notin",
+        "⇸" => "-+->",
+        "≺" => "\\prec",
+        "⪯" => "\\preceq",
+        "∝" => "\\propto",
+        "⁇" => "??",
+        "⊨" => "|=",
+        "⊢" => "|-",
+        "∼" => "\\sim",
+        "≃" => "\\simeq",
+        "⊓" => "\\sqcap",
+        "⊔" => "\\sqcup",
+        "⊏" => "\\sqsubset",
+        "⊑" => "\\sqsubseteq",
+        "⊐" => "\\sqsupset",
+        "⊒" => "\\sqsupseteq",
+        "⋆" => "\\star",
+        "⊂" => "\\subset",
+        "⊆" => "\\subseteq",
+        "≻" => "\\succ",
+        "⪰" => "\\succeq",
+        "⊃" => "\\supset",
+        "⊇" => "\\supseteq",
+        "⊎" => "\\uplus",
+        "‖" => "||",
+        "≀" => "\\wr",
+        "⁺" => "^+",
+        "\\forall" | "∀" => "\\A",
+        "\\exists" | "∃" => "\\E",
+        "⟨" => "<<",
+        "⟩_" => ">>_",
+        "⟩" => ">>",
+        "∷" => "::",
+        "≜" => "==",
+        "→" => "->",
+        "←" => "<-",
+        "↦" => "|->",
+        "ℕ" => "Nat",
+        "ℤ" => "Int",
+        "ℝ" => "Real",
+        "\\cap" | "\\cup" | "\\o" | "\\X" | "\\oplus" | "\\ominus" | "\\odot" | "\\oslash"
+        | "\\otimes" | "\\approx" | "\\asymp" | "\\bigcirc" | "\\bullet" | "\\cdot" | "\\cong"
+        | "\\div" | "\\doteq" | "\\gg" | "\\in" | "\\ll" | "\\notin" | "\\prec" | "\\preceq"
+        | "\\propto" | "\\sim" | "\\simeq" | "\\sqcap" | "\\sqcup" | "\\sqsubset" | "\\sqsubseteq"
+        | "\\sqsupset" | "\\sqsupseteq" | "\\star" | "\\subset" | "\\subseteq" | "\\succ"
+        | "\\succeq" | "\\supset" | "\\supseteq" | "\\uplus" | "\\wr" | "\\A" | "\\E" | "\\AA"
+        | "\\EE" | "=|" | "-|" | "|=" | "|-" | "-+->" | "<=>" | "|->" | ">>_" | "..." | "::="
+        | "^+" | "^*" | "^#" | "=>" | "==" | "<<" | ">>" | "<=" | ">=" | "/\\" | "\\/" | "[]"
+        | "]_" | "<>" | "->" | "<-" | "~>" | ".." | "::" | ":=" | ":>" | "<:" | "@@" | "++" | "--"
+        | "**" | "//" | "^^" | "||" | "&&" | "%%" | "##" | r"$$" | "??" | "!!" | "-." | "=" | "<"
+        | ">" | "/" | "[" | "]" | "(" | ")" | "{" | "}" | "|" | "-" | "~" | "." | "+" | "*" | "^"
+        | "%" | "," | ":" | "!" | "@" | "'" | "\\" | "&" | r"$" | "?" | "#" => spelling,
+        _ => return .None,
+    }
+    .Some(text.clone())
+}
+
+@derive(Copy)
+priv struct Scanner {
+    source: view str
+    at: u64
+    line: u64
+    column: u64
+}
+
+priv fn Scanner.location(s: Scanner) -> tla.Location {
+    tla.Location { start: s.at, end: s.at, line: s.line, column: s.column }
+}
+
+priv fn Scanner.advance(mut s: Scanner, bytes: u64) {
+    let b: [u8] = s.source
+    for i in s.at..s.at + bytes {
+        let c = b[i]
+        if c == '\n' {
+            s.line += 1
+            s.column = 1
+        } else if c == '\t' {
+            s.column += 8 - (s.column - 1) % 8
+        } else if c < 0x80 || c >= 0xC0 {
+            // The first byte of a character; those past the basic plane take two UTF-16 units.
+            s.column += if c >= 0xF0 { 2 } else { 1 }
+        }
+    }
+    s.at += bytes
+}
+
+priv fn Scanner.error(s: Scanner, message: str) -> tla.Error {
+    tla.Error { kind: "syntax", message: message.clone(), location: s.location() }
+}
+
+/// The byte `ahead` bytes on, 0 past the end.
+priv fn Scanner.byte(s: Scanner, ahead: u64) -> u8 {
+    let b: [u8] = s.source
+    if s.at + ahead < b.len() { b[s.at + ahead] } else { 0 }
+}
+
+/// The length of the run of bytes `is` accepts, starting `from` bytes on.
+priv fn Scanner.run(s: Scanner, from: u64, is: (u8) -> bool) -> u64 {
+    let count: u64 = 0
+    while s.at + from + count < s.source.len() && is(s.byte(from + count)) { count += 1 }
+    count
+}
+
+priv fn char_len(first: u8) -> u64 {
+    if first < 0x80 { 1 } else if first < 0xE0 { 2 } else if first < 0xF0 { 3 } else { 4 }
+}
+
+priv fn is_digit(c: u8) -> bool { c >= '0' && c <= '9' }
+
+priv fn is_word(c: u8) -> bool {
+    is_digit(c) || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
+}
+
+/// Whether `c` is a digit of the numerals written `\b`, `\o` or `\h`; `.None` for other letters.
+priv fn based_digit(letter: u8, c: u8) -> Option<bool> {
+    if letter == 'b' || letter == 'B' { return .Some(c == '0' || c == '1') }
+    if letter == 'o' || letter == 'O' { return .Some(c >= '0' && c <= '7') }
+    if letter == 'h' || letter == 'H' {
+        return .Some(is_digit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))
+    }
+    .None
+}
+
+/// Skips the block comment at the scanner, with those inside it.
+priv fn skip_comment(mut s: Scanner) fails { tla.Error } {
+    let start = s.location()
+    let depth: u64 = 1
+    s.advance(2)
+    while depth > 0 {
+        let c = s.byte(0)
+        if s.at >= s.source.len() {
+            fail tla.Error { kind: "syntax", message: "Unterminated comment", location: start }
+        }
+        if c == '(' && s.byte(1) == '*' {
+            depth += 1
+            s.advance(2)
+        } else if c == '*' && s.byte(1) == ')' {
+            depth -= 1
+            s.advance(2)
+        } else {
+            s.advance(char_len(c))
+        }
+    }
+}
+
+priv fn escape(c: u8) -> Option<str> {
+    match c {
+        'n' => .Some("\n"),
+        'r' => .Some("\r"),
+        't' => .Some("\t"),
+        'f' => .Some("\u{c}"),
+        '"' => .Some("\""),
+        '\\' => .Some("\\"),
+        _ => .None,
+    }
+}
+
+/// The text between the quotes at the scanner, which ends behind them.
+priv fn read_text(mut s: Scanner) -> str fails { tla.Error } {
+    let start = s.location()
+    let decoded = ""
+    s.advance(1)
+    loop {
+        if s.at >= s.source.len() {
+            fail tla.Error { kind: "syntax", message: "Unterminated string", location: start }
+        }
+        let c = s.byte(0)
+        if c == '"' {
+            s.advance(1)
+            return decoded
+        }
+        if c == '\n' || c == '\r' { fail s.error("Newline in string") }
+        if c == '\\' {
+            s.advance(1)
+            if s.at >= s.source.len() { fail s.error("Unterminated escape") }
+            decoded.push(escape(s.byte(0)) ?? fail s.error("Invalid string escape"))
+            s.advance(1)
+        } else {
+            let length = char_len(c)
+            decoded.push(s.source[s.at..s.at + length])
+            s.advance(length)
+        }
+    }
+}
+
+/// The length of the name of a proof step such as `<1>a.` at the scanner, 0 when there is none.
+priv fn step_len(s: Scanner) -> u64 {
+    let digits = s.run(1) { c => is_digit(c) }
+    let level = if digits > 0 { digits } else if s.byte(1) == '+' || s.byte(1) == '*' { 1 } else { 0 }
+    if level == 0 || s.byte(level + 1) != '>' { return 0 }
+    let end = level + 2
+    let suffix = s.run(end) { c => is_word(c) }
+    end += suffix
+    if suffix == 0 && (s.byte(end) == '*' || s.byte(end) == '-') { end += 1 }
+    end + s.run(end, { c => c == '.' })
+}
+
+/// A token at the scanner: its canonical text, its kind and its length in bytes.
+priv struct Found {
+    text: str
+    kind: Kind
+    length: u64
+}
+
+priv fn Scanner.found(s: Scanner, kind: Kind, length: u64) -> Found {
+    Found { text: s.source[s.at..s.at + length].clone(), kind, length }
+}
+
+priv fn read_word(s: Scanner) -> Found {
+    let fair = (s.byte(0) == 'W' || s.byte(0) == 'S') && s.byte(1) == 'F' && s.byte(2) == '_'
+    if fair { return s.found(.Symbol, 3) }
+    let length = s.run(0) { c => is_word(c) }
+    let digits = s.run(0) { c => is_digit(c) }
+    if digits == length {
+        // `1..2` is a range.
+        if s.byte(length) == '.' && is_digit(s.byte(length + 1)) {
+            return s.found(.Decimal, length + 1 + s.run(length + 1, { c => is_digit(c) }))
+        }
+        return s.found(.Number, length)
+    }
+    let word = s.found(.Name, length)
+    if word.text == "_" { word.kind = .Symbol }
+    if is_keyword(word.text) { word.kind = .Keyword }
+    word
+}
+
+priv fn read_symbol(s: Scanner) -> Found fails { tla.Error } {
+    let letter = s.byte(1)
+    if s.byte(0) == '\\' && based_digit(letter, s.byte(2)) is .Some(digit) && digit {
+        return s.found(.Number, 2 + s.run(2, { c => based_digit(letter, c) ?? false }))
+    }
+    let length = std.num.min(LONGEST, s.source.len() - s.at)
+    while length > 0 {
+        let end = s.at + length
+        length -= 1
+        if !s.source.is_char_boundary(end) { continue }
+        let spelling = s.source[s.at..end].clone()
+        let .Some(text) = canonical(spelling) else { continue }
+        let named = text == "Nat" || text == "Int" || text == "Real"
+        return Found { text, kind: if named { .Name } else { .Symbol }, length: end - s.at }
+    }
+    fail s.error("Unrecognized character")
+}
+
+/// The tokens of `source` from `start` on, and `.End`. With `module` they stop at the end of the
+/// module that starts there.
+pub fn tokenize(source: str, start: u64, module: bool) -> Vec<Token> fails { tla.Error } {
+    let s = Scanner { source, at: 0, line: 1, column: 1 }
+    s.advance(start)
+    let tokens: Vec<Token> = []
+    let depth: u64 = 0
+    while s.at < source.len() {
+        let c = s.byte(0)
+        let space = jsonl.space_len(source, s.at)
+        if space > 0 {
+            s.advance(space)
+            continue
+        }
+        if c == '\\' && s.byte(1) == '*' {
+            s.advance(s.run(0, { d => d != '\n' }))
+            continue
+        }
+        if c == '(' && s.byte(1) == '*' {
+            skip_comment(mut s)?
+            continue
+        }
+        let location = s.location()
+        let step = if c == '<' { step_len(s) } else { 0 }
+        let rule = (c == '-' || c == '=') && s.byte(1) == c && s.byte(2) == c && s.byte(3) == c
+        let found = if c == '"' {
+            Found { text: read_text(mut s)?, kind: .Text, length: 0 }
+        } else if rule {
+            Found { text: s.source[s.at..s.at + 4].clone(), kind: .Symbol, length: s.run(0, { d => d == c }) }
+        } else if step > 0 {
+            s.found(.Step, step)
+        } else if is_word(c) {
+            read_word(s)
+        } else {
+            read_symbol(s)?
+        }
+        s.advance(found.length)
+        location.end = s.at
+        let opens = found.text == "MODULE" && tokens.len() > 0 && tokens[tokens.len() - 1].text == "----"
+        let closes = found.text == "===="
+        tokens.push(Token { text: found.text, kind: found.kind, location })
+        if module && opens {
+            depth += 1
+        } else if module && closes {
+            depth -= 1
+            if depth == 0 { break }
+        }
+    }
+    tokens.push(Token { text: "", kind: .End, location: s.location() })
+    tokens
+}

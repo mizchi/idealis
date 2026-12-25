@@ -1,0 +1,7 @@
+Package {
+    name: "tlc"
+    entry: "tlc.main"
+    deps: [Dep { name: "tla", caps: [.Stdio] }, Dep { name: "jsonl", caps: [.Stdio] }]
+    // `std.os.Libc` is for the one call that raises the limit on the native stack.
+    ffi: Ffi {}
+}

@@ -1,0 +1,699 @@
+/// Names of the syntax tree to bindings, definitions, variables and primitives.
+namespace tlc
+
+/// What a bound name stands for; `level` counts the bindings outside it.
+@derive(Copy)
+priv enum Meaning {
+    Local { level: u64, arity: u64 }
+    /// An operator of a `LET`.
+    Operator { definition: u64, level: u64 }
+    /// The function being defined.
+    Recursive { definition: u64, level: u64 }
+}
+
+priv struct Scoped {
+    name: str
+    meaning: Meaning
+}
+
+@derive(Copy)
+priv enum Global {
+    Variable(u64)
+    Definition(u64)
+    Constant(Value)
+}
+
+/// The standard modules a module extends.
+@derive(Copy, Eq)
+pub struct Library {
+    naturals: bool = false
+    integers: bool = false
+    sequences: bool = false
+    finite_sets: bool = false
+    tlc: bool = false
+}
+
+pub struct Resolver {
+    program: Program
+    heap: Heap
+    library: Library
+    priv globals: Map<str, Global>
+    /// Names that the configuration gives a value, or another definition.
+    priv assigned: Map<str, Value>
+    priv replaced: Map<str, str>
+    priv scopes: Vec<Scoped>
+    priv level: u64
+    /// The level of `@` in each open `EXCEPT`.
+    priv olds: Vec<u64>
+    priv recursed: bool
+}
+
+pub fn Resolver.new() -> Resolver {
+    Resolver {
+        program: Program.new(),
+        heap: Heap.new(),
+        library: Library {},
+        globals: Map.new(),
+        assigned: Map.new(),
+        replaced: Map.new(),
+        scopes: [],
+        level: 0,
+        olds: [],
+        recursed: false,
+    }
+}
+
+/// Starts on the module `name`.
+pub fn Resolver.enter_module(mut r: Resolver, name: str) {
+    r.program.modules.push(name.clone())
+    r.program.origin.module = r.program.modules.len() - 1
+}
+
+priv fn refused(at: tla.Location, message: str) -> Fault {
+    Fault { kind: "input", message: "$message at ${at.line}:${at.column}" }
+}
+
+priv fn lacking(at: tla.Location, what: str) -> Fault {
+    Fault { kind: "unsupported", message: "$what at ${at.line}:${at.column}" }
+}
+
+pub fn Resolver.assign(mut r: Resolver, name: str, v: Value) { r.assigned.insert(name.clone(), v) }
+
+pub fn Resolver.redirect(mut r: Resolver, name: str, target: str) {
+    r.replaced.insert(name.clone(), target.clone())
+}
+
+pub fn Resolver.is_set_up(r: Resolver, name: str) -> bool {
+    r.assigned.contains_str(name) || r.replaced.contains_str(name)
+}
+
+pub fn Resolver.declare_variable(mut r: Resolver, name: str) {
+    r.globals.insert(name.clone(), .Variable(r.program.variables.len()))
+    r.program.variables.push(name.clone())
+}
+
+/// A new definition without its body.
+priv fn Resolver.reserve(mut r: Resolver, name: str, arity: u64) -> u64 {
+    r.program.definitions.push(
+        Definition { name: name.clone(), arity, body: Ref { at: 0 }, domains: [], ready: false },
+    )
+    r.program.definitions.len() - 1
+}
+
+/// Announces a definition of the module, which `RECURSIVE` or the configuration may use before
+/// its body is known.
+pub fn Resolver.announce(mut r: Resolver, name: str, arity: u64) -> u64 {
+    if r.globals.get_view_str(name) is .Some(.Definition(d)) { return d }
+    let d = r.reserve(name, arity)
+    r.globals.insert(name.clone(), .Definition(d))
+    d
+}
+
+pub fn Resolver.is_defined(r: Resolver, name: str) -> bool {
+    match r.globals.get_view_str(name) {
+        .Some(.Definition(d)) => r.program.definitions[d].ready,
+        .Some(_) => true,
+        .None => false,
+    }
+}
+
+pub fn Resolver.is_announced(r: Resolver, name: str) -> bool { r.globals.contains_str(name) && !r.is_defined(name) }
+
+pub fn Resolver.forget(mut r: Resolver, name: str) { let _ = r.globals.remove(name) }
+
+/// The term for the definition or variable `name` of the module.
+pub fn Resolver.global(mut r: Resolver, name: str) -> Ref fails { Fault } {
+    let found = r.find_global(name) ?? fail Fault { kind: "input", message: "Unknown operator $name" }
+    if r.arity_of(found) > 0 { fail Fault { kind: "input", message: "Operator $name needs arguments" } }
+    r.program.add(found)
+}
+
+priv fn Resolver.arity_of(r: Resolver, t: Term) -> u64 {
+    if t is .Operator { definition, .. } { r.program.definitions[definition].arity } else { 0 }
+}
+
+/// The meaning of a name of the module, after the replacements of the configuration.
+priv fn Resolver.find_global(mut r: Resolver, name: str) -> Option<Term> {
+    if r.assigned.get_view_str(name) is .Some(v) { return .Some(.Constant(v.to_owned())) }
+    if r.replaced.get_cloned_str(name) is .Some(target) {
+        // The target may be defined after the uses of what it replaces.
+        if r.globals.get_view_str(target) is .None {
+            return if r.library_name(target) is .Some(t) { .Some(t) } else { .None }
+        }
+        return r.meaning_of_global(target)
+    }
+    if r.meaning_of_global(name) is .Some(t) { return .Some(t) }
+    r.library_name(name)
+}
+
+priv fn Resolver.meaning_of_global(r: Resolver, name: str) -> Option<Term> {
+    match r.globals.get_view_str(name) {
+        .Some(.Variable(i)) => .Some(.Variable(i)),
+        .Some(.Constant(v)) => .Some(.Constant(v)),
+        .Some(.Definition(d)) => {
+            if r.program.definitions[d].arity == 0 {
+                .Some(.Global(d))
+            } else {
+                .Some(.Operator { definition: d, skip: TOP })
+            }
+        },
+        .None => .None,
+    }
+}
+
+/// The names without arguments that need no definition.
+priv fn Resolver.library_name(mut r: Resolver, name: str) -> Option<Term> {
+    match name {
+        "TRUE" => .Some(.Constant(TRUE)),
+        "FALSE" => .Some(.Constant(FALSE)),
+        "BOOLEAN" => {
+            let both = r.heap.set([FALSE, TRUE]) ?? return .None
+            .Some(.Constant(both))
+        },
+        "STRING" => .Some(.Infinite(.Strings)),
+        "Nat" => if r.library.naturals { .Some(.Infinite(.Naturals)) } else { .None },
+        "Int" => if r.library.integers { .Some(.Infinite(.Integers)) } else { .None },
+        _ => .None,
+    }
+}
+
+priv fn Resolver.unary_of(r: Resolver, name: str) -> Option<Unary> {
+    let l = r.library
+    match name {
+        "~" => .Some(.Not),
+        "SUBSET" => .Some(.Powerset),
+        "UNION" => .Some(.BigUnion),
+        "DOMAIN" => .Some(.Domain),
+        "-." if l.integers => .Some(.Negate),
+        "Cardinality" if l.finite_sets => .Some(.Cardinality),
+        "IsFiniteSet" if l.finite_sets => .Some(.IsFiniteSet),
+        "Len" if l.sequences => .Some(.Len),
+        "Head" if l.sequences => .Some(.Head),
+        "Tail" if l.sequences => .Some(.Tail),
+        "PrintT" if l.tlc => .Some(.Ignore),
+        _ => .None,
+    }
+}
+
+priv fn Resolver.binary_of(r: Resolver, name: str) -> Option<Binary> {
+    let l = r.library
+    match name {
+        "=" => .Some(.Equal),
+        "#" => .Some(.Unequal),
+        "=>" => .Some(.Implies),
+        "<=>" => .Some(.Iff),
+        "\\in" => .Some(.Member),
+        "\\notin" => .Some(.NotMember),
+        "\\subseteq" => .Some(.Subset),
+        "\\cup" => .Some(.Cup),
+        "\\cap" => .Some(.Cap),
+        "\\" => .Some(.Minus),
+        "<" if l.naturals => .Some(.Less),
+        "<=" if l.naturals => .Some(.LessEqual),
+        ">" if l.naturals => .Some(.Greater),
+        ">=" if l.naturals => .Some(.GreaterEqual),
+        "+" if l.naturals => .Some(.Add),
+        "-" if l.naturals => .Some(.Subtract),
+        "*" if l.naturals => .Some(.Multiply),
+        "\\div" if l.naturals => .Some(.Divide),
+        "%" if l.naturals => .Some(.Modulo),
+        "^" if l.naturals => .Some(.Power),
+        ".." if l.naturals => .Some(.Range),
+        "Append" if l.sequences => .Some(.Append),
+        "\\o" if l.sequences => .Some(.Concatenate),
+        ":>" if l.tlc => .Some(.Pair),
+        "@@" if l.tlc => .Some(.Merge),
+        _ => .None,
+    }
+}
+
+/// The primitive `name` applied to `args`.
+priv fn Resolver.primitive(r: Resolver, name: str, args: Vec<Ref>) -> Option<Term> {
+    if args.len() == 1 {
+        if r.unary_of(name) is .Some(op) { return .Some(.Unary { op, operand: args[0] }) }
+        if name == "Seq" && r.library.sequences { return .Some(.Sequences(args[0])) }
+        if name == "[]" { return .Some(.Always(args[0])) }
+        if name == "<>" { return .Some(.Temporal("<>")) }
+        if name == "ENABLED" { return .Some(.Enabled(args[0])) }
+        if name == "UNCHANGED" { return .Some(.Unchanged(args[0])) }
+    } else if args.len() == 2 {
+        if name == "/\\" { return .Some(.And(args.clone())) }
+        if name == "\\/" { return .Some(.Or(args.clone())) }
+        if r.binary_of(name) is .Some(op) { return .Some(.Binary { op, left: args[0], right: args[1] }) }
+        if name == "~>" { return .Some(.Temporal("~>")) }
+        if name == "SelectSeq" && r.library.sequences {
+            return .Some(.SelectSeq { sequence: args[0], keep: args[1] })
+        }
+        if name == "Assert" && r.library.tlc {
+            return .Some(.Assert { condition: args[0], message: args[1] })
+        }
+    } else if args.len() == 3 && name == "SubSeq" && r.library.sequences {
+        return .Some(.SubSeq { sequence: args[0], from: args[1], to: args[2] })
+    }
+    .None
+}
+
+priv fn Resolver.local(r: Resolver, name: str) -> Option<Meaning> {
+    let i = r.scopes.len()
+    while i > 0 {
+        i -= 1
+        if r.scopes[i].name == name { return .Some(r.scopes[i].meaning) }
+    }
+    .None
+}
+
+/// Like SANY, refuses a name that already stands for something here.
+priv fn Resolver.check_new(r: Resolver, name: str) fails { Fault } {
+    if r.local(name) is .Some(_) || r.is_defined(name) {
+        fail Fault { kind: "input", message: "The name $name is already in use" }
+    }
+}
+
+priv fn Resolver.bind(mut r: Resolver, name: str, arity: u64) fails { Fault } {
+    r.check_new(name)?
+    r.scopes.push(Scoped { name: name.clone(), meaning: .Local { level: r.level, arity } })
+    r.level += 1
+}
+
+priv fn Resolver.identifier(mut r: Resolver, name: str, at: tla.Location) -> Term fails { Fault } {
+    match r.local(name) {
+        .Some(.Local { level, .. }) => return .Local(r.level - 1 - level),
+        .Some(.Operator { definition, level }) => {
+            return .Operator { definition, skip: r.level - level }
+        },
+        .Some(.Recursive { .. }) => fail lacking(at, "A recursive function that is not applied"),
+        .None => {},
+    }
+    if r.find_global(name) is .Some(t) { return t }
+    // A primitive as an argument becomes a LAMBDA.
+    let place = r.program.add(.Local(0))
+    let one: Vec<Ref> = [place]
+    if r.primitive(name, one) is .Some(t) {
+        let body = r.program.add(t)
+        return .Lambda { arity: 1, body }
+    }
+    let first = r.program.add(.Local(1))
+    let two: Vec<Ref> = [first, place]
+    if r.primitive(name, two) is .Some(t) {
+        let body = r.program.add(t)
+        return .Lambda { arity: 2, body }
+    }
+    fail refused(at, "Unknown operator $name")
+}
+
+priv fn Resolver.application(
+    mut r: Resolver,
+    name: str,
+    move args: Vec<Ref>,
+    at: tla.Location,
+) -> Term fails { Fault } {
+    let meaning = r.local(name)
+    let operator: Term = match meaning {
+        .Some(.Local { level, arity }) => {
+            if arity != args.len() { fail refused(at, "Wrong number of arguments for $name") }
+            return .CallLocal { local: r.level - 1 - level, args }
+        },
+        .Some(.Operator { definition, level }) => .Operator { definition, skip: r.level - level },
+        .Some(.Recursive { .. }) => fail refused(at, "Function $name is applied as an operator"),
+        .None => {
+            let whole = r.find_global(name)
+            if whole is .None {
+                return r.primitive(name, args) ?? fail refused(at, "Unknown operator $name")
+            }
+            whole ?? fail refused(at, "Unknown operator $name")
+        },
+    }
+    let .Operator { definition, skip } = operator else {
+        fail refused(at, "Wrong number of arguments for $name")
+    }
+    if r.program.definitions[definition].arity != args.len() {
+        fail refused(at, "Wrong number of arguments for $name")
+    }
+    .Call { definition, skip, args }
+}
+
+priv fn Resolver.list(mut r: Resolver, a: tla.Arena, refs: Vec<tla.Ref>) -> Vec<Ref> fails { Fault } {
+    let found = Vec.with_capacity<Ref>(refs.len())
+    for e in refs { found.push(r.resolve(a, e)?) }
+    found
+}
+
+/// The sets of `bounds`, which do not see the names they bind.
+priv fn Resolver.sets(mut r: Resolver, a: tla.Arena, bounds: Vec<tla.Bound>) -> Vec<Bound> fails { Fault } {
+    let found: Vec<Bound> = []
+    for i in 0..bounds.len() {
+        // `x, y \in S` has one set.
+        let set = if i > 0 && bounds[i].set == bounds[i - 1].set {
+            found[i - 1].set
+        } else {
+            r.resolve(a, bounds[i].set)?
+        }
+        let names = match bounds[i].pattern {
+            .Name(_) => 0,
+            .Tuple(names) => names.len(),
+        }
+        found.push(Bound { names, set })
+    }
+    found
+}
+
+priv fn Resolver.bind_pattern(mut r: Resolver, pattern: tla.Pattern) fails { Fault } {
+    match pattern {
+        .Name(name) => r.bind(name, 0)?,
+        .Tuple(names) => {
+            for name in names { r.bind(name, 0)? }
+        },
+    }
+}
+
+priv fn Resolver.leave(mut r: Resolver, scopes: u64, level: u64) {
+    r.scopes.truncate(scopes)
+    r.level = level
+}
+
+/// `body` under the names of `bounds`.
+priv fn Resolver.under(mut r: Resolver, a: tla.Arena, bounds: Vec<tla.Bound>, body: tla.Ref) -> Ref
+    fails { Fault }
+{
+    let scopes = r.scopes.len()
+    let level = r.level
+    for b in bounds { r.bind_pattern(b.pattern)? }
+    let found = r.resolve(a, body)?
+    r.leave(scopes, level)
+    found
+}
+
+/// The fields in the order of the names in a set, and that set.
+priv fn Resolver.fields(mut r: Resolver, a: tla.Arena, fields: Vec<tla.Field>) -> (Value, Vec<Ref>)
+    fails { Fault }
+{
+    let names: Vec<Value> = []
+    let terms: Vec<Ref> = []
+    for f in fields {
+        names.push(r.heap.text(f.name))
+        terms.push(r.resolve(a, f.value)?)
+    }
+    let all = r.heap.set(names.clone())?
+    if r.heap.size(all) != names.len() { fail refused(fields[0].location, "A field is repeated") }
+    let ordered: Vec<Ref> = []
+    for name in r.heap.items(all) {
+        for i in 0..names.len() {
+            if names[i] == name { ordered.push(terms[i]) }
+        }
+    }
+    (all, ordered)
+}
+
+/// An argument list as the one value a function is applied to.
+priv fn Resolver.argument(mut r: Resolver, a: tla.Arena, args: Vec<tla.Ref>) -> Ref fails { Fault } {
+    if args.len() == 1 { return r.resolve(a, args[0])? }
+    let items = r.list(a, args)?
+    r.program.add(.Tuple(items))
+}
+
+priv fn Resolver.changes(mut r: Resolver, a: tla.Arena, updates: Vec<tla.Update>) -> Vec<Change>
+    fails { Fault }
+{
+    let found: Vec<Change> = []
+    for u in updates {
+        let path: Vec<Ref> = []
+        for step in u.path {
+            match step {
+                .Field(name) => {
+                    let text = r.heap.text(name)
+                    path.push(r.program.add(.Constant(text)))
+                },
+                .Index(args) => path.push(r.argument(a, args)?),
+            }
+        }
+        r.olds.push(r.level)
+        r.level += 1
+        let value = r.resolve(a, u.value)?
+        r.level -= 1
+        r.olds.truncate(r.olds.len() - 1)
+        found.push(Change { path, value })
+    }
+    found
+}
+
+/// The value of the definition `[bounds |-> body]` of the function `name`, which may use itself.
+priv fn Resolver.function(
+    mut r: Resolver,
+    a: tla.Arena,
+    name: str,
+    bounds: Vec<tla.Bound>,
+    body: tla.Ref,
+    at: tla.Location,
+) -> Ref fails { Fault } {
+    let sets = r.sets(a, bounds)?
+    let definition = r.reserve(name, bounds.len())
+    let scopes = r.scopes.len()
+    let level = r.level
+    let outer = r.recursed
+    r.recursed = false
+    r.scopes.push(Scoped { name: name.clone(), meaning: .Recursive { definition, level } })
+    let term = r.under(a, bounds, body)?
+    r.leave(scopes, level)
+    let recursed = r.recursed
+    r.recursed = outer
+    if !recursed { return r.program.add(.Function { bounds: sets, body: term }) }
+    let args: Vec<Ref> = []
+    for i in 0..sets.len() {
+        if sets[i].names > 0 { fail lacking(at, "A recursive function of a tuple pattern") }
+        args.push(r.program.add(.Local(sets.len() - 1 - i)))
+    }
+    r.program.definitions[definition].body = term
+    r.program.definitions[definition].domains = sets.clone()
+    r.program.definitions[definition].ready = true
+    let result = r.program.add(.Recur { definition, skip: sets.len(), args })
+    r.program.add(.Function { bounds: sets, body: result })
+}
+
+/// The body of `d`, under its parameters if it has any.
+priv fn Resolver.body(mut r: Resolver, a: tla.Arena, d: tla.Definition) -> Ref fails { Fault } {
+    match d.head {
+        .Function(bounds) => r.function(a, d.name, bounds, d.body, d.location)?,
+        .Operator(params) => {
+            let scopes = r.scopes.len()
+            let level = r.level
+            for p in params { r.bind(p.name, p.arity)? }
+            let term = r.resolve(a, d.body)?
+            r.leave(scopes, level)
+            term
+        },
+    }
+}
+
+priv fn arity_of_head(d: tla.Definition) -> u64 {
+    match d.head {
+        .Operator(params) => params.len(),
+        .Function(_) => 0,
+    }
+}
+
+/// Adds a definition of the module.
+pub fn Resolver.define(mut r: Resolver, a: tla.Arena, d: tla.Definition) fails { Fault } {
+    if r.is_defined(d.name) { fail refused(d.location, "Operator ${d.name} is already defined") }
+    let arity = arity_of_head(d)
+    let index = r.announce(d.name, arity)
+    if r.program.definitions[index].arity != arity {
+        fail refused(d.location, "Operator ${d.name} is declared with another number of arguments")
+    }
+    let body = r.body(a, d)?
+    r.program.definitions[index].body = body
+    r.program.definitions[index].ready = true
+}
+
+priv fn Resolver.scope(mut r: Resolver, a: tla.Arena, scope: tla.Scope, body: tla.Ref) -> Term
+    fails { Fault }
+{
+    if scope.instances.len() > 0 { fail lacking(scope.instances[0].location, "INSTANCE") }
+    let scopes = r.scopes.len()
+    let level = r.level
+    let values: Vec<Ref> = []
+    for d in scope.recursive {
+        if d.arity == 0 { fail lacking(d.location, "A recursive definition without parameters") }
+        let definition = r.reserve(d.name, d.arity)
+        r.scopes.push(Scoped { name: d.name.clone(), meaning: .Operator { definition, level: r.level } })
+    }
+    for d in scope.definitions {
+        let arity = arity_of_head(d)
+        if arity == 0 {
+            values.push(r.body(a, d)?)
+            r.bind(d.name, 0)?
+            continue
+        }
+        let declared = false
+        for other in scope.recursive { declared = declared || other.name == d.name }
+        let definition: u64 = 0
+        if declared && r.local(d.name) is .Some(.Operator { definition: known, level: from }) {
+            if from != r.level || r.program.definitions[known].arity != arity {
+                fail lacking(d.location, "A recursive definition after other definitions of its LET")
+            }
+            definition = known
+        } else {
+            definition = r.reserve(d.name, arity)
+        }
+        let term = r.body(a, d)?
+        r.program.definitions[definition].body = term
+        r.program.definitions[definition].ready = true
+        if !declared {
+            r.check_new(d.name)?
+            r.scopes.push(Scoped { name: d.name.clone(), meaning: .Operator { definition, level: r.level } })
+        }
+    }
+    let inner = r.resolve(a, body)?
+    r.leave(scopes, level)
+    .Let { values, body: inner }
+}
+
+/// The term for the expression `e` of the syntax tree in `a`.
+pub fn Resolver.resolve(mut r: Resolver, a: tla.Arena, e: tla.Ref) -> Ref fails { Fault } {
+    let term = r.translate(a, e)?
+    let at = a.location(e)
+    r.program.origin.line = at.line
+    r.program.origin.column = at.column
+    r.program.add(term)
+}
+
+priv fn Resolver.translate(mut r: Resolver, a: tla.Arena, e: tla.Ref) -> Term fails { Fault } {
+    let at = a.location(e)
+    match a.node(e) {
+        .Number(n) => {
+            if n > 2147483647 { fail refused(at, "Integer is out of range") }
+            .Constant(Value.integer(n.to_i32()))
+        },
+        .Integer(_) => fail refused(at, "Integer is out of range"),
+        .Decimal(_) => fail lacking(at, "A decimal number"),
+        .Text(text) => .Constant(r.heap.text(text.clone())),
+        .Identifier(name) => r.identifier(name, at)?,
+        .Apply { operator, args } => {
+            let terms = r.list(a, args)?
+            r.application(operator, terms, at)?
+        },
+        .Lambda { params, body } => {
+            let scopes = r.scopes.len()
+            let level = r.level
+            for p in params { r.bind(p.name, p.arity)? }
+            let term = r.resolve(a, body)?
+            r.leave(scopes, level)
+            .Lambda { arity: params.len(), body: term }
+        },
+        .Selection { .. } => fail lacking(at, "A part of a definition"),
+        .And { operands, .. } => .And(r.list(a, operands)?),
+        .Or { operands, .. } => .Or(r.list(a, operands)?),
+        .Prime(inner) => .Prime(r.resolve(a, inner)?),
+        .Unchanged(inner) => .Unchanged(r.resolve(a, inner)?),
+        .Enabled(inner) => .Enabled(r.resolve(a, inner)?),
+        .Always(inner) => .Always(r.resolve(a, inner)?),
+        .Eventually(_) => .Temporal("<>"),
+        .If { condition, consequent, alternative } => .If {
+            condition: r.resolve(a, condition)?,
+            consequent: r.resolve(a, consequent)?,
+            alternative: r.resolve(a, alternative)?,
+        },
+        .Case { arms, other } => {
+            let found: Vec<Arm> = []
+            for arm in arms {
+                let condition = r.resolve(a, arm.condition)?
+                found.push(Arm { condition, body: r.resolve(a, arm.body)? })
+            }
+            let last: Option<Ref> = if other is .Some(o) { .Some(r.resolve(a, o)?) } else { .None }
+            .Case { arms: found, other: last }
+        },
+        .Let { scope, body } => r.scope(a, scope, body)?,
+        .Forall { bounds, body } => {
+            let sets = r.sets(a, bounds)?
+            .Quantifier { forall: true, bounds: sets, body: r.under(a, bounds, body)? }
+        },
+        .Exists { bounds, body } => {
+            let sets = r.sets(a, bounds)?
+            .Quantifier { forall: false, bounds: sets, body: r.under(a, bounds, body)? }
+        },
+        .Unbounded { temporal, .. } => {
+            fail lacking(at, if temporal { "A temporal quantifier" } else { "An unbounded quantifier" })
+        },
+        .Choose { pattern, set, body } => {
+            let from = set ?? fail lacking(at, "An unbounded CHOOSE")
+            let bounds: Vec<tla.Bound> = [tla.Bound { pattern: pattern.clone(), set: from }]
+            let sets = r.sets(a, bounds)?
+            .Choose { bound: sets[0], body: r.under(a, bounds, body)? }
+        },
+        .Enumeration(items) => .Enumeration(r.list(a, items)?),
+        .Filter { bound, predicate } => {
+            let bounds: Vec<tla.Bound> = [bound.clone()]
+            let sets = r.sets(a, bounds)?
+            .Filter { bound: sets[0], predicate: r.under(a, bounds, predicate)? }
+        },
+        .Map { expression, bounds } => {
+            let sets = r.sets(a, bounds)?
+            .Map { bounds: sets, body: r.under(a, bounds, expression)? }
+        },
+        .Tuple(items) => .Tuple(r.list(a, items)?),
+        .Function { bounds, body } => {
+            let sets = r.sets(a, bounds)?
+            .Function { bounds: sets, body: r.under(a, bounds, body)? }
+        },
+        .FunctionSet { domain, range } => .FunctionSet {
+            domain: r.resolve(a, domain)?,
+            range: r.resolve(a, range)?,
+        },
+        .Record(fields) => {
+            let (names, terms) = r.fields(a, fields)?
+            .Record { names, fields: terms }
+        },
+        .RecordSet(fields) => {
+            let (names, terms) = r.fields(a, fields)?
+            .RecordSet { names, fields: terms }
+        },
+        .Except { function, updates } => {
+            let base = r.resolve(a, function)?
+            .Except { function: base, changes: r.changes(a, updates)? }
+        },
+        .ExceptAt => {
+            if r.olds.len() == 0 { fail refused(at, "@ outside of EXCEPT") }
+            .Local(r.level - 1 - r.olds[r.olds.len() - 1])
+        },
+        .Index { function, args } => r.index(a, function, args, at)?,
+        .Bracket(_) => fail refused(at, "Unexpected brackets"),
+        .FieldAccess { record, field } => {
+            let base = r.resolve(a, record)?
+            let name = r.heap.text(field.clone())
+            .Apply { function: base, argument: r.program.add(.Constant(name)) }
+        },
+        .Product(factors) => .Product(r.list(a, factors)?),
+        .BoxAction { action, subscript } => .Box {
+            action: r.resolve(a, action)?,
+            subscript: r.resolve(a, subscript)?,
+        },
+        .AngleAction { action, subscript } => {
+            let step = r.resolve(a, action)?
+            let frame = r.resolve(a, subscript)?
+            let same = r.program.add(.Unchanged(frame))
+            .And([step, r.program.add(.Unary { op: .Not, operand: same })])
+        },
+        .Fairness { .. } => .Fairness,
+        .Label { body, .. } => r.translate(a, body)?,
+    }
+}
+
+priv fn Resolver.index(
+    mut r: Resolver,
+    a: tla.Arena,
+    function: tla.Ref,
+    args: Vec<tla.Ref>,
+    at: tla.Location,
+) -> Term fails { Fault } {
+    if a.node(function) is .Identifier(name) {
+        if r.local(name) is .Some(.Recursive { definition, level }) {
+            r.recursed = true
+            if r.program.definitions[definition].arity != args.len() {
+                fail lacking(at, "A recursive function applied to a tuple")
+            }
+            let terms = r.list(a, args)?
+            return .Recur { definition, skip: r.level - level, args: terms }
+        }
+    }
+    let base = r.resolve(a, function)?
+    .Apply { function: base, argument: r.argument(a, args)? }
+}

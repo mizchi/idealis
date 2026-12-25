@@ -1,0 +1,14 @@
+[package]
+name = "idealis-blood-port"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Experiment (plan 0185): the Rust implementations as oracles for the Blood ones
+# under `blood/`. Not part of any crate.
+[dependencies]
+rtla = { path = "../../../crates/rtla" }
+rusmt = { path = "../../../crates/rusmt" }
+serde_json = "1.0"
+
+[workspace]
