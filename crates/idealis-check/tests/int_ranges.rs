@@ -574,6 +574,50 @@ fn rprob_answers_membership_in_a_range_beyond_the_scope_like_comparisons() {
     }
 }
 
+/// A range lies in another when it is empty or its ends lie between the
+/// other's (#452). rprob took every range to lie in every other: the two
+/// memberships it compared element by element shared a variable.
+#[test]
+fn a_range_lies_in_another_by_its_ends() {
+    let source = "model Ends {
+  var a: one Nat
+  var b: one Nat
+  var c: one Nat
+  var d: one Nat
+  init { a in 0..3, b in 0..3, c in 0..3, d in 0..3 }
+  behavior slide() { guard { a < 3, b < 3 } update { a = a + 1, b = b + 1 } }
+  invariant Within { a..b in c..d implies (a > b or (c <= a and b <= d)) }
+  invariant Without { a..b not in c..d implies (a <= b and (a < c or d < b)) }
+  // The range reaches 6, past the scope.
+  invariant Beyond { a..b + 3 in c..d + 3 implies (a > b + 3 or (c <= a and b <= d)) }
+  invariant Fixed expect violated { 2..3 in 0..2 }
+  reachable Inside { a..b in c..d, a < b }
+  reachable Outside { a..b not in c..d, c < d }
+  transition Slides on slide { after(a..b) in a..b + 1 }
+  transition Stays expect violated on slide { after(a..b) in before(a..b) }
+  scope Int = 0..3
+}\n";
+    let answers = report(&write("ends", source));
+    for (question, expected) in [
+        ("Within", "holds"),
+        ("Without", "holds"),
+        ("Beyond", "holds"),
+        ("Fixed", "violated"),
+        ("Inside", "reachable"),
+        ("Outside", "reachable"),
+        ("Slides", "holds"),
+        ("Stays", "violated"),
+    ] {
+        for checker in ["reference", "explicit", "rprob"] {
+            let line = verdict(&answers, question, checker);
+            assert!(
+                line.starts_with(&format!("{checker} {expected} ")),
+                "{question}: {line}"
+            );
+        }
+    }
+}
+
 fn model_with(source: &str, condition: &str) -> String {
     source.replace("COND", condition)
 }

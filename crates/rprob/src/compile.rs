@@ -4022,20 +4022,20 @@ impl<'m> Compiler<'m> {
 
     /// `element in low..high` as comparisons with the ends (#267), which
     /// hold for integers outside the scope as well. One integer is
-    /// compared directly; a stored set holds integers of the scope only, so
-    /// each of its elements is compared. `None` for a set computed from
+    /// compared directly, and so are the ends of another range (#452); a
+    /// stored set holds integers of the scope only, so each of its elements
+    /// is compared. `None` for a set computed from
     /// state, whose integers may leave the scope.
     fn range_membership(&self, element: &Expr, range: &Expr) -> Option<Formula> {
-        let (phase, low, high) = range_operand(range)?;
         self.integers?;
-        let end = |end: &Expr| match phase {
-            Some(phase) => Int::Value(Expr::At(phase, Box::new(end.clone()))),
-            None => Int::Value(end.clone()),
-        };
+        if let Some(inclusion) = range_inclusion(element, range) {
+            return Some(inclusion);
+        }
+        let (low, high) = read_ends(range)?;
         let between = |value: Int| {
             Formula::And(vec![
-                Formula::Ints(IntCompare::LessEqual, end(low), value.clone()),
-                Formula::Ints(IntCompare::LessEqual, value, end(high)),
+                Formula::Ints(IntCompare::LessEqual, low.clone(), value.clone()),
+                Formula::Ints(IntCompare::LessEqual, value, high.clone()),
             ])
         };
         if one_computed_integer(element) {
@@ -5129,6 +5129,34 @@ fn range_operand(expression: &Expr) -> Option<(Option<Phase>, &Expr, &Expr)> {
         },
         _ => None,
     }
+}
+
+/// The ends of a range, each read in the range's phase.
+fn read_ends(expression: &Expr) -> Option<(Int, Int)> {
+    let (phase, low, high) = range_operand(expression)?;
+    let end = |end: &Expr| match phase {
+        Some(phase) => Int::Value(Expr::At(phase, Box::new(end.clone()))),
+        None => Int::Value(end.clone()),
+    };
+    Some((end(low), end(high)))
+}
+
+/// `inner in outer` for two ranges: the inner one is empty, or its ends lie
+/// between the outer one's.
+fn range_inclusion(inner: &Expr, outer: &Expr) -> Option<Formula> {
+    let (low, high) = read_ends(inner)?;
+    let (least, greatest) = read_ends(outer)?;
+    Some(Formula::Implies(
+        Box::new(Formula::Ints(
+            IntCompare::LessEqual,
+            low.clone(),
+            high.clone(),
+        )),
+        Box::new(Formula::And(vec![
+            Formula::Ints(IntCompare::LessEqual, least, low),
+            Formula::Ints(IntCompare::LessEqual, high, greatest),
+        ])),
+    ))
 }
 
 /// Whether the expression computes exactly one integer, which may lie

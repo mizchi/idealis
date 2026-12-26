@@ -847,6 +847,9 @@ impl<'m> Compiler<'m> {
         bound: &Bindings,
         after: bool,
     ) -> Result<Predicate, Unsupported> {
+        if let Some(inclusion) = range_inclusion(left, right) {
+            return self.predicate(&inclusion, bound, after);
+        }
         let own = self.integers.ok_or_else(indexed_expression)?;
         let one = self.exactly_one(left, bound);
         let stored = if one {
