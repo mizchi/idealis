@@ -209,23 +209,17 @@ fn a_transition_folds_over_either_state() {
 }
 
 #[test]
-fn a_long_fold_is_answered_or_refused_aloud() {
+fn a_long_fold_is_answered() {
     // 32 steps, each reading the accumulator once.
     holds("long", "fold(i: 1..32, a = 0 | a + i) = 528");
-    // Read three times a step, the text rprob would need grows as 3^32.
+    // Read three times a step, the fold written out would grow as 3^32, so
+    // rprob computes one step after another (#460).
     let path = write(
         "branching",
         "ideal",
         &closed("fold(i: 1..32, a = k | if { a >= 3 } then a - 3 else a + i) <= 35"),
     );
-    for checker in ["reference", "explicit"] {
-        assert_eq!(answer(&path, "P", checker), "holds", "{checker}");
-    }
-    let refusal = answer(&path, "P", "rprob");
-    assert!(
-        refusal.contains("written out step by step exceeds"),
-        "{refusal}"
-    );
+    agree(&path, "P", "holds");
     // The end of the inner range is an accumulator above the scope. The
     // explicit checker cannot see how far it goes, and says that it stopped.
     std::fs::write(

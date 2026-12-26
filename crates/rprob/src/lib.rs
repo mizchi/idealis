@@ -10,6 +10,7 @@ mod graph;
 mod indexed;
 mod indexed_rows;
 mod indexed_sets;
+mod loops;
 mod paths;
 mod sequences;
 mod set_rows;
@@ -25,7 +26,7 @@ pub use witness::{witness, witness_support, witness_with_budget};
 use compile::{Environment, Escape, Predicate, Term};
 use frontier::{BitmapLayout, Frontier};
 use idealis_semantics::reference::{Outcome, Report, SearchBudget, StopReason, Verdict};
-use std::fmt;
+use std::{borrow::Cow, cell::OnceCell, fmt};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unsupported {
@@ -80,20 +81,67 @@ impl fmt::Display for Unsupported {
 
 impl std::error::Error for Unsupported {}
 
-/// The model as the lowering reads it, with each `fold` written out as the
-/// value of its last step (#386), and without the `always reachable`
-/// questions, whose conditions must not keep it from the others. Those are
-/// asked one at a time, with [`always_reachable`].
-fn written_out(
-    model: &idealis_syntax::Model,
-) -> Result<std::borrow::Cow<'_, idealis_syntax::Model>, Unsupported> {
-    if !model.checks.iter().any(paths::is_always_reachable) {
-        return idealis_semantics::written_out(model).map_err(Unsupported::new);
+/// The model as the lowering reads it. A short `fold` is written out as the
+/// value of its last step (#386), and a long one stays, to be computed one
+/// step after another (#460). An expression that cannot read a value which
+/// has no code yet may still read it written out, so a model that is refused
+/// is read once more without any `fold`.
+struct Written<'m> {
+    model: Cow<'m, idealis_syntax::Model>,
+    loops: Cow<'m, idealis_syntax::Model>,
+    has_loops: bool,
+    without: OnceCell<Cow<'m, idealis_syntax::Model>>,
+}
+
+impl<'m> Written<'m> {
+    /// Every question of the model.
+    fn whole(model: Cow<'m, idealis_syntax::Model>) -> Result<Self, Unsupported> {
+        let (loops, has_loops) = match &model {
+            Cow::Borrowed(model) => idealis_semantics::written_out_but_loops(model),
+            Cow::Owned(model) => idealis_semantics::written_out_but_loops(model)
+                .map(|(loops, has_loops)| (Cow::Owned(loops.into_owned()), has_loops)),
+        }
+        .map_err(Unsupported::new)?;
+        Ok(Self {
+            model,
+            loops,
+            has_loops,
+            without: OnceCell::new(),
+        })
     }
-    let mut asked = model.clone();
-    (asked.checks).retain(|check| !paths::is_always_reachable(check));
-    let unrolled = idealis_semantics::written_out(&asked).map_err(Unsupported::new)?;
-    Ok(std::borrow::Cow::Owned(unrolled.into_owned()))
+
+    /// The model without the `always reachable` questions, whose conditions
+    /// must not keep it from the others. Those are asked one at a time, with
+    /// [`always_reachable`].
+    fn new(model: &'m idealis_syntax::Model) -> Result<Self, Unsupported> {
+        if !model.checks.iter().any(paths::is_always_reachable) {
+            return Self::whole(Cow::Borrowed(model));
+        }
+        let mut asked = model.clone();
+        (asked.checks).retain(|check| !paths::is_always_reachable(check));
+        Self::whole(Cow::Owned(asked))
+    }
+
+    /// The model that `lower` reads, and what it gives.
+    fn lower<'a, T>(
+        &'a self,
+        lower: impl Fn(&'a idealis_syntax::Model) -> Result<T, Unsupported>,
+    ) -> Result<(&'a idealis_syntax::Model, T), Unsupported> {
+        let refusal = match lower(&self.loops) {
+            Ok(lowered) => return Ok((&self.loops, lowered)),
+            Err(refusal) if !self.has_loops => return Err(refusal),
+            Err(refusal) => refusal,
+        };
+        // A model that is too large without them is refused for what it
+        // cannot express with them.
+        let Ok(without) = idealis_semantics::written_out(&self.model) else {
+            return Err(refusal);
+        };
+        let without = self
+            .without
+            .get_or_init(|| Cow::Owned(without.into_owned()));
+        Ok((without, lower(without)?))
+    }
 }
 
 /// Analysis of state and transition questions. The questions it leaves out,
@@ -128,7 +176,7 @@ pub fn analyze_safety(
     model: &idealis_syntax::Model,
     max_states: usize,
 ) -> Result<SafetyAnalysis, Unsupported> {
-    let compiled = compile::lower_safety(written_out(model)?.as_ref())?;
+    let (_, compiled) = Written::new(model)?.lower(compile::lower_safety)?;
     Ok(SafetyAnalysis::new(model, compiled.analyze(max_states)))
 }
 
@@ -139,7 +187,7 @@ pub fn analyze_safety_within(
     max_states: usize,
     steps: usize,
 ) -> Result<SafetyAnalysis, Unsupported> {
-    let compiled = compile::lower_safety(written_out(model)?.as_ref())?;
+    let (_, compiled) = Written::new(model)?.lower(compile::lower_safety)?;
     Ok(SafetyAnalysis::new(
         model,
         compiled.analyze_within(max_states, steps),
@@ -148,7 +196,7 @@ pub fn analyze_safety_within(
 
 /// Check whether the model can be lowered for finite safety exploration.
 pub fn safety_support(model: &idealis_syntax::Model) -> Result<(), Unsupported> {
-    compile::lower_safety(written_out(model)?.as_ref()).map(|_| ())
+    (Written::new(model)?.lower(compile::lower_safety)).map(|_| ())
 }
 
 struct Action {
@@ -340,6 +388,7 @@ impl Definitions {
                 before: if config.is_some() { values } else { &[] },
                 after: &[],
                 arguments: &[],
+                locals: None,
             };
             if !definition.guard.evaluate(env) {
                 return None;
@@ -426,7 +475,7 @@ impl Compiled {
                 "an always reachable question is asked on its own, with rprob::always_reachable",
             ));
         }
-        compile::lower(written_out(model)?.as_ref())
+        (Written::new(model)?.lower(compile::lower)).map(|(_, compiled)| compiled)
     }
 
     /// Same work budget as the reference evaluator: count configurations,
@@ -508,6 +557,7 @@ impl Compiled {
                 before: &[],
                 after: &[],
                 arguments: &[],
+                locals: None,
             };
             if !self.facts.evaluate(env) {
                 continue;

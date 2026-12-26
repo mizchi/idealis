@@ -1,7 +1,7 @@
 //! Find counterexamples to eventually, eventually always and leads-to over
 //! the reachable graph.
 use crate::{
-    Kept, Unsupported, compile,
+    Kept, Unsupported, Written, compile,
     compile::{Environment, Predicate},
     witness::{Call, Search},
 };
@@ -31,7 +31,7 @@ pub enum TemporalOutcome {
 }
 
 pub fn temporal_support(model: &Model, name: &str) -> Result<(), Unsupported> {
-    lower(crate::written_out(model)?.as_ref(), name).map(|_| ())
+    (Written::new(model)?.lower(|model| lower(model, name))).map(|_| ())
 }
 
 pub fn temporal_witness(
@@ -39,9 +39,8 @@ pub fn temporal_witness(
     name: &str,
     max_states: usize,
 ) -> Result<TemporalOutcome, Unsupported> {
-    let unrolled = crate::written_out(model)?;
-    let model = unrolled.as_ref();
-    let (compiled, layout) = lower(model, name)?;
+    let written = Written::new(model)?;
+    let (model, (compiled, layout)) = written.lower(|model| lower(model, name))?;
     let question = compiled
         .temporal
         .as_ref()
@@ -232,6 +231,7 @@ impl Graph {
                 before: state,
                 after: &[],
                 arguments: &[],
+                locals: None,
             };
             allowed[id] = !goal.response.evaluate(env);
             if goal.always {
@@ -301,6 +301,7 @@ impl Graph {
                         before: state,
                         after: &[],
                         arguments: &[],
+                        locals: None,
                     })
                 })
                 .collect()

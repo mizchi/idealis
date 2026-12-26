@@ -3,7 +3,7 @@
 use crate::{fixed_initial_values, initial::Fixed, with_fixed_values};
 use idealis_syntax::{
     Compare, Expr, Fold, Formula, INT, Int, IntCompare, Limit, Model, Mult, Phase, SetOp, Shape,
-    fold_steps, integer_bounds,
+    Steps,
 };
 use std::borrow::Cow;
 
@@ -11,6 +11,22 @@ use std::borrow::Cow;
 /// it cannot be written out, and with `k.(r ++ a -> e)` and the like
 /// replaced by the row they read. A model with neither is returned as it is.
 pub fn written_out(model: &Model) -> Result<Cow<'_, Model>, String> {
+    unrolled(model, false).map(|(model, _)| model)
+}
+
+/// `written_out`, except that a fold of single values stays a fold where it
+/// takes more than a few nodes to write it out, for a checker that computes
+/// one step after another (#460). The names that such a fold binds are its
+/// own in the model, and the folds in its parts are replaced as elsewhere.
+/// The second value tells whether one stays.
+pub fn written_out_but_loops(model: &Model) -> Result<(Cow<'_, Model>, bool), String> {
+    unrolled(model, true)
+}
+
+/// The most nodes of a fold that is written out where it may stay.
+const SHORT: usize = 1_000;
+
+fn unrolled(model: &Model, loops: bool) -> Result<(Cow<'_, Model>, bool), String> {
     let mut unrolled = model.clone();
     let mut unroller = Unroller {
         model,
@@ -22,7 +38,12 @@ pub fn written_out(model: &Model) -> Result<Cow<'_, Model>, String> {
         bindings: Vec::new(),
         sorts: Vec::new(),
         nodes: 0,
+        most: model.limits.get(Limit::Unroll),
         found: false,
+        loops,
+        kept: 0,
+        substitutes: false,
+        steps: Steps::default(),
     };
     let formulas = (unrolled.facts.iter_mut())
         .chain(&mut unrolled.init)
@@ -72,9 +93,9 @@ pub fn written_out(model: &Model) -> Result<Cow<'_, Model>, String> {
         }
     }
     Ok(if unroller.found {
-        Cow::Owned(unrolled)
+        (Cow::Owned(unrolled), unroller.kept > 0)
     } else {
-        Cow::Borrowed(model)
+        (Cow::Borrowed(model), false)
     })
 }
 
@@ -88,7 +109,17 @@ struct Unroller<'m> {
     /// The sorts of the variables around the expression.
     sorts: Vec<(String, String)>,
     nodes: usize,
+    /// The most nodes to write.
+    most: usize,
     found: bool,
+    /// Whether a long fold of single values stays a fold.
+    loops: bool,
+    /// How many folds stayed, which numbers the names that they bind.
+    kept: usize,
+    /// Whether only the names are replaced, and every fold stays.
+    substitutes: bool,
+    /// What the names hold that the folds around the expression bind.
+    steps: Steps,
 }
 
 /// `value`, read in the state `from`, where the state `to` is read.
@@ -228,10 +259,10 @@ impl Unroller<'_> {
         // A step that reads the accumulator several times copies the steps
         // before it that often.
         self.nodes += nodes;
-        let most = self.model.limits.get(Limit::Unroll);
-        if self.nodes > most {
+        if self.nodes > self.most {
             return Err(format!(
-                "a fold or a relation written out step by step exceeds {most} nodes{}",
+                "a fold or a relation written out step by step exceeds {} nodes{}",
+                self.most,
                 self.model.limits.allowing_more(Limit::Unroll)
             ));
         }
@@ -296,9 +327,18 @@ impl Unroller<'_> {
                 *expression = read_in(value, from, phase);
                 Ok(())
             }
+            Expr::Fold(fold) if self.substitutes => {
+                self.expression(&mut fold.domain, phase)?;
+                self.expression(&mut fold.init, phase)?;
+                self.steps_body(fold, phase)
+            }
             Expr::Fold(fold) => {
                 self.found = true;
-                *expression = self.fold(fold, phase)?;
+                *expression = if self.loops && fold.carries_rows().is_none() {
+                    self.short_or_loop(fold, phase)?
+                } else {
+                    self.fold(fold, phase)?
+                };
                 Ok(())
             }
             Expr::At(inner_phase, inner) => {
@@ -674,6 +714,82 @@ impl Unroller<'_> {
         }
     }
 
+    /// The body of a fold that stays.
+    fn steps_body(&mut self, fold: &mut Fold, phase: Phase) -> Result<(), String> {
+        let sorts = self.sorts.len();
+        (self.sorts).push((fold.element.clone(), fold.element_sort.clone()));
+        if fold.carries_rows().is_none() {
+            (self.sorts).push((fold.accumulator.clone(), fold.accumulator_sort.clone()));
+        }
+        let result = self.expression(&mut fold.body, phase);
+        self.sorts.truncate(sorts);
+        result
+    }
+
+    /// A fold of single values written out where that is short, and as a
+    /// fold with names of its own elsewhere.
+    fn short_or_loop(&mut self, fold: &Fold, phase: Phase) -> Result<Expr, String> {
+        let (nodes, most) = (self.nodes, self.most);
+        self.most = most.min(nodes + SHORT);
+        let written = self.fold(fold, phase);
+        self.most = most;
+        if written.is_ok() || self.nodes <= nodes + SHORT {
+            return written;
+        }
+        self.nodes = nodes;
+        self.kept += 1;
+        let mut kept = Fold {
+            element: format!("{}#{}", fold.element, self.kept),
+            accumulator: format!("{}#{}", fold.accumulator, self.kept),
+            ..fold.clone()
+        };
+        if let Some((low, high)) = fold.ends(self.model) {
+            kept.domain = Expr::Range(Box::new(low.clone()), Box::new(high.clone()));
+        }
+        self.expression(&mut kept.domain, phase)?;
+        self.expression(&mut kept.init, phase)?;
+        // What the names hold is read from the folds in the body as they are
+        // written, so the names around them are replaced first.
+        let around = self.bindings.len();
+        for (name, own) in [
+            (&fold.element, &kept.element),
+            (&fold.accumulator, &kept.accumulator),
+        ] {
+            (self.bindings).push((name.clone(), Expr::Name(own.clone()), phase));
+        }
+        let substitutes = std::mem::replace(&mut self.substitutes, true);
+        let result = self.steps_body(&mut kept, phase);
+        self.substitutes = substitutes;
+        self.bindings.truncate(around);
+        result?;
+        let pinned = self.pinned_ends(&kept);
+        let steps = (self.steps.fold_steps(self.model, &pinned))
+            .ok_or("the elements that a fold visits are not bounded")?;
+        if steps > self.model.limits.get(Limit::Fold) {
+            return Err("a fold may visit too many elements to compute".to_owned());
+        }
+        let inside = (self.steps.inside(self.model, &pinned))
+            .ok_or("what a fold computes is not bounded")?;
+        let outside = std::mem::replace(&mut self.steps, inside);
+        let bindings = std::mem::take(&mut self.bindings);
+        let result = self.steps_body(&mut kept, phase);
+        self.bindings = bindings;
+        self.steps = outside;
+        result?;
+        Ok(Expr::Fold(Box::new(kept)))
+    }
+
+    /// The fold with the values that facts fix in the ends of its range.
+    fn pinned_ends(&self, fold: &Fold) -> Fold {
+        let mut fold = fold.clone();
+        if let Expr::Range(low, high) = &mut fold.domain {
+            for end in [low, high] {
+                **end = with_fixed_values(end, &self.fixed);
+            }
+        }
+        fold
+    }
+
     fn fold(&mut self, fold: &Fold, phase: Phase) -> Result<Expr, String> {
         let mut value = fold.init.clone();
         self.expression(&mut value, phase)?;
@@ -721,7 +837,7 @@ impl Unroller<'_> {
                 domain,
                 ..fold.clone()
             };
-            let steps = fold_steps(self.model, &written)
+            let steps = (self.steps.fold_steps(self.model, &written))
                 .ok_or("the length of a fold's domain is not bounded")?;
             let domain = Box::new(written.domain);
             let length = Expr::Length(domain.clone());
@@ -739,7 +855,7 @@ impl Unroller<'_> {
     /// The least and the greatest integer an end of a range may be.
     fn bounds(&self, end: &Expr) -> Result<(i64, i64), String> {
         let end = with_fixed_values(end, &self.fixed);
-        integer_bounds(self.model, &end)
+        (self.steps.integer_bounds(self.model, &end))
             .and_then(|(low, high)| Some((i64::try_from(low).ok()?, i64::try_from(high).ok()?)))
             .ok_or_else(|| "an end of a fold's range is not bounded".to_owned())
     }

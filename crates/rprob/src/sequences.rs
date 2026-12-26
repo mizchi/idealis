@@ -360,7 +360,13 @@ impl LiteralDomain<'_> {
             Expr::With(..) => unreachable!("with is removed by type checking"),
             Expr::Match(..) => unreachable!("match is removed by type checking"),
             Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
-            Expr::Fold(_) => unreachable!("folds are written out before lowering"),
+            Expr::Fold(fold) => {
+                fold.accumulator_sort != self.sort
+                    && fold.element_sort != self.sort
+                    && self.expression(&fold.domain)
+                    && self.expression(&fold.init)
+                    && self.expression(&fold.body)
+            }
             Expr::Sum(_, _, domain, body) | Expr::Map(_, _, domain, body) => {
                 self.expression(domain) && self.expression(body)
             }
@@ -415,6 +421,8 @@ impl LiteralDomain<'_> {
 
 pub(crate) enum Expression {
     Stored(Term),
+    /// A sequence that may have no code, which a fold computes (#460).
+    Computed(Term),
     Literal(Vec<Term>),
     Append(Box<Self>, Term),
     Tail(Box<Self>),
@@ -433,7 +441,7 @@ pub(crate) enum Expression {
 impl Expression {
     pub(crate) fn reads_state(&self) -> bool {
         match self {
-            Self::Stored(value) => value.reads_state(),
+            Self::Stored(value) | Self::Computed(value) => value.reads_state(),
             Self::Literal(items) => items.iter().any(Term::reads_state),
             Self::Append(seq, value) | Self::RemoveAll(seq, value) => {
                 seq.reads_state() || value.reads_state()
@@ -465,6 +473,12 @@ impl Expression {
     pub(crate) fn evaluate(&self, env: Environment<'_>, layout: &Encoding) -> Vec<Item> {
         match self {
             Self::Stored(value) => layout.decode(value.evaluate(env)),
+            Self::Computed(value) => match value.evaluate_item(env) {
+                Item::Code(0) => Vec::new(),
+                Item::Code(code) => layout.decode(code),
+                Item::Built(built) => built.parts,
+                Item::Outside(_) => unreachable!("an integer is no sequence"),
+            },
             Self::Literal(items) => items.iter().map(|item| item.evaluate_item(env)).collect(),
             Self::Append(seq, value) => {
                 let mut items = seq.evaluate(env, layout);

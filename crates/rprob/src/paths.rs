@@ -1,7 +1,7 @@
 //! Answer `always reachable` questions (#441): whether, from every reachable
 //! state, some path leads to a state where a condition holds.
 use crate::{
-    Combinations, Kept, Unsupported, bits,
+    Combinations, Kept, Unsupported, Written, bits,
     compile::{self, Environment, Predicate},
     witness::{Call, Layout, Search, Target},
 };
@@ -9,6 +9,7 @@ use idealis_semantics::reference::{
     Data, Outcome, Report, SearchBudget, StopReason, Trapped, Verdict, WitnessResult,
 };
 use idealis_syntax::{Check, CheckKind, Model};
+use std::borrow::Cow;
 
 /// How much is done to judge the values of the parameters (#443): the times
 /// the condition or its `unless` is read, and the steps followed (#451). It
@@ -26,7 +27,7 @@ pub(crate) fn is_always_reachable(check: &Check) -> bool {
 /// Check whether rprob can answer the `always reachable` question. The
 /// model's other questions do not matter.
 pub fn always_reachable_support(model: &Model, name: &str) -> Result<(), Unsupported> {
-    compile::lower_for_witness(&alone(model, name)?, false).map(|_| ())
+    (alone(model, name)?.lower(|model| compile::lower_for_witness(model, false))).map(|_| ())
 }
 
 /// Answer the `always reachable` question `name`. It is the only verdict of
@@ -81,7 +82,7 @@ pub(crate) fn witness(
 
 /// The model with the question alone, so that no other one can keep it from
 /// its answer or slow the search.
-fn alone(model: &Model, name: &str) -> Result<Model, Unsupported> {
+fn alone(model: &Model, name: &str) -> Result<Written<'static>, Unsupported> {
     let mut asked = model.clone();
     (asked.checks).retain(|check| is_always_reachable(check) && check.name == name);
     asked.transitions.clear();
@@ -91,8 +92,7 @@ fn alone(model: &Model, name: &str) -> Result<Model, Unsupported> {
             "no always reachable question named {name}"
         )));
     }
-    let unrolled = idealis_semantics::written_out(&asked).map_err(Unsupported::new)?;
-    Ok(unrolled.into_owned())
+    Written::whole(Cow::Owned(asked))
 }
 
 /// The answer, and with `TRACE` a shortest path to a state without one.
@@ -103,8 +103,9 @@ fn search<const TRACE: bool>(
     counts_arguments: bool,
     only: Option<&[Data]>,
 ) -> Result<(Report, Option<idealis_semantics::reference::Witness>), Unsupported> {
-    let model = &alone(model, name)?;
-    let (mut compiled, layout) = compile::lower_for_witness(model, counts_arguments)?;
+    let written = alone(model, name)?;
+    let (model, (mut compiled, layout)) =
+        written.lower(|model| compile::lower_for_witness(model, counts_arguments))?;
     let mut goal = compiled.goal.take().expect("lowered question");
     let params = &model.checks[0].params;
     let atoms = layout.atoms(model)?;
@@ -312,6 +313,7 @@ impl Block<'_> {
                 before: state,
                 after: &[],
                 arguments: &self.bindings[*binding],
+                locals: None,
             })
         };
         Some((bits::indices(asked).filter(holds)).fold(0, |mask, binding| mask | (1 << binding)))

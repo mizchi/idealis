@@ -8,7 +8,7 @@ pub use initial::{
     Definition, conjuncts, fixed_initial_values, initial_definitions, lacks_first_value,
     with_fixed_values,
 };
-pub use unroll::written_out;
+pub use unroll::{written_out, written_out_but_loops};
 
 use idealis_syntax::Model;
 

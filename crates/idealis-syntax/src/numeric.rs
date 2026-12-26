@@ -64,6 +64,72 @@ pub fn parameter_element_bounds(
     arithmetic.element_bounds(domain).ok()
 }
 
+/// What the names that the folds around an expression bind may hold, for a
+/// checker that keeps their steps apart instead of writing them out (#460).
+#[derive(Clone, Default)]
+pub struct Steps {
+    bound: Vec<(String, Option<Range>)>,
+    lengths: Vec<(String, Long)>,
+}
+
+/// What a value may hold that a fold binds or gives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Holding {
+    /// The integers in it.
+    pub integers: Option<(i128, i128)>,
+    /// At most how long it is, where it is a sequence.
+    pub length: i128,
+}
+
+impl Steps {
+    fn arithmetic<'a>(&self, model: &'a Model) -> Arithmetic<'a> {
+        Arithmetic {
+            bound: self.bound.clone(),
+            lengths: self.lengths.clone(),
+            ..Arithmetic::new(model, i64::MIN..=i64::MAX)
+        }
+    }
+
+    /// `integer_bounds` of an expression that reads the names.
+    pub fn integer_bounds(&self, model: &Model, expression: &Expr) -> Option<(i128, i128)> {
+        self.arithmetic(model).bounds(expression).ok()
+    }
+
+    /// `fold_steps` of a fold that reads the names.
+    pub fn fold_steps(&self, model: &Model, fold: &Fold) -> Option<usize> {
+        let steps = self.arithmetic(model).fold_steps(fold).ok()?;
+        usize::try_from(steps).ok()
+    }
+
+    /// What the body of a fold of single values reads.
+    pub fn inside(&self, model: &Model, fold: &Fold) -> Option<Self> {
+        let body = self.arithmetic(model).body(fold).ok()?;
+        Some(Self {
+            bound: body.bound,
+            lengths: body.lengths,
+        })
+    }
+
+    /// What one of the names holds.
+    pub fn name(&self, name: &str) -> Option<Holding> {
+        let (_, integers) = self.bound.iter().rev().find(|(own, _)| own == name)?;
+        let (_, long) = self.lengths.iter().rev().find(|(own, _)| own == name)?;
+        Some(Holding {
+            integers: *integers,
+            length: long.length,
+        })
+    }
+
+    /// What a fold of single values gives.
+    pub fn result(&self, model: &Model, fold: &Fold) -> Option<Holding> {
+        let steps = self.arithmetic(model).steps(fold).ok()?;
+        Some(Holding {
+            integers: steps.1.values,
+            length: steps.1.length.length,
+        })
+    }
+}
+
 /// At most how many elements a fold visits, read like `integer_bounds`:
 /// an end that reads an accumulator outside the scope, or a sequence longer
 /// than its declared maximum, may visit more (#386).
@@ -403,7 +469,12 @@ impl<'a> Arithmetic<'a> {
                 self.columns(relation, (true, false))?.0
             }
             // The items of a computed sequence are not bound by the scope.
-            Expr::Elements(seq) => self.element_bounds(seq)?,
+            Expr::Elements(seq)
+            | Expr::Tail(seq)
+            | Expr::Take(seq, _)
+            | Expr::RemoveAt(seq, _)
+            | Expr::RemoveAll(seq, _) => self.element_bounds(seq)?,
+            Expr::Append(seq, item) => hull(self.element_bounds(seq)?, self.element_bounds(item)?),
             // One integer, or a stored set whose integers are in the scope.
             _ => Some(self.bounds(domain)?),
         })

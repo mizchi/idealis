@@ -254,6 +254,9 @@ impl<'m> Compiler<'m> {
     /// The sort of the values that an expression gives, or none where it is
     /// a relation or its form does not name one.
     pub(super) fn sort_of<'s>(&'s self, expr: &'s Expr, bound: &'s Bindings) -> Option<&'s str> {
+        if let Some(held) = self.held(expr) {
+            return Some(held.sort);
+        }
         match expr {
             Expr::Name(name) => match bound.get(name) {
                 Some(Binding::Parameter { sort, .. }) => Some(sort),
@@ -375,6 +378,7 @@ impl<'m> Compiler<'m> {
                 self.rows_of(rows, bound).is_some() && self.holds_numbers(rows, bound)
             }
             Expr::Name(_)
+            | Expr::Fold(_)
             | Expr::Select(..)
             | Expr::Elements(_)
             | Expr::Index(..)
@@ -418,9 +422,11 @@ impl<'m> Compiler<'m> {
             | Expr::Arith(..)
             | Expr::Sum(..)
             | Expr::Record(..)
+            | Expr::Fold(_)
             | Expr::Choose(..) => true,
             Expr::Name(name) => {
                 bound.contains_key(name)
+                    || self.held(expr).is_some()
                     || self.members.contains_key(name.as_str())
                     || self.model.relation(name).is_some_and(|relation| {
                         matches!(
@@ -504,7 +510,11 @@ impl<'m> Compiler<'m> {
         }
         let stored = matches!(
             expr,
-            Expr::Name(_) | Expr::Binary(SetOp::Join, ..) | Expr::Field(..) | Expr::Index(..)
+            Expr::Name(_)
+                | Expr::Fold(_)
+                | Expr::Binary(SetOp::Join, ..)
+                | Expr::Field(..)
+                | Expr::Index(..)
         ) && !self.computed_integers(expr);
         if !stored {
             return Ok(None);
@@ -715,6 +725,7 @@ impl<'m> Compiler<'m> {
             Expr::Name(name) if bound.contains_key(name) => {
                 Set::Scalar(self.scalar(expr, bound, after)?)
             }
+            _ if self.holds_integer(expr) => Set::Scalar(self.scalar(expr, bound, after)?),
             // A sort as a set.
             Expr::Name(_) if let Some(numbers) = numbers => {
                 let values = numbers.values();

@@ -7,7 +7,9 @@ mod syntax;
 
 pub use limits::{Allowed, LIMITS, Limit, Limits};
 pub use numeric::validate as validate_integer_bounds;
-pub use numeric::{fold_steps, integer_bounds, integer_element_bounds, parameter_element_bounds};
+pub use numeric::{
+    Holding, Steps, fold_steps, integer_bounds, integer_element_bounds, parameter_element_bounds,
+};
 pub use refinement::{Refinement, RefinementOperand};
 use std::fmt;
 pub use structured::{Case, Sequence, ValueDomain, ValueType, Variant};

@@ -121,7 +121,7 @@ impl Model {
     }
 
     /// The declared record, sequence or variant of a name.
-    pub(crate) fn value_type(&self, name: &str) -> Option<ValueType<'_>> {
+    pub fn value_type(&self, name: &str) -> Option<ValueType<'_>> {
         (self.record(name).map(ValueType::Record))
             .or_else(|| self.sequence(name).map(ValueType::Sequence))
             .or_else(|| self.variant(name).map(ValueType::Variant))

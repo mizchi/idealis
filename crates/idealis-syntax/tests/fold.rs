@@ -137,6 +137,31 @@ fn the_steps_and_the_integers_of_a_fold_are_bounded() {
     );
 }
 
+/// An element that `append` adds is computed, so it may lie outside the
+/// scope (#460).
+#[test]
+fn an_element_that_is_added_counts_with_its_own_range() {
+    let row = |item: &str| {
+        format!(
+            "all n: 0..2 | fold(x: append(Row[n], {item}), a = 1 | fold(j: 1..x, b = a | b)) = 1"
+        )
+    };
+    let declared = |property: &str| format!("sequence Row = Int, max = 3\n{}", model(property));
+    idealis_syntax::parse(&declared(&row("n + 30"))).unwrap();
+    for source in [
+        row("n + 31"),
+        row("n + 31").replace("append(Row[n], n + 31)", "tail(append(Row[n], n + 31))"),
+        row("n + 31").replace("append(Row[n], n + 31)", "take(append(Row[n], n + 31), 2)"),
+    ] {
+        let error = idealis_syntax::parse(&declared(&source)).unwrap_err();
+        assert!(
+            (error.message).contains("fold may visit more than 32 elements"),
+            "{source}: {}",
+            error.message
+        );
+    }
+}
+
 #[test]
 fn a_sequence_a_fold_makes_longer_counts_in_full() {
     // Each inner fold gives up to twice as many items as `offers` stores,

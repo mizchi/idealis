@@ -2,13 +2,15 @@ use crate::{
     Action, ActionGroup, BitmapLayout, Check, Compiled, Initial, InitialSearch,
     ParameterizedAction, Toggle, Unsupported, WordTest, WordUpdate, bits,
     graph::Edges,
-    indexed, indexed_rows, indexed_sets, paths,
+    indexed, indexed_rows, indexed_sets,
+    loops::{Frame, Loop, Visits},
+    paths,
     sequences::{self, Item},
     set_rows, sparse, temporal, value_sets, values,
 };
 use idealis_syntax::{
     Arith, Compare, Expr, Extremum, Formula, Int, IntCompare, Limit, Model, Mult, Phase,
-    Quantifier, SetOp, Shape, ValueType,
+    Quantifier, SetOp, Shape, Steps, ValueType,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -17,6 +19,7 @@ use std::{
 };
 
 mod graphs;
+mod loops;
 mod numbered;
 mod rows;
 mod sets;
@@ -73,6 +76,8 @@ pub(crate) struct Environment<'a> {
     pub(crate) before: &'a [u64],
     pub(crate) after: &'a [u64],
     pub(crate) arguments: &'a [u64],
+    /// What the expressions around this one have computed, the last first.
+    pub(crate) locals: Option<&'a Frame<'a>>,
 }
 
 pub(crate) enum Term {
@@ -81,6 +86,10 @@ pub(crate) enum Term {
     Before(usize),
     After(usize),
     Argument(usize),
+    /// What the expression around this one has computed, that many before
+    /// the last.
+    Local(usize),
+    Loop(Box<Loop>),
     Binary(fn(u64, u64) -> u64, Box<Term>, Box<Term>),
     Sparse(Box<sparse::Operation>, Box<Term>, Box<Term>),
     Closure {
@@ -104,6 +113,8 @@ pub(crate) enum Term {
         shift: usize,
     },
     EncodeInteger(Box<IntegerOperand>, Integers),
+    /// An integer in a model without a scope for them, which stores none.
+    Integer(Box<Number>),
     /// Integers as atoms, to be keys of rows. An integer without an atom is
     /// the key of no row, and `true` refuses it where a row is stored.
     KeyIntegers(Box<IntegerOperand>, Integers, bool),
@@ -175,7 +186,8 @@ impl Term {
 
     pub(crate) fn reads_state(&self) -> bool {
         match self {
-            Self::Const(_) | Self::Config(_) | Self::Argument(_) => false,
+            Self::Const(_) | Self::Config(_) | Self::Argument(_) | Self::Local(_) => false,
+            Self::Loop(steps) => steps.reads_state(),
             Self::Before(_) | Self::After(_) => true,
             Self::Binary(_, left, right) | Self::Sparse(_, left, right) => {
                 left.reads_state() || right.reads_state()
@@ -192,6 +204,7 @@ impl Term {
                 operand.reads_state()
             }
             Self::Recode(value, ..) => value.reads_state(),
+            Self::Integer(number) => number.reads_state(),
             Self::Within(value, ..) => value.reads_state(),
             Self::WriteProduct(row) => row.keys.reads_state() || row.value.reads_state(),
             Self::Record(_, fields) | Self::Indexed(_, fields) => {
@@ -226,6 +239,8 @@ impl Term {
             Self::Before(index) => env.before[*index],
             Self::After(index) => env.after[*index],
             Self::Argument(index) => env.arguments[*index],
+            Self::Local(up) => (env.local(*up).code()).expect("a value that has a code"),
+            Self::Loop(steps) => (steps.evaluate(env).code()).expect("a value that has a code"),
             Self::Binary(op, left, right) => op(left.evaluate(env), right.evaluate(env)),
             Self::Sparse(op, left, right) => op.evaluate(left.evaluate(env), right.evaluate(env)),
             Self::Closure { edges, compose } => closure(edges.evaluate(env), compose),
@@ -244,7 +259,10 @@ impl Term {
                 .fold(0, |value, (atom, _)| value | atom),
             Self::Mask { input, keep, add } => (input.evaluate(env) & keep) | add,
             Self::Row { matrix, shift } => (matrix.evaluate(env) >> shift) & 0xff,
-            Self::EncodeInteger(..) | Self::Within(..) | Self::WriteProduct(_) => {
+            Self::EncodeInteger(..)
+            | Self::Integer(_)
+            | Self::Within(..)
+            | Self::WriteProduct(_) => {
                 unreachable!("computed storage requires checked evaluation")
             }
             Self::KeyIntegers(operand, integers, _) => operand.evaluate(env, *integers).bits,
@@ -378,6 +396,10 @@ impl Term {
             }
             Self::Sequence(layout, seq) => layout.store(&seq.evaluate(env, layout)),
             Self::Values(set) => set.store(env),
+            Self::Local(_) | Self::Loop(_) => {
+                let value = self.evaluate_item(env);
+                (value.code()).ok_or_else(|| value.escape().unwrap_or(Escape::Scope))
+            }
             Self::WriteProduct(row) => {
                 let keys = row.keys.evaluate_write(env);
                 if keys == Ok(0) {
@@ -423,8 +445,14 @@ impl Term {
         };
         match self {
             Self::EncodeInteger(operand, integers) => {
+                if let IntegerOperand::Scalar(number) = operand.as_ref() {
+                    return integers.item(number.evaluate(env));
+                }
                 operand.evaluate(env, *integers).item(*integers)
             }
+            Self::Integer(number) => Item::Outside(number.evaluate(env)),
+            Self::Local(up) => env.local(*up).clone(),
+            Self::Loop(steps) => steps.evaluate(env),
             Self::Within(value, ..) => value.evaluate_item(env),
             Self::Record(layout, fields) => {
                 let parts = parts(fields);
@@ -588,6 +616,10 @@ impl Integers {
         }
     }
 
+    fn item(self, value: i64) -> Item {
+        (self.code(value)).map_or(Item::Outside(value), Item::Code)
+    }
+
     /// The integer of a code, and one that the sort lacks for none.
     pub(crate) fn decode(self, code: u64) -> i64 {
         match self.coding {
@@ -626,6 +658,8 @@ pub(crate) enum Number {
     CountValues(Box<value_sets::Expression>),
     SequenceLength(sequences::Encoding, Box<sequences::Expression>),
     Stored(Box<Term>, Integers),
+    /// An integer that a fold computes, which may have no code.
+    Computed(Box<Term>, Option<Integers>),
     /// The least or the greatest of some integers. Rows with one key hold
     /// more than one only in a step that breaks a declaration, which the
     /// reference evaluator computes on with the least (#421).
@@ -643,7 +677,7 @@ impl Number {
             Self::CountIndexed(set) => set.reads_state(),
             Self::CountEdges(edges) => edges.reads_state(),
             Self::CountValues(set) => set.reads_state(),
-            Self::Stored(term, _) => term.reads_state(),
+            Self::Stored(term, _) | Self::Computed(term, _) => term.reads_state(),
             Self::SequenceLength(_, seq) => seq.reads_state(),
             Self::Arithmetic(_, left, right) => left.reads_state() || right.reads_state(),
             Self::If(condition, yes, no) => {
@@ -661,6 +695,17 @@ impl Number {
             Self::CountEdges(edges) => edges.len(env) as i64,
             Self::CountValues(set) => set.evaluate(env).len() as i64,
             Self::Stored(term, integers) => integers.decode(term.evaluate(env)),
+            Self::Computed(term, integers) => {
+                let value = |item: &Item| match (item, integers) {
+                    (Item::Outside(value), _) => *value,
+                    (Item::Code(code), Some(integers)) => integers.decode(*code),
+                    _ => unreachable!("an integer"),
+                };
+                match term.as_ref() {
+                    Term::Local(up) => value(env.local(*up)),
+                    term => value(&term.evaluate_item(env)),
+                }
+            }
             Self::Extreme(extremum, operand, integers) => {
                 let value = operand.evaluate(env, *integers);
                 (value.extreme(*extremum, *integers)).unwrap_or_else(|| integers.decode(0))
@@ -1001,7 +1046,7 @@ impl IntegerValue {
     /// declaration (#421).
     fn item(&self, integers: Integers) -> Item {
         match self.extreme(Extremum::Min, integers) {
-            Some(value) => (integers.code(value)).map_or(Item::Outside(value), Item::Code),
+            Some(value) => integers.item(value),
             None => Item::Code(0),
         }
     }
@@ -1273,6 +1318,11 @@ struct Compiler<'m> {
     // Values that facts (config pins among them) fix for `rel`s; they
     // narrow the estimate of a range's ends.
     pinned: BTreeMap<&'m str, std::borrow::Cow<'m, Expr>>,
+    /// What the folds around the expression bind, the innermost last.
+    locals: RefCell<Vec<loops::Local<'m>>>,
+    steps: RefCell<Steps>,
+    /// What each fold gives, by the name of its accumulator, which is its own.
+    results: RefCell<BTreeMap<String, loops::Held<'m>>>,
 }
 
 impl<'m> Compiler<'m> {
@@ -1314,6 +1364,9 @@ impl<'m> Compiler<'m> {
                 .into_iter()
                 .filter(|(name, _)| model.relation(name).is_some_and(|r| !r.var))
                 .collect(),
+            locals: RefCell::default(),
+            steps: RefCell::default(),
+            results: RefCell::default(),
         };
         for name in &model.sigs {
             let atoms = compiler.allocate(model.scope.sizes[name])?;
@@ -1694,9 +1747,11 @@ impl<'m> Compiler<'m> {
 
     fn single_key(&self, expr: &Expr, bound: &Bindings) -> bool {
         match expr {
+            Expr::Fold(_) => true,
             Expr::Name(name) => {
                 bound.contains_key(name)
                     || self.members.contains_key(name.as_str())
+                    || self.held(expr).is_some()
                     || self.model.relation(name).is_some_and(|rel| {
                         matches!(
                             rel.shape,
@@ -1740,6 +1795,9 @@ impl<'m> Compiler<'m> {
     fn indexed_sort(&self, expr: &Expr, bound: &Bindings) -> Option<&'m str> {
         if self.indexed.is_empty() {
             return None;
+        }
+        if let Some(held) = self.held(expr) {
+            return self.indexed.contains_key(held.sort).then_some(held.sort);
         }
         let sort = match expr {
             Expr::Name(name) => match bound.get(name) {
@@ -1884,7 +1942,10 @@ impl<'m> Compiler<'m> {
         write: bool,
     ) -> Result<Term, Unsupported> {
         self.spend()?;
-        if sequence_operation(expr) && self.indexed_sort(expr, bound) == Some(sort) {
+        if self.held(expr).is_some_and(|held| held.sort == sort) {
+            return self.held_term(expr, bound, after, write);
+        }
+        if self.sequence_operation(expr) && self.indexed_sort(expr, bound) == Some(sort) {
             let (layout, seq, len) = self.sequence_expression(expr, bound, after, write)?;
             if !write && len > layout.max() {
                 return Err(Unsupported::new(
@@ -2223,6 +2284,18 @@ impl<'m> Compiler<'m> {
         bound: &Bindings,
         after: bool,
     ) -> Result<(Width, Term, u64), Unsupported> {
+        if let Some(held) = self.held(expr) {
+            if self.indexed.contains_key(held.sort) {
+                return Err(indexed_expression());
+            }
+            let atoms = match self.model.is_integer_sort(held.sort) {
+                true => self.integer_atoms()?,
+                false => self.raw_sort(held.sort)?.to_vec(),
+            };
+            let support = atoms.iter().fold(0, |mask, atom| mask | atom);
+            let term = self.held_term(expr, bound, after, false)?;
+            return Ok((Width::Unary, term, support));
+        }
         match expr {
             Expr::None => Ok((Width::Empty, Term::Const(0), 0)),
             Expr::Literal(value) => {
@@ -2398,7 +2471,8 @@ impl<'m> Compiler<'m> {
             | Expr::RemoveAt(..)
             | Expr::RemoveAll(..) => self.sequence_term(expr, bound, after, false),
             Expr::Elements(seq) | Expr::Index(seq, _) => {
-                let (layout, seq, _) = self.sequence_expression(seq, bound, after, false)?;
+                let computed = self.holds_atoms(seq) && self.computed_value(seq);
+                let (layout, seq, _) = self.sequence_expression(seq, bound, after, computed)?;
                 let support = layout.element_mask().ok_or_else(indexed_expression)?;
                 let term = match expr {
                     Expr::Index(_, index) => Term::SequenceIndex(
@@ -2672,6 +2746,18 @@ impl<'m> Compiler<'m> {
         let indexed = self
             .indexed_sort(expr, bound)
             .filter(|sort| self.model.sequence(sort).is_some());
+        if let Some(held) = self.held(expr) {
+            let layout = match (indexed, self.sequences.get(held.sort)) {
+                (Some(sort), _) => sequences::Encoding::Ordinal(Arc::clone(&self.indexed[sort])),
+                (None, Some(layout)) => sequences::Encoding::Bits(Arc::clone(layout)),
+                (None, None) => return Err(Unsupported::new("expected a sequence")),
+            };
+            if held.open && !computed {
+                return Err(Unsupported::new(loops::MAY_LEAVE));
+            }
+            let term = self.held_term(expr, bound, after, true)?;
+            return Ok((layout, Seq::Computed(term), held.length));
+        }
         match expr {
             Expr::At(phase, inner) => {
                 self.sequence_expression(inner, bound, *phase == Phase::After, computed)
@@ -2752,6 +2838,25 @@ impl<'m> Compiler<'m> {
                     _ => unreachable!("matched a sequence operation"),
                 };
                 Ok((layout, seq, len))
+            }
+            // A part of a value that may have no code, as a fold gives it.
+            _ if computed
+                && self.reads_computed(expr)
+                && let Some(sort) = self.value_sort(expr) =>
+            {
+                let layout = match (indexed, self.sequences.get(sort)) {
+                    (Some(sort), _) => {
+                        sequences::Encoding::Ordinal(Arc::clone(&self.indexed[sort]))
+                    }
+                    (None, Some(layout)) => sequences::Encoding::Bits(Arc::clone(layout)),
+                    (None, None) => return Err(Unsupported::new("expected a sequence")),
+                };
+                let length = Expr::Length(Box::new(expr.clone()));
+                let most = (self.steps.borrow())
+                    .integer_bounds(self.model, &length)
+                    .and_then(|(_, most)| usize::try_from(most).ok());
+                let value = Term::Values(self.value_set(expr, bound, after)?);
+                Ok((layout, Seq::Computed(value), most.unwrap_or(usize::MAX)))
             }
             _ if let Some(sort) = indexed => {
                 let layout = sequences::Encoding::Ordinal(Arc::clone(&self.indexed[sort]));
@@ -2871,7 +2976,7 @@ impl<'m> Compiler<'m> {
         after: bool,
     ) -> Result<Box<sequences::Operand>, Unsupported> {
         let computed = self.computed_value(expr);
-        if computed || sequence_operation(expr) {
+        if computed || self.sequence_operation(expr) {
             let (layout, seq, _) = self.sequence_expression(expr, bound, after, computed)?;
             Ok(Box::new(sequences::Operand::Computed(
                 layout,
@@ -3016,6 +3121,9 @@ impl<'m> Compiler<'m> {
         after: bool,
     ) -> Result<Term, Unsupported> {
         self.spend()?;
+        if self.held(expr).is_some() && !self.holds_integer(expr) {
+            return self.held_term(expr, bound, after, true);
+        }
         match expr {
             Expr::Record(name, fields) => Ok(self.record_term(name, fields, bound, after, true)?.1),
             Expr::Variant(tag, payload) => Ok(self
@@ -3166,6 +3274,9 @@ impl<'m> Compiler<'m> {
     // Keep the bit-set path for comparisons entirely inside the stored
     // universe, including constant equality used to bind initial states.
     fn computed_integers(&self, expression: &Expr) -> bool {
+        if let Some(held) = self.held(expression) {
+            return held.open && self.model.is_integer_sort(held.sort);
+        }
         match expression {
             Expr::Count(_) | Expr::Length(_) | Expr::Arith(..) | Expr::Sum(..) => true,
             Expr::Extremum(_, set) => self
@@ -3191,6 +3302,10 @@ impl<'m> Compiler<'m> {
 
     /// Whether a sequence holds integers computed from state.
     fn computed_items(&self, sequence: &Expr) -> bool {
+        if let Some(held) = self.held(sequence) {
+            let element = self.model.sequence(held.sort).map(|own| &own.element);
+            return held.open && element.is_some_and(|sort| self.model.is_integer_sort(sort));
+        }
         match sequence {
             Expr::Sequence(_, items) => items.iter().any(|item| self.computed_integers(item)),
             Expr::Append(seq, item) => self.computed_items(seq) || self.computed_integers(item),
@@ -3207,6 +3322,9 @@ impl<'m> Compiler<'m> {
     /// Whether an expression gives records, variants or sequences that may
     /// hold an integer computed from state.
     fn computed_value(&self, expression: &Expr) -> bool {
+        if let Some(held) = self.held(expression) {
+            return held.open && !self.model.is_integer_sort(held.sort);
+        }
         match expression {
             Expr::Variant(_, Some(payload)) => {
                 self.computed_integers(payload) || self.computed_value(payload)
@@ -3229,7 +3347,7 @@ impl<'m> Compiler<'m> {
                 self.computed_value(left) || self.computed_value(right)
             }
             Expr::Elements(seq) | Expr::Index(seq, _) => {
-                self.computed_value(seq) && !self.computed_items(seq)
+                self.computed_value(seq) && !self.computed_items(seq) && !self.holds_atoms(seq)
             }
             Expr::Field(receiver, _) | Expr::Payload(receiver, _) => {
                 self.computed_value(receiver)
@@ -3239,6 +3357,16 @@ impl<'m> Compiler<'m> {
             }
             _ => false,
         }
+    }
+
+    /// Whether the elements of a sequence are atoms. Each has a code, though
+    /// the sequence may have none.
+    fn holds_atoms(&self, sequence: &Expr) -> bool {
+        (self.value_sort(sequence))
+            .and_then(|sort| self.model.sequence(sort))
+            .is_some_and(|own| {
+                !self.model.is_value(&own.element) && !self.model.is_integer_sort(&own.element)
+            })
     }
 
     /// Whether an expression takes a value out of one that holds computed
@@ -3253,6 +3381,9 @@ impl<'m> Compiler<'m> {
     /// The sort of the values that an expression holding computed integers
     /// gives, or none where its form does not name it.
     fn value_sort(&self, expression: &Expr) -> Option<&'m str> {
+        if let Some(held) = self.held(expression) {
+            return Some(held.sort);
+        }
         match expression {
             Expr::Record(name, _) => Some(self.model.record(name)?.name.as_str()),
             Expr::Sequence(name, _) => Some(self.model.sequence(name)?.name.as_str()),
@@ -3310,7 +3441,7 @@ impl<'m> Compiler<'m> {
                 self.value_set(yes, bound, after)?,
                 self.value_set(no, bound, after)?,
             ),
-            _ if self.computed_value(expr) || sequence_operation(expr) => match expr {
+            _ if self.computed_value(expr) || self.sequence_operation(expr) => match expr {
                 Expr::Binary(op, left, right)
                     if let Some(op) = indexed_sets::Operation::from_op(*op) =>
                 {
@@ -3476,6 +3607,12 @@ impl<'m> Compiler<'m> {
 
     fn scalar(&self, expr: &Expr, bound: &Bindings, after: bool) -> Result<Number, Unsupported> {
         self.spend()?;
+        if let Some(held) = self.held(expr)
+            && self.model.is_integer_sort(held.sort)
+        {
+            let term = self.held_term(expr, bound, after, true)?;
+            return Ok(Number::Computed(Box::new(term), self.coding(held.sort)));
+        }
         if let Some(number) = self.numbered_scalar(expr, bound, after)? {
             return Ok(number);
         }
@@ -3674,9 +3811,10 @@ impl<'m> Compiler<'m> {
                 // The path of a sequence operation below compares elements
                 // too, but reads only stored values on the other side.
                 let sides = [left, right];
-                let whole = |side: &&Expr| sequence_operation(side) || !self.computed_value(side);
+                let whole =
+                    |side: &&Expr| self.sequence_operation(side) || !self.computed_value(side);
                 if sides.iter().any(|side| self.computed_value(side))
-                    && !(sides.iter().any(|side| sequence_operation(side))
+                    && !(sides.iter().any(|side| self.sequence_operation(side))
                         && sides.iter().all(whole))
                 {
                     return Ok(Predicate::Values(
@@ -3695,7 +3833,7 @@ impl<'m> Compiler<'m> {
                         self.indexed_set(sort, right, bound, after)?,
                     ));
                 }
-                if sides.iter().any(|side| sequence_operation(side)) {
+                if sides.iter().any(|side| self.sequence_operation(side)) {
                     return Ok(Predicate::SequenceCompare(
                         *op,
                         self.sequence_operand(left, bound, after)?,
@@ -3718,10 +3856,12 @@ impl<'m> Compiler<'m> {
                     });
                 }
                 // Without scope Int the only integers are counts, and `max`
-                // or `min` among single integers is one of them (#267).
+                // or `min` among single integers is one of them (#267), as
+                // is what a fold computes from them.
                 if self.integers.is_none()
                     && [left, right].into_iter().any(|side| {
                         matches!(side, Expr::Extremum(..))
+                            || self.holds_integer(side)
                             || matches!(side, Expr::At(_, inner) if matches!(inner.as_ref(), Expr::Extremum(..)))
                     })
                     && self.one_integer(left)
@@ -3948,7 +4088,7 @@ impl<'m> Compiler<'m> {
                 Formula::Ints(IntCompare::LessEqual, value, high.clone()),
             ])
         };
-        if one_computed_integer(element) {
+        if one_computed_integer(element) || self.holds_integer(element) {
             Some(between(Int::Value(element.clone())))
         } else if self.computed_integers(element) {
             None
@@ -3984,7 +4124,7 @@ impl<'m> Compiler<'m> {
     fn range_ends(&self, low: &Expr, high: &Expr) -> Option<(i128, i128)> {
         let bounds = |end: &Expr| {
             let end = idealis_semantics::with_fixed_values(end, &self.pinned);
-            idealis_syntax::integer_bounds(self.model, &end)
+            (self.steps.borrow()).integer_bounds(self.model, &end)
         };
         Some((bounds(low)?.0, bounds(high)?.1))
     }
@@ -4049,6 +4189,7 @@ impl<'m> Compiler<'m> {
                         }
                     )
             }),
+            Expr::Fold(_) => self.holds_integer(expression),
             expression => one_computed_integer(expression),
         }
     }
@@ -4157,7 +4298,10 @@ impl<'m> Compiler<'m> {
                     | Expr::Take(..)
                     | Expr::RemoveAt(..)
                     | Expr::RemoveAll(..)
-            ) =>
+                    | Expr::Fold(_)
+                    | Expr::Name(_)
+            ) && (!matches!(value.as_ref(), Expr::Name(_))
+                || self.held(value).is_some()) =>
             {
                 self.value_write(value, false, bound, false)?
             }
@@ -4593,7 +4737,7 @@ fn counted_set(mut expr: &Expr, mut after: bool) -> Option<(&Expr, bool)> {
     }
 }
 
-fn sequence_operation(mut expr: &Expr) -> bool {
+fn builds_sequence(mut expr: &Expr) -> bool {
     while let Expr::At(_, child) = expr {
         expr = child;
     }

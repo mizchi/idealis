@@ -1,5 +1,5 @@
 use crate::{
-    Unsupported, bits, compile, indexed, indexed_rows, sequences, set_rows, sparse, values,
+    Unsupported, Written, bits, compile, indexed, indexed_rows, sequences, set_rows, sparse, values,
 };
 use idealis_semantics::reference::{
     Data, Next, Outcome, Runtime, SearchBudget, Snapshot, TraceCommand, Witness, WitnessResult,
@@ -406,7 +406,7 @@ fn recover_final_state(model: &Model, witness: &mut Witness) -> Result<(), Unsup
 /// Check whether the model can be prepared for finite witness search.
 /// This lowers the model without exploring its reachable states.
 pub fn witness_support(model: &Model) -> Result<(), Unsupported> {
-    compile::lower_for_witness(crate::written_out(model)?.as_ref(), false).map(|_| ())
+    (Written::new(model)?.lower(|model| compile::lower_for_witness(model, false))).map(|_| ())
 }
 
 /// Find a finite state, transition, or declaration/scope violation witness.
@@ -441,8 +441,8 @@ fn search_witness(
     {
         return crate::paths::witness(model, question, budget, force_argument_search, None);
     }
-    let unrolled = crate::written_out(model)?;
-    let model = unrolled.as_ref();
+    let written = Written::new(model)?;
+    let model = written.loops.as_ref();
     let target = if question == idealis_syntax::DECLARATIONS {
         Target::Declarations
     } else if question == idealis_syntax::SCOPE {
@@ -460,7 +460,8 @@ fn search_witness(
             "no finite state or transition question named {question}"
         )));
     };
-    let (compiled, layout) = compile::lower_for_witness(model, force_argument_search)?;
+    let (model, (compiled, layout)) =
+        written.lower(|model| compile::lower_for_witness(model, force_argument_search))?;
     let mut search = Search::for_target(target);
     let report = compiled.analyze_with::<true, _>(budget, &mut search, &mut ());
     let outcome = match target {
