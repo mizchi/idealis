@@ -32,6 +32,11 @@ impl Unsupported {
     fn new(reason: impl Into<String>) -> Self {
         Self(reason.into())
     }
+
+    /// Whether the model needs more atoms or pairs than a word has bits.
+    fn lacks_bits(&self) -> bool {
+        [compile::CROWDED_ATOMS, compile::CROWDED_PAIRS].contains(&self.0.as_str())
+    }
 }
 
 impl fmt::Display for Unsupported {
@@ -154,6 +159,19 @@ struct WordUpdate {
     add: u64,
 }
 
+impl Action {
+    /// An instance whose guard no state meets.
+    fn never() -> Self {
+        Self {
+            state_guard: false,
+            guard: Predicate::Constant(false),
+            assignments: Vec::new(),
+            word: None,
+            transitions: Vec::new(),
+        }
+    }
+}
+
 enum ActiveAction<'a> {
     Word(WordUpdate),
     General {
@@ -164,7 +182,9 @@ enum ActiveAction<'a> {
 
 enum Step {
     Disabled,
-    Invalid,
+    /// A declaration is broken, by what the state stores or, for `false`,
+    /// by a value that no code holds.
+    Invalid(bool),
     ScopeExit,
     Admitted,
 }
@@ -196,18 +216,17 @@ impl ActiveAction<'_> {
                 if assignments.len() != env.before.len() {
                     next.copy_from_slice(env.before);
                 }
-                let mut invalid = false;
+                let mut invalid = None;
                 for (index, expr) in *assignments {
                     let domain = &domain[*index];
                     let value = if checked_storage {
                         match expr.evaluate_write(env) {
                             Ok(value) => value,
                             Err(Escape::Scope) if !domain.range => return Step::ScopeExit,
-                            // No bit holds the integer; the trace keeps the
-                            // value before the update. A later assignment
-                            // may still leave the scope.
+                            // Nothing holds the value. A later assignment may
+                            // still leave the scope.
                             Err(_) => {
-                                invalid = true;
+                                invalid = Some(false);
                                 continue;
                             }
                         }
@@ -219,14 +238,14 @@ impl ActiveAction<'_> {
                     }
                     if !domain.admits(value) {
                         if !TRACE && !checked_storage {
-                            return Step::Invalid;
+                            return Step::Invalid(true);
                         }
-                        invalid = true;
+                        invalid.get_or_insert(true);
                     }
                     next[*index] = value;
                 }
-                if invalid {
-                    return Step::Invalid;
+                if let Some(stored) = invalid {
+                    return Step::Invalid(stored);
                 }
             }
         }
@@ -657,23 +676,28 @@ impl Compiled {
                                             depth + 1,
                                             config,
                                             state,
-                                            Some(witness::Edge::ScopeExit(call)),
+                                            Some(witness::Edge::Outside(call)),
                                         );
                                     }
                                     return;
                                 }
-                                Step::Invalid => {
+                                Step::Invalid(stored) => {
                                     *action_enabled = true;
                                     has_exit = true;
                                     left = true;
                                     remember(&mut broken, depth + 1);
                                     if TRACE {
+                                        let edge = if stored {
+                                            witness::Edge::Encoded(call, &next)
+                                        } else {
+                                            witness::Edge::Outside(call)
+                                        };
                                         search.record(
                                             witness::Target::Declarations,
                                             depth + 1,
                                             config,
                                             state,
-                                            Some(witness::Edge::Encoded(call, &next)),
+                                            Some(edge),
                                         );
                                     }
                                     return;

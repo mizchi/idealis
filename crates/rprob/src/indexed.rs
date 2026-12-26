@@ -1,5 +1,6 @@
 //! Ordinals for scalar structured values whose full domain cannot fit in bits.
 //! Zero denotes absence. Every other code is one plus its domain ordinal.
+use crate::compile::Integers;
 use idealis_semantics::reference::Data;
 use std::sync::Arc;
 
@@ -9,6 +10,13 @@ pub(crate) enum Field {
 }
 
 impl Field {
+    pub(crate) fn integers(&self) -> Option<Integers> {
+        match self {
+            Self::Bits(_) => None,
+            Self::Indexed(layout) => layout.integers(),
+        }
+    }
+
     pub(crate) fn size(&self) -> usize {
         match self {
             Self::Bits(bits) => bits.len(),
@@ -63,6 +71,8 @@ enum Kind {
         name: String,
         fields: Vec<(String, Field)>,
     },
+    /// The integers of a sort, which have no atoms (#450).
+    Integers(Integers),
 }
 
 pub(crate) struct Projection {
@@ -124,7 +134,22 @@ impl Layout {
     pub(crate) fn sequence_element(&self) -> Option<(&Field, usize)> {
         match &self.kind {
             Kind::Sequence { element, offsets } => Some((element, offsets.len() - 2)),
-            Kind::Record { .. } => None,
+            Kind::Record { .. } | Kind::Integers(_) => None,
+        }
+    }
+
+    pub(crate) fn numbered(integers: Integers) -> Self {
+        Self {
+            count: integers.values().count(),
+            kind: Kind::Integers(integers),
+        }
+    }
+
+    /// The coding of the integers that the codes stand for.
+    pub(crate) fn integers(&self) -> Option<Integers> {
+        match self.kind {
+            Kind::Integers(integers) => Some(integers),
+            _ => None,
         }
     }
 
@@ -203,6 +228,7 @@ impl Layout {
                         Some(rank * domain.size() + domain.ordinal(code?)?)
                     })?
             }
+            Kind::Integers(_) => unreachable!("an integer has no parts"),
         };
         (rank < self.count).then_some(rank as u64 + 1)
     }
@@ -231,6 +257,7 @@ impl Layout {
                 values.reverse();
                 Data::Record(name.clone(), values)
             }
+            Kind::Integers(integers) => Data::Int(integers.decode(ordinal as u64 + 1)),
         }
     }
 }

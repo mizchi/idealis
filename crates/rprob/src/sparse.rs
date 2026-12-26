@@ -59,9 +59,9 @@ impl Tuples {
         if let Some(&bit) = self.ids.get(&(from, to)) {
             return Ok(bit);
         }
-        let bit = 1_u64.checked_shl(self.pairs.len() as u32).ok_or_else(|| {
-            Unsupported::new("binary expressions require more than 64 distinct ordered pairs")
-        })?;
+        let bit = 1_u64
+            .checked_shl(self.pairs.len() as u32)
+            .ok_or_else(|| Unsupported::new(crate::compile::CROWDED_PAIRS))?;
         self.pairs.push((from, to));
         self.ids.insert((from, to), bit);
         Ok(bit)

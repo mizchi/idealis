@@ -25,12 +25,14 @@ pub(crate) type Call = (usize, usize);
 
 pub(crate) enum Edge<'a> {
     Encoded(Call, &'a [u64]),
-    ScopeExit(Call),
+    /// To a state that no code holds: it leaves the scope or breaks a
+    /// declaration.
+    Outside(Call),
 }
 
 enum FinalState {
     Encoded(Vec<u64>),
-    ScopeExit,
+    Outside,
 }
 
 pub(crate) struct Link {
@@ -93,9 +95,9 @@ impl Search {
                 commands.push(call);
                 FinalState::Encoded(next.to_vec())
             }
-            Some(Edge::ScopeExit(call)) => {
+            Some(Edge::Outside(call)) => {
                 commands.push(call);
-                FinalState::ScopeExit
+                FinalState::Outside
             }
             None => FinalState::Encoded(state.to_vec()),
         };
@@ -116,6 +118,8 @@ impl Search {
 }
 
 pub(crate) struct Layout<'a> {
+    /// The integers that have an atom, after the atoms of entities and enums.
+    pub(crate) integers: Vec<i64>,
     pub(crate) refined: BTreeMap<&'a str, std::sync::Arc<[u64]>>,
     pub(crate) sorts: BTreeMap<&'a str, Vec<u64>>,
     pub(crate) sparse: Option<sparse::Tuples>,
@@ -162,13 +166,7 @@ impl Layout<'_> {
                     .flat_map(|(_, members)| members.iter().cloned()),
             )
             .map(Data::Atom)
-            .chain(
-                model
-                    .scope
-                    .ints
-                    .into_iter()
-                    .flat_map(|(low, high)| (low..=high).map(Data::Int)),
-            )
+            .chain(self.integers.iter().copied().map(Data::Int))
             .collect();
         for ty in model
             .value_types_in_dependency_order()
@@ -320,20 +318,20 @@ impl Layout<'_> {
             commands,
             final_state: match &path.end {
                 FinalState::Encoded(state) => relations(true, state),
-                FinalState::ScopeExit => Vec::new(),
+                FinalState::Outside => Vec::new(),
             },
             events: None,
         };
-        if matches!(path.end, FinalState::ScopeExit) {
-            recover_scope_exit(model, &mut witness)?;
+        if matches!(path.end, FinalState::Outside) {
+            recover_final_state(model, &mut witness)?;
         }
         Ok(witness)
     }
 }
 
 // The search fixes the path. Replay it without enumerating any alternative
-// state, because the escaped successor cannot be encoded in the bitset.
-fn recover_scope_exit(model: &Model, witness: &mut Witness) -> Result<(), Unsupported> {
+// state, because no code holds the last one.
+fn recover_final_state(model: &Model, witness: &mut Witness) -> Result<(), Unsupported> {
     let runtime = Runtime::new(model);
     let read = |rows: &[(String, Vec<Vec<Data>>)], name: &str| {
         rows.iter()
@@ -342,10 +340,10 @@ fn recover_scope_exit(model: &Model, witness: &mut Witness) -> Result<(), Unsupp
     };
     let config = runtime
         .read_configuration(|relation| read(&witness.config, &relation.name))
-        .ok_or_else(|| Unsupported::new("rprob scope witness configuration failed replay"))?;
+        .ok_or_else(|| Unsupported::new("rprob witness configuration failed replay"))?;
     let mut state = runtime
         .read_initial(&config, |relation| read(&witness.initial, &relation.name))
-        .ok_or_else(|| Unsupported::new("rprob scope witness initial state failed replay"))?;
+        .ok_or_else(|| Unsupported::new("rprob witness initial state failed replay"))?;
     let execute = |state: &Snapshot, step: &TraceCommand| {
         let command = runtime.read_command(&step.action, |param, _| {
             step.args
@@ -358,19 +356,19 @@ fn recover_scope_exit(model: &Model, witness: &mut Witness) -> Result<(), Unsupp
     let (last, prefix) = witness
         .commands
         .split_last()
-        .ok_or_else(|| Unsupported::new("rprob scope witness has no final operation"))?;
+        .ok_or_else(|| Unsupported::new("rprob witness has no final operation"))?;
     for step in prefix {
         let Some(Next::State(next)) = execute(&state, step) else {
             return Err(Unsupported::new(format!(
-                "rprob scope witness prefix failed replay at {}",
+                "rprob witness prefix failed replay at {}",
                 step.action
             )));
         };
         state = next;
     }
-    let Some(Next::Outside(outside)) = execute(&state, last) else {
+    let Some(Next::Outside(end) | Next::Broken(end)) = execute(&state, last) else {
         return Err(Unsupported::new(format!(
-            "rprob scope witness final operation {} did not leave scope in replay",
+            "rprob witness final operation {} kept the scope and the declarations in replay",
             last.action
         )));
     };
@@ -378,10 +376,10 @@ fn recover_scope_exit(model: &Model, witness: &mut Witness) -> Result<(), Unsupp
     // replay should evaluate; a failure is not the model's path (#320).
     if let Some(message) = runtime.evaluation_error() {
         return Err(Unsupported::new(format!(
-            "rprob scope witness failed to evaluate in replay: {message}"
+            "rprob witness failed to evaluate in replay: {message}"
         )));
     }
-    witness.final_state = runtime.state_data(&outside);
+    witness.final_state = runtime.state_data(&end);
     Ok(())
 }
 

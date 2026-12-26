@@ -86,26 +86,17 @@ fn a_limit_of_fifty_is_checked_by_every_checker_that_fits_it() {
 }
 
 #[test]
-fn rprob_declines_a_scope_beyond_its_universe_and_the_others_answer() {
+fn a_scope_beyond_the_universe_of_rprob_is_numbered() {
     let path = write("hundred", 100);
     let (code, stdout, stderr) = run(&[path.to_str().unwrap(), "--checker", "all"]);
     assert_eq!(code, Some(0), "{stderr}");
     let verdicts = answers(&stdout, "GaveUp");
-    assert!(
-        verdicts.contains(&("reference".to_owned(), "reachable".to_owned())),
-        "{verdicts:?}"
-    );
-    assert!(
-        verdicts.contains(&("explicit".to_owned(), "reachable".to_owned())),
-        "{verdicts:?}"
-    );
-    assert!(
-        verdicts.contains(&(
-            "rprob".to_owned(),
-            "unsupported: more than 64 atoms in the universe".to_owned()
-        )),
-        "{verdicts:?}"
-    );
+    for checker in ["reference", "explicit", "rprob"] {
+        assert!(
+            verdicts.contains(&(checker.to_owned(), "reachable".to_owned())),
+            "{checker}: {verdicts:?}"
+        );
+    }
 }
 
 #[test]

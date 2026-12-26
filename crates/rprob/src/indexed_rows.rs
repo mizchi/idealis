@@ -99,16 +99,48 @@ impl Layout {
                 code + digit * weight
             });
         }
-        if !self.required {
+        if self.count as u64 == self.limit {
             return ordinal as u64;
         }
-        let base = self.radix - 1;
+        let first = u64::from(self.required);
+        let base = self.radix - first;
         let mut remaining = ordinal as u64;
         self.rows.iter().fold(0, |code, (_, weight)| {
-            let digit = remaining % base + 1;
+            let digit = remaining % base + first;
             remaining /= base;
             code + digit * weight
         })
+    }
+
+    /// The rows that `fixed` leaves open, and the word of those it gives a
+    /// value; none if the declaration refuses one of them.
+    pub(crate) fn fix(&self, fixed: &[(u64, u64)]) -> Option<(Self, u64)> {
+        let mut open = Vec::new();
+        let mut word = 0;
+        for &(key, weight) in &self.rows {
+            let Some((_, value)) = fixed.iter().find(|(own, _)| *own == key) else {
+                open.push((key, weight));
+                continue;
+            };
+            let admitted = match (&self.allowed, *value) {
+                (_, 0) => !self.required,
+                (Some(allowed), value) => allowed.binary_search(&value).is_ok(),
+                (None, value) => value < self.radix,
+            };
+            if !admitted {
+                return None;
+            }
+            word += value * weight;
+        }
+        let values = (self.allowed.as_ref()).map_or(self.radix as usize - 1, |codes| codes.len());
+        let count = (values + usize::from(!self.required)).pow(open.len() as u32);
+        let open = Self {
+            rows: open,
+            count,
+            allowed: self.allowed.clone(),
+            ..*self
+        };
+        Some((open, word))
     }
 
     pub(crate) fn contains(&self, left: u64, right: u64) -> bool {

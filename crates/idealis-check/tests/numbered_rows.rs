@@ -382,18 +382,25 @@ fn a_refused_relation_is_named() {
     );
 }
 
-/// The trace of a step that gives one key two values ends in the rows
-/// before the step: no digit holds both.
+/// The trace of a step that gives one key two values ends in both rows,
+/// though no digit holds them: the last step is replayed (#450).
 #[test]
-fn the_trace_of_two_values_names_the_step() {
-    let output = run(
-        "trace",
-        &logs("one", "logs[to] = Log[1] logs[b] = Log[2]", ""),
-        &["witness", "MODEL", "Declarations", "--checker", "rprob"],
+fn the_trace_of_two_values_ends_in_both_rows() {
+    let source = logs("one", "logs[to] = Log[1] logs[b] = Log[2]", "");
+    let trace = |checker: &[&str]| {
+        let args = [&["witness", "MODEL", "Declarations"], checker].concat();
+        let output = run("trace", &source, &args);
+        let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(report["verdict"], "violated");
+        report["trace"].clone()
+    };
+    let found = trace(&["--checker", "rprob"]);
+    assert_eq!(found["commands"][0]["to"], found["commands"][0]["b"]);
+    let to = found["commands"][0]["to"].as_str().unwrap();
+    let sequence = |item| serde_json::json!({ "$sequence": [item] });
+    assert_eq!(
+        found["finalState"]["logs"][to],
+        serde_json::json!([sequence(1), sequence(2)])
     );
-    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    let trace = &report["trace"];
-    assert_eq!(report["verdict"], "violated");
-    assert_eq!(trace["commands"][0]["to"], trace["commands"][0]["b"]);
-    assert_eq!(trace["finalState"]["logs"], trace["initial"]["logs"]);
+    assert_eq!(found, trace(&[]));
 }

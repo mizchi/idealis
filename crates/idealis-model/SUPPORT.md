@@ -58,7 +58,7 @@
 - [x] `one e` の成立を確認した後、導出した関係から読んだ値も一値として添字や算術に使える。[回帰試験](tests/values.rs) · [名前付きセーブポイント](../../examples/model-patterns/sqlite-transactions/savepoint-named.ideal)
 - [x] ソースの数値比較で型や個数が不正なオペランドの位置を報告する。高々一値の場合は先に `some` で存在を確認するよう案内する。[CLI の回帰試験](../idealis-check/tests/numeric_diagnostics.rs)
 
-- [x] `scope Int = lo..hi` は最大 65,536 個の整数を指定できる（0165）。rprob の宇宙（64 原子）を超える範囲は rprob が `unsupported` を返し、参照評価器と explicit が答える。[回帰試験](../idealis-check/tests/int_scope.rs)
+- [x] `scope Int = lo..hi` は最大 65,536 個の整数を指定できる（0165）。rprob の宇宙（64 原子）を超える範囲は、rprob が整数を番号で持って答える（#450）。整数の集合など atom が要る宣言は `unsupported` を返し、参照評価器と explicit が答える。[回帰試験](../idealis-check/tests/int_scope.rs)
 - [x] `Nat` は `Int` の部分型で、`scope Int = lo..hi` の0以上の値を使う。引き算の値は整数で、負の値を Nat の変数や record フィールドに保存しようとすると `Scope` の違反になる。
 - [x] 論理式の `all` と `some` は有限 `Int` と `Nat` を束縛できる。参照評価器と TLA+ で `scope Int` の値域を使う。Alloy では `scope Int` の範囲の整数の集合を束縛する（#322）。[IR の回帰試験](../idealis-check/tests/ir.rs)
 - [x] `sum(x: S | e)` は、atom の sort か atom の集合の式 `S` の各要素について整数 `e` を足す。同じ値でも束縛ごとに数え、空の `S` は0。TLA+ では sort の atom ごとに `S` への所属を調べて展開する。Alloy への変換は対象外（`sum(x: S | e) has no Alloy lowering`）。[回帰試験](../idealis-check/tests/sum.rs)

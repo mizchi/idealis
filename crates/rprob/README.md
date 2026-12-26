@@ -60,6 +60,13 @@ with up to eight atoms. In larger models, each possible ordered pair is
 assigned a shared bit, and products, joins and row replacements are compiled
 against those pairs. The ring-copy example uses eleven atoms and four ordered
 pairs. [Ring-copy model](../../examples/model-patterns/worker-deque/ring-copy.ideal)
+Integers take one bit each as well. When the integers of `scope Int` leave
+too few bits, or too few pairs, the model is lowered again with numbers: a
+slot, a row, a field or an element holds the place of its integer in its sort
+instead. Only a range sort that is the key of a relation or an element of a
+stored set keeps its bits. A set of other integers cannot be stored in this
+form, and rprob names the declaration that needs it. Models that fit into the
+bits are lowered as before.
 Candidate domains store small tables and generate larger choices on demand.
 Functions and partial functions select legal values per row.
 Lowering resolves slots and expands finite parameters and quantifiers
@@ -68,7 +75,7 @@ breadth-first queue. Single-slot models can use an exact visited bitmap;
 single- and two-slot states fit directly in their queues. Guards that only
 read the configuration are evaluated once per configuration. CLI checks,
 `analyze_safety`, and witness searches count examined configurations, initial
-candidates and reached states. They first bind values from unconditional
+candidates and reached states. They first bind values, or single rows of numbers, from unconditional
 equalities or empty-set constraints in `fact` for configuration relations
 and in `init` for state variables. The low-level
 `Compiled::new` comparison path retains the full initial candidate charge

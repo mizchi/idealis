@@ -69,6 +69,14 @@ pub(crate) enum Encoding {
 }
 
 impl Encoding {
+    /// The coding of elements that are numbers (#450).
+    pub(crate) fn element_integers(&self) -> Option<Integers> {
+        match self {
+            Self::Bits(_) => None,
+            Self::Ordinal(layout) => layout.sequence_element()?.0.integers(),
+        }
+    }
+
     pub(crate) fn max(&self) -> usize {
         match self {
             Self::Bits(layout) => layout.max,
@@ -413,7 +421,8 @@ pub(crate) enum Expression {
     Take(Box<Self>, Number),
     RemoveAt(Box<Self>, Number),
     RemoveAll(Box<Self>, Term),
-    /// Without the integers of a set that the state gives (#426).
+    /// Without the integers of a set that the state gives (#426). The last
+    /// is the coding of the elements.
     RemoveIntegers(Box<Self>, Box<IntegerOperand>, Integers),
     RemoveIndexed(Box<Self>, Box<indexed_sets::Expression>),
     /// Without the values of a set that the state gives (#428).
@@ -492,7 +501,7 @@ impl Expression {
             Self::RemoveIntegers(seq, excluded, integers) => {
                 let mut items = seq.evaluate(env, layout);
                 let excluded = excluded.evaluate(env, *integers);
-                items.retain(|item| !excluded.holds(item));
+                items.retain(|item| !excluded.holds(item, *integers));
                 items
             }
             Self::RemoveValues(seq, excluded) => {

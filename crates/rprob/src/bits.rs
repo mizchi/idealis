@@ -118,6 +118,17 @@ impl Domain {
         }
     }
 
+    /// The candidates in which each key of `fixed` has the row of its code.
+    pub(crate) fn candidates_with(&self, fixed: &[(u64, u64)]) -> Candidates {
+        match &self.rows {
+            Some(Rows::Indexed(rows)) if !fixed.is_empty() => match rows.fix(fixed) {
+                Some((open, word)) => Candidates::IndexedRows(Arc::new(open), word),
+                None => Candidates::Table(Vec::new()),
+            },
+            _ => self.candidates(),
+        }
+    }
+
     pub(crate) fn candidates(&self) -> Candidates {
         if let Some(Refinement::Ordinals(valid)) = &self.refinement {
             let absent = (self.mult == Mult::Lone).then_some(0);
@@ -141,7 +152,7 @@ impl Domain {
                     Candidates::subsets(&self.tuples, usize::from(self.mult == Mult::Some))
                 }
             },
-            Some(Rows::Indexed(rows)) => Candidates::IndexedRows(Arc::clone(rows)),
+            Some(Rows::Indexed(rows)) => Candidates::IndexedRows(Arc::clone(rows), 0),
             Some(_) if self.row_width == 0 => {
                 Candidates::Table(self.admits(0).then_some(0).into_iter().collect())
             }
@@ -176,7 +187,8 @@ fn subset(bits: &[u64], ordinal: usize) -> u64 {
 /// fastest. Each row owns only its own choices.
 pub(crate) enum Candidates {
     Table(Vec<u64>),
-    IndexedRows(Arc<indexed_rows::Layout>),
+    /// Rows of a layout, beside the word of the rows that are fixed.
+    IndexedRows(Arc<indexed_rows::Layout>, u64),
     Ordinals {
         start: usize,
         count: usize,
@@ -255,7 +267,7 @@ impl Candidates {
     pub(crate) fn len(&self) -> usize {
         match self {
             Self::Table(values) => values.len(),
-            Self::IndexedRows(layout) => layout.candidate_count(),
+            Self::IndexedRows(layout, _) => layout.candidate_count(),
             Self::Ordinals { start, count } => count + 1 - start,
             Self::Subsets { bits, start } => (1 << bits.len()) - start,
             Self::Packed { width, start, .. } => (1 << width) - start,
@@ -269,7 +281,7 @@ impl Candidates {
         }
         Some(match self {
             Self::Table(values) => values[position],
-            Self::IndexedRows(layout) => layout.candidate(position),
+            Self::IndexedRows(layout, fixed) => fixed + layout.candidate(position),
             Self::Ordinals { start, .. } => (position + start) as u64,
             Self::Subsets { bits, start } => subset(bits, position + start),
             Self::Packed { shift, start, .. } => ((position + start) as u64) << shift,

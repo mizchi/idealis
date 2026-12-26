@@ -15,7 +15,13 @@ use std::{
     sync::Arc,
 };
 
+mod numbered;
+
 const MAX_TUPLES: usize = 20;
+/// The two ways in which a model needs more bits than a word has.
+pub(crate) const CROWDED_ATOMS: &str = "more than 64 atoms in the universe";
+pub(crate) const CROWDED_PAIRS: &str =
+    "binary expressions require more than 64 distinct ordered pairs";
 const MAX_ACTION_PARAMETERS: usize = 128;
 const MAX_LOWERED_NODES: usize = 1_000_000;
 /// Variables of the selections that lower ranges and `max` / `min` (#267).
@@ -159,6 +165,11 @@ pub(crate) enum Term {
         shift: usize,
     },
     EncodeInteger(Box<IntegerOperand>, Integers),
+    /// Integers as atoms, to be keys of rows. An integer without an atom is
+    /// the key of no row, and `true` refuses it where a row is stored.
+    KeyIntegers(Box<IntegerOperand>, Integers, bool),
+    /// A stored integer in the coding of another sort that has it as well.
+    Recode(Box<Term>, Integers, Integers),
     /// An integer field that may miss its sort's bits, which the mask holds,
     /// and what missing them means (#385).
     Within(Box<Term>, u64, Escape),
@@ -179,6 +190,13 @@ pub(crate) enum Term {
     ),
     IndexedRow(Arc<indexed_rows::Layout>, Box<Term>, Box<Term>),
     IndexedKeys(Arc<indexed_rows::Layout>, Box<Term>),
+    /// The keys whose number is one of some integers.
+    KeysOf(
+        Arc<indexed_rows::Layout>,
+        Box<Term>,
+        Box<IntegerOperand>,
+        Integers,
+    ),
     /// Values read from those that an expression builds (#428).
     Values(Box<value_sets::Expression>),
 }
@@ -214,7 +232,10 @@ impl Term {
             Self::Select(choices) => choices.iter().any(|(_, predicate)| predicate.reads_state()),
             Self::Mask { input, .. } => input.reads_state(),
             Self::Row { matrix, .. } => matrix.reads_state(),
-            Self::EncodeInteger(operand, _) => operand.reads_state(),
+            Self::EncodeInteger(operand, _) | Self::KeyIntegers(operand, ..) => {
+                operand.reads_state()
+            }
+            Self::Recode(value, ..) => value.reads_state(),
             Self::Within(value, ..) => value.reads_state(),
             Self::WriteProduct(row) => row.keys.reads_state() || row.value.reads_state(),
             Self::Record(_, fields) | Self::Indexed(_, fields) => {
@@ -229,6 +250,7 @@ impl Term {
                 left.reads_state() || right.reads_state()
             }
             Self::IndexedKeys(_, rows) => rows.reads_state(),
+            Self::KeysOf(_, rows, values, _) => rows.reads_state() || values.reads_state(),
             Self::Values(set) => set.reads_state(),
         }
     }
@@ -261,6 +283,11 @@ impl Term {
             Self::EncodeInteger(..) | Self::Within(..) | Self::WriteProduct(_) => {
                 unreachable!("computed storage requires checked evaluation")
             }
+            Self::KeyIntegers(operand, integers, _) => operand.evaluate(env, *integers).bits,
+            Self::Recode(value, own, integers) => match value.evaluate(env) {
+                0 => 0,
+                code => integers.code(own.decode(code)).unwrap_or(0),
+            },
             Self::Record(layout, fields) => layout
                 .encode(fields.iter().map(|field| Some(field.evaluate(env))))
                 .expect("ordinary record terms have in-scope fields"),
@@ -293,6 +320,10 @@ impl Term {
                 layout.row(rows.evaluate(env), key.evaluate(env))
             }
             Self::IndexedKeys(layout, rows) => layout.keys(rows.evaluate(env)),
+            Self::KeysOf(layout, rows, values, own) => layout
+                .values(rows.evaluate(env))
+                .filter(|&(_, code)| values.holds(env, own.decode(code), *own))
+                .fold(0, |keys, (key, _)| keys | key),
             Self::Values(set) => (set.store(env)).expect("atoms read from values have a code"),
         }
     }
@@ -300,10 +331,18 @@ impl Term {
     /// The value an assignment stores, or why no bit holds it.
     pub(crate) fn evaluate_write(&self, env: Environment<'_>) -> Result<u64, Escape> {
         match self {
-            Self::EncodeInteger(operand, integers) => operand
-                .evaluate(env, *integers)
-                .stored_bits()
-                .ok_or(Escape::Scope),
+            Self::EncodeInteger(operand, integers) => match operand.as_ref() {
+                IntegerOperand::Scalar(number) => {
+                    (integers.code(number.evaluate(env))).ok_or(integers.escape())
+                }
+                operand => operand.evaluate(env, *integers).store(*integers),
+            },
+            Self::KeyIntegers(operand, integers, true) => {
+                let keys = operand.evaluate(env, *integers);
+                (keys.outside.is_empty())
+                    .then_some(keys.bits)
+                    .ok_or(Escape::Declaration)
+            }
             Self::Within(value, mask, escape) => match value.evaluate_write(env) {
                 Ok(value) if value & !mask == 0 => Ok(value),
                 _ => Err(*escape),
@@ -316,10 +355,15 @@ impl Term {
                 .ok_or_else(|| Escape::of(fields, env)),
             Self::IndexedRows(layout, op, left, right) => {
                 let left = left.evaluate_write(env);
-                if matches!(op, indexed_rows::Operation::Product) && left == Ok(0) {
+                let product = matches!(op, indexed_rows::Operation::Product);
+                if product && left == Ok(0) {
                     return Ok(0);
                 }
-                let (left, right) = Escape::both(left, right.evaluate_write(env))?;
+                let right = right.evaluate_write(env);
+                if product && right == Ok(0) {
+                    return Ok(0);
+                }
+                let (left, right) = Escape::both(left, right)?;
                 (layout.store(*op, left, right)).ok_or(Escape::Declaration)
             }
             Self::Variant(case, value) => {
@@ -328,11 +372,15 @@ impl Term {
             Self::Sequence(layout, seq) => layout.store(&seq.evaluate(env, layout)),
             Self::Values(set) => set.store(env),
             Self::WriteProduct(row) => {
-                let keys = row.keys.evaluate(env);
-                if keys == 0 {
+                let keys = row.keys.evaluate_write(env);
+                if keys == Ok(0) {
                     return Ok(0);
                 }
-                let values = row.value.evaluate_write(env)?;
+                let values = row.value.evaluate_write(env);
+                if values == Ok(0) {
+                    return Ok(0);
+                }
+                let (keys, values) = Escape::both(keys, values)?;
                 if values & !row.columns != 0 {
                     return Err(Escape::Scope);
                 }
@@ -488,28 +536,77 @@ fn reachable_from(mut reached: u64, edges: u64, image: Option<&sparse::Operation
     reached
 }
 
-#[derive(Clone, Copy)]
+/// How integers are stored: an atom each, or a number (#450).
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Integers {
     low: i64,
-    first: u32,
     count: u32,
+    coding: Coding,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Coding {
+    /// Consecutive atoms from this one.
+    Bits(u32),
+    /// One plus the distance from the lowest, and 0 for no integer. An
+    /// integer that the sort lacks breaks a range sort's declaration, and
+    /// leaves the scope otherwise.
+    Numbers { range: bool },
 }
 
 impl Integers {
-    fn bit(self, value: i64) -> Option<u64> {
-        let offset = value.checked_sub(self.low)?;
-        (0..i64::from(self.count))
-            .contains(&offset)
-            .then(|| 1 << (self.first + offset as u32))
+    fn place(self, value: i64) -> Option<u32> {
+        let offset = u32::try_from(value.checked_sub(self.low)?).ok()?;
+        (offset < self.count).then_some(offset)
     }
 
-    /// The integer of a bit, and one past the scope for no bit.
-    fn decode(self, bit: u64) -> i64 {
-        self.low + i64::from(bit.trailing_zeros() - self.first)
+    /// Whether it has every integer of `low..=high`.
+    fn covers(self, low: i64, high: i64) -> bool {
+        low > high || self.place(low).is_some() && self.place(high).is_some()
+    }
+
+    /// The atom of an integer, which a number is not.
+    fn bit(self, value: i64) -> Option<u64> {
+        match self.coding {
+            Coding::Bits(first) => Some(1 << (first + self.place(value)?)),
+            Coding::Numbers { .. } => None,
+        }
+    }
+
+    /// What a slot that holds the integer stores.
+    fn code(self, value: i64) -> Option<u64> {
+        match self.coding {
+            Coding::Bits(_) => self.bit(value),
+            Coding::Numbers { .. } => Some(u64::from(self.place(value)?) + 1),
+        }
+    }
+
+    /// The integer of a code, and one that the sort lacks for none.
+    pub(crate) fn decode(self, code: u64) -> i64 {
+        match self.coding {
+            Coding::Bits(first) => self.low + i64::from(code.trailing_zeros() - first),
+            Coding::Numbers { .. } => self.low + code as i64 - 1,
+        }
     }
 
     fn contains_bit(self, bit: u64) -> bool {
-        (self.first..self.first + self.count).contains(&bit.trailing_zeros())
+        matches!(self.coding, Coding::Bits(first)
+            if (first..first + self.count).contains(&bit.trailing_zeros()))
+    }
+
+    pub(crate) fn values(self) -> std::ops::Range<i64> {
+        self.low..self.low + i64::from(self.count)
+    }
+
+    fn numbered(self) -> bool {
+        matches!(self.coding, Coding::Numbers { .. })
+    }
+
+    fn escape(self) -> Escape {
+        match self.coding {
+            Coding::Numbers { range: true } => Escape::Declaration,
+            _ => Escape::Scope,
+        }
     }
 }
 
@@ -521,10 +618,10 @@ pub(crate) enum Number {
     CountValues(Box<value_sets::Expression>),
     SequenceLength(sequences::Encoding, Box<sequences::Expression>),
     Stored(Box<Term>, Integers),
-    /// The least of the integers that rows with one key hold (#421). They
-    /// are more than one only in a step that breaks a declaration, which
-    /// the reference evaluator computes on with the least.
-    Least(Box<IntegerOperand>, Integers),
+    /// The least or the greatest of some integers. Rows with one key hold
+    /// more than one only in a step that breaks a declaration, which the
+    /// reference evaluator computes on with the least (#421).
+    Extreme(Extremum, Box<IntegerOperand>, Integers),
     Arithmetic(Arith, Box<Number>, Box<Number>),
     If(Box<Predicate>, Box<Number>, Box<Number>),
 }
@@ -534,7 +631,7 @@ impl Number {
         match self {
             Self::Literal(_) => false,
             Self::Count(term) => term.reads_state(),
-            Self::CountIntegers(operand, _) | Self::Least(operand, _) => operand.reads_state(),
+            Self::CountIntegers(operand, _) | Self::Extreme(_, operand, _) => operand.reads_state(),
             Self::CountIndexed(set) => set.reads_state(),
             Self::CountValues(set) => set.reads_state(),
             Self::Stored(term, _) => term.reads_state(),
@@ -554,12 +651,9 @@ impl Number {
             Self::CountIndexed(set) => set.evaluate(env).len() as i64,
             Self::CountValues(set) => set.evaluate(env).len() as i64,
             Self::Stored(term, integers) => integers.decode(term.evaluate(env)),
-            Self::Least(operand, integers) => {
+            Self::Extreme(extremum, operand, integers) => {
                 let value = operand.evaluate(env, *integers);
-                match value.item(*integers) {
-                    Item::Outside(value) => value,
-                    _ => integers.decode(value.bits),
-                }
+                (value.extreme(*extremum, *integers)).unwrap_or_else(|| integers.decode(0))
             }
             Self::SequenceLength(layout, seq) => seq.length(env, layout) as i64,
             Self::Arithmetic(op, left, right) => {
@@ -687,7 +781,7 @@ impl Predicate {
         })
     }
 
-    fn fixed_values(&self, bind: &mut impl FnMut(Slot, u64)) {
+    fn fixed_values(&self, bind: &mut impl FnMut(Slot, Option<u64>, u64)) {
         let (term, value) = match self {
             Self::All(parts) => {
                 for part in parts {
@@ -705,8 +799,17 @@ impl Predicate {
             _ => return,
         };
         match term {
-            Term::Before(index) => bind(Slot::State(*index), value),
-            Term::Config(index) => bind(Slot::Config(*index), value),
+            Term::Before(index) => bind(Slot::State(*index), None, value),
+            Term::Config(index) => bind(Slot::Config(*index), None, value),
+            Term::IndexedRow(_, rows, key) => match (rows.as_ref(), key.as_ref()) {
+                (Term::Before(index), Term::Const(key)) => {
+                    bind(Slot::State(*index), Some(*key), value);
+                }
+                (Term::Config(index), Term::Const(key)) => {
+                    bind(Slot::Config(*index), Some(*key), value);
+                }
+                _ => {}
+            },
             _ => {}
         }
     }
@@ -755,19 +858,17 @@ impl Predicate {
             }
             Self::SequenceCompare(op, left, right) => left.compare(*op, right, env),
             Self::Ints(op, left, right) => {
-                let (a, b) = (left.evaluate(env), right.evaluate(env));
-                match op {
-                    IntCompare::Less => a < b,
-                    IntCompare::LessEqual => a <= b,
-                    IntCompare::Greater => a > b,
-                    IntCompare::GreaterEqual => a >= b,
-                    IntCompare::Equal => a == b,
-                    IntCompare::NotEqual => a != b,
-                }
+                compare_integers(*op, left.evaluate(env), right.evaluate(env))
             }
-            Self::IntegerSets(op, left, right, integers) => left
-                .evaluate(env, *integers)
-                .compare(*op, &right.evaluate(env, *integers)),
+            Self::IntegerSets(op, left, right, integers) => match (op, left.as_ref()) {
+                (Compare::In | Compare::NotIn, IntegerOperand::Scalar(number)) => {
+                    let holds = right.holds(env, number.evaluate(env), *integers);
+                    holds != (*op == Compare::NotIn)
+                }
+                _ => left
+                    .evaluate(env, *integers)
+                    .compare(*op, &right.evaluate(env, *integers)),
+            },
             Self::IntegerMultiplicity(mult, operand, integers) => {
                 let count = operand.evaluate(env, *integers).len();
                 match mult {
@@ -794,12 +895,22 @@ impl Predicate {
 
 pub(crate) enum IntegerOperand {
     Bits(Term),
+    /// The integers that a slot stores, or a row, in their own coding.
+    Stored(Term, Integers),
+    /// The numbers of several rows.
+    Rows(Box<indexed_sets::Expression>, Integers),
     Scalar(Number),
+    /// Every integer between two.
+    Range(Box<Number>, Box<Number>),
+    /// The integers whose condition holds.
+    Select(Vec<(i64, Predicate)>),
+    /// The least or the greatest of a set, and none of an empty one.
+    Extreme(Extremum, Box<IntegerOperand>),
     If(Box<Predicate>, Box<IntegerOperand>, Box<IntegerOperand>),
     Set(IntegerSetOp, Box<IntegerOperand>, Box<IntegerOperand>),
     /// The integers that a value holds which an expression builds: those of
     /// a sequence (#426), or of a field (#428).
-    Values(Box<value_sets::Expression>),
+    Values(Box<value_sets::Expression>, Integers),
 }
 
 #[derive(Clone, Copy)]
@@ -820,6 +931,8 @@ impl IntegerSetOp {
     }
 }
 
+/// Some integers: those that have an atom, and the others.
+#[derive(Default)]
 pub(crate) struct IntegerValue {
     bits: u64,
     outside: BTreeSet<i64>,
@@ -833,27 +946,68 @@ impl IntegerValue {
         }
     }
 
-    /// The least integer: the only one but in a step that breaks a
-    /// declaration (#421).
-    fn item(&self, integers: Integers) -> Item {
-        match self.outside.first() {
-            Some(&outside) if self.bits == 0 || outside < integers.decode(self.bits) => {
-                Item::Outside(outside)
+    fn insert(&mut self, value: i64, integers: Integers) {
+        match integers.bit(value) {
+            Some(bit) => self.bits |= bit,
+            None => {
+                self.outside.insert(value);
             }
-            _ => Item::Code(self.bits.isolate_lowest_one()),
         }
     }
 
-    pub(crate) fn holds(&self, item: &Item) -> bool {
+    fn extreme(&self, extremum: Extremum, integers: Integers) -> Option<i64> {
+        let (bit, outside) = match extremum {
+            Extremum::Min => (self.bits.isolate_lowest_one(), self.outside.first()),
+            Extremum::Max => (self.bits.isolate_highest_one(), self.outside.last()),
+        };
+        let bit = (bit != 0).then(|| integers.decode(bit));
+        let both = bit.into_iter().chain(outside.copied());
+        match extremum {
+            Extremum::Min => both.min(),
+            Extremum::Max => both.max(),
+        }
+    }
+
+    /// The least integer: the only one but in a step that breaks a
+    /// declaration (#421).
+    fn item(&self, integers: Integers) -> Item {
+        match self.extreme(Extremum::Min, integers) {
+            Some(value) => (integers.code(value)).map_or(Item::Outside(value), Item::Code),
+            None => Item::Code(0),
+        }
+    }
+
+    /// Whether an element of a sequence is one of the integers, which were
+    /// evaluated for the coding of its elements.
+    pub(crate) fn holds(&self, item: &Item, elements: Integers) -> bool {
         match item {
+            Item::Code(code) if elements.numbered() => {
+                self.outside.contains(&elements.decode(*code))
+            }
             Item::Code(code) => code & self.bits != 0,
             Item::Outside(value) => self.outside.contains(value),
             Item::Built(_) => unreachable!("an integer has no parts"),
         }
     }
 
-    fn stored_bits(&self) -> Option<u64> {
-        self.outside.is_empty().then_some(self.bits)
+    /// What an assignment stores, or why nothing holds it.
+    fn store(&self, integers: Integers) -> Result<u64, Escape> {
+        if !integers.numbered() {
+            return if self.outside.is_empty() {
+                Ok(self.bits)
+            } else {
+                Err(Escape::Scope)
+            };
+        }
+        let mut codes = self.outside.iter().map(|&value| integers.code(value));
+        if codes.clone().any(|code| code.is_none()) {
+            return Err(integers.escape());
+        }
+        match (codes.next().flatten(), codes.next()) {
+            (code, None) => Ok(code.unwrap_or(0)),
+            // One slot takes one number.
+            _ => Err(Escape::Declaration),
+        }
     }
 
     fn len(&self) -> usize {
@@ -893,29 +1047,72 @@ impl IntegerValue {
 impl IntegerOperand {
     pub(crate) fn reads_state(&self) -> bool {
         match self {
-            Self::Bits(term) => term.reads_state(),
+            Self::Bits(term) | Self::Stored(term, _) => term.reads_state(),
+            Self::Rows(rows, _) => rows.reads_state(),
             Self::Scalar(number) => number.reads_state(),
+            Self::Range(low, high) => low.reads_state() || high.reads_state(),
+            Self::Select(choices) => choices.iter().any(|(_, chosen)| chosen.reads_state()),
+            Self::Extreme(_, set) => set.reads_state(),
             Self::If(guard, yes, no) => {
                 guard.reads_state() || yes.reads_state() || no.reads_state()
             }
             Self::Set(_, left, right) => left.reads_state() || right.reads_state(),
-            Self::Values(set) => set.reads_state(),
+            Self::Values(set, _) => set.reads_state(),
         }
     }
 
+    /// The integers, those with an atom of `integers` as bits.
     pub(crate) fn evaluate(&self, env: Environment<'_>, integers: Integers) -> IntegerValue {
+        let mut value = IntegerValue::default();
         match self {
             Self::Bits(term) => IntegerValue::bits(term.evaluate(env)),
-            Self::Scalar(number) => {
-                let value = number.evaluate(env);
-                if let Some(bit) = integers.bit(value) {
-                    IntegerValue::bits(bit)
+            Self::Stored(term, own) => {
+                let mut code = term.evaluate(env);
+                if own.numbered() {
+                    if code != 0 {
+                        value.insert(own.decode(code), integers);
+                    }
+                } else if *own == integers {
+                    value.bits = code;
                 } else {
-                    IntegerValue {
-                        bits: 0,
-                        outside: BTreeSet::from([value]),
+                    while code != 0 {
+                        let bit = code.isolate_lowest_one();
+                        value.insert(own.decode(bit), integers);
+                        code ^= bit;
                     }
                 }
+                value
+            }
+            Self::Rows(rows, own) => {
+                for code in rows.evaluate(env) {
+                    value.insert(own.decode(code), integers);
+                }
+                value
+            }
+            Self::Range(low, high) => {
+                for integer in low.evaluate(env)..=high.evaluate(env) {
+                    value.insert(integer, integers);
+                }
+                value
+            }
+            Self::Select(choices) => {
+                for (integer, chosen) in choices {
+                    if chosen.evaluate(env) {
+                        value.insert(*integer, integers);
+                    }
+                }
+                value
+            }
+            Self::Extreme(extremum, set) => {
+                let set = set.evaluate(env, integers);
+                if let Some(integer) = set.extreme(*extremum, integers) {
+                    value.insert(integer, integers);
+                }
+                value
+            }
+            Self::Scalar(number) => {
+                value.insert(number.evaluate(env), integers);
+                value
             }
             Self::If(guard, yes, no) => {
                 let branch = if guard.evaluate(env) { yes } else { no };
@@ -924,20 +1121,66 @@ impl IntegerOperand {
             Self::Set(op, left, right) => left
                 .evaluate(env, integers)
                 .combine(*op, right.evaluate(env, integers)),
-            Self::Values(set) => {
-                let mut value = IntegerValue::bits(0);
+            Self::Values(set, own) => {
                 for item in set.evaluate(env) {
                     match item {
-                        Item::Code(code) => value.bits |= code,
-                        Item::Outside(integer) => {
-                            value.outside.insert(integer);
+                        Item::Code(code) if *own == integers && !own.numbered() => {
+                            value.bits |= code;
                         }
+                        Item::Code(0) => {}
+                        Item::Code(code) => value.insert(own.decode(code), integers),
+                        Item::Outside(integer) => value.insert(integer, integers),
                         Item::Built(_) => unreachable!("an integer has no parts"),
                     }
                 }
                 value
             }
         }
+    }
+
+    /// Whether an integer is one of these.
+    fn holds(&self, env: Environment<'_>, value: i64, integers: Integers) -> bool {
+        match self {
+            Self::Stored(term, own) => (own.code(value)).is_some_and(|code| match own.coding {
+                Coding::Bits(_) => term.evaluate(env) & code != 0,
+                Coding::Numbers { .. } => term.evaluate(env) == code,
+            }),
+            Self::Rows(rows, own) => (own.code(value))
+                .is_some_and(|code| rows.evaluate(env).binary_search(&code).is_ok()),
+            Self::Scalar(number) => number.evaluate(env) == value,
+            Self::Range(low, high) => low.evaluate(env) <= value && value <= high.evaluate(env),
+            Self::Select(choices) => choices
+                .iter()
+                .any(|(integer, chosen)| *integer == value && chosen.evaluate(env)),
+            Self::If(guard, yes, no) => {
+                let branch = if guard.evaluate(env) { yes } else { no };
+                branch.holds(env, value, integers)
+            }
+            Self::Set(op, left, right) => {
+                let left = left.holds(env, value, integers);
+                match op {
+                    IntegerSetOp::Union => left || right.holds(env, value, integers),
+                    IntegerSetOp::Difference => left && !right.holds(env, value, integers),
+                    IntegerSetOp::Intersection => left && right.holds(env, value, integers),
+                }
+            }
+            Self::Bits(_) | Self::Extreme(..) | Self::Values(..) => {
+                let set = self.evaluate(env, integers);
+                (integers.bit(value))
+                    .map_or_else(|| set.outside.contains(&value), |bit| set.bits & bit != 0)
+            }
+        }
+    }
+}
+
+fn compare_integers(op: IntCompare, a: i64, b: i64) -> bool {
+    match op {
+        IntCompare::Less => a < b,
+        IntCompare::LessEqual => a <= b,
+        IntCompare::Greater => a > b,
+        IntCompare::GreaterEqual => a >= b,
+        IntCompare::Equal => a == b,
+        IntCompare::NotEqual => a != b,
     }
 }
 
@@ -953,6 +1196,8 @@ fn compare(op: Compare, same_width: bool, a: u64, b: u64) -> bool {
 #[derive(Clone)]
 enum Binding {
     Constant(u64),
+    /// An integer that is a number, not an atom.
+    Integer(i64),
     Parameter {
         index: usize,
         sort: String,
@@ -973,6 +1218,10 @@ struct Compiler<'m> {
     nodes: Cell<usize>,
     atom_count: usize,
     sparse: Option<RefCell<sparse::Tuples>>,
+    /// Whether integers are numbers, since the scope's outnumber the atoms
+    /// (#450). A range sort that needs atoms still has them.
+    numbered: bool,
+    /// The integers that have an atom: all of the scope unless `numbered`.
     integers: Option<Integers>,
     numeric_slots: BTreeSet<&'m str>,
     numeric_rows: BTreeMap<&'m str, u64>,
@@ -989,7 +1238,7 @@ struct Compiler<'m> {
 }
 
 impl<'m> Compiler<'m> {
-    fn new(model: &'m Model, budget: InitialBudget) -> Result<Self, Unsupported> {
+    fn new(model: &'m Model, budget: InitialBudget, numbered: bool) -> Result<Self, Unsupported> {
         // A parameter ranges over the scope's integers here, with its domain
         // as a guard (#321); a member outside the scope would be dropped.
         if let Some(reason) = idealis_semantics::parameter_domain_outside_scope(model) {
@@ -1004,6 +1253,7 @@ impl<'m> Compiler<'m> {
             nodes: Cell::new(0),
             atom_count: 0,
             sparse: None,
+            numbered,
             integers: None,
             numeric_slots: BTreeSet::new(),
             numeric_rows: BTreeMap::new(),
@@ -1049,13 +1299,15 @@ impl<'m> Compiler<'m> {
                 .collect();
             compiler.sorts.insert(name, atoms);
         }
-        if let Some((low, high)) = model.scope.ints {
+        if numbered {
+            compiler.number_integers()?;
+        } else if let Some((low, high)) = model.scope.ints {
             let first = compiler.atom_count as u32;
             let atoms = compiler.allocate((high - low + 1) as usize)?;
             compiler.integers = Some(Integers {
                 low,
-                first,
                 count: atoms.len() as u32,
+                coding: Coding::Bits(first),
             });
             let naturals = (low..=high)
                 .zip(atoms.iter().copied())
@@ -1069,6 +1321,9 @@ impl<'m> Compiler<'m> {
         // another integer breaks the declaration (#271). Its integers need
         // bits, so the range lies in the scope.
         for range in &model.ranges {
+            if compiler.numbers(&range.name).is_some() {
+                continue;
+            }
             let (low, high) = model
                 .range_bounds(&range.name)
                 .expect("a checked model fixes its range ends");
@@ -1289,6 +1544,7 @@ impl<'m> Compiler<'m> {
                     clause.holds(|path| {
                         let mut record = record;
                         let mut code = code;
+                        let mut sort = "";
                         for field in path {
                             let index = record
                                 .fields
@@ -1296,11 +1552,12 @@ impl<'m> Compiler<'m> {
                                 .position(|(name, _)| name == field)
                                 .expect("checked refinement path");
                             code = self.record_field_code(&record.name, code, index);
-                            if let Some(nested) = self.model.record(&record.fields[index].1) {
+                            sort = &record.fields[index].1;
+                            if let Some(nested) = self.model.record(sort) {
                                 record = nested;
                             }
                         }
-                        self.integers
+                        self.coding(sort)
                             .expect("numeric refinement field")
                             .decode(code)
                     })
@@ -1345,7 +1602,7 @@ impl<'m> Compiler<'m> {
         let end = start
             .checked_add(count)
             .filter(|&end| end <= 64)
-            .ok_or_else(|| Unsupported::new("more than 64 atoms in the universe"))?;
+            .ok_or_else(|| Unsupported::new(CROWDED_ATOMS))?;
         self.atom_count = end;
         Ok((start..end).map(|atom| 1 << atom).collect())
     }
@@ -1565,8 +1822,10 @@ impl<'m> Compiler<'m> {
             Expr::Binary(op, left, right) => {
                 let (op, left, right) = match op {
                     SetOp::Product => {
-                        let (_, keys, support) = self.lower_term(left, bound, after)?;
-                        if support & !layout.key_mask() != 0 && !write {
+                        let (_, keys, support) = self.lower_keys(left, bound, after, write)?;
+                        let outside = support & !layout.key_mask() != 0
+                            || self.lacks_atom(left, bound) && !matches!(keys, Term::Const(1..));
+                        if outside && !write {
                             return Err(key_outside(relation));
                         }
                         (
@@ -1592,7 +1851,7 @@ impl<'m> Compiler<'m> {
                     SetOp::WithoutKeys => (
                         Operation::WithoutKeys,
                         self.indexed_rows_term(relation, left, bound, after, false)?,
-                        self.term(right, bound, after)?.1,
+                        self.lower_keys(right, bound, after, false)?.1,
                     ),
                     SetOp::Override | SetOp::Difference | SetOp::Intersection => (
                         match op {
@@ -1624,7 +1883,7 @@ impl<'m> Compiler<'m> {
         let sort = match expr {
             Expr::Name(name) => match bound.get(name) {
                 Some(Binding::Parameter { sort, .. }) => sort,
-                Some(Binding::Constant(_)) => return None,
+                Some(Binding::Constant(_) | Binding::Integer(_)) => return None,
                 None => match &self.model.relation(name)?.shape {
                     Shape::Unary { sig, .. } => sig,
                     Shape::Binary { .. } => return None,
@@ -1719,7 +1978,7 @@ impl<'m> Compiler<'m> {
                 Set::Rows(
                     Arc::clone(&self.indexed_rows[relation.name.as_str()]),
                     self.indexed_rows_term(relation, rows, bound, after, false)?,
-                    self.term(keys, bound, after)?.1,
+                    self.lower_keys(keys, bound, after, false)?.1,
                 )
             }
             Expr::Binary(op, a, b) if let Some(op) = indexed_sets::Operation::from_op(*op) => {
@@ -1739,6 +1998,20 @@ impl<'m> Compiler<'m> {
     }
 
     fn indexed_term(
+        &self,
+        sort: &str,
+        expr: &Expr,
+        bound: &Bindings,
+        after: bool,
+        write: bool,
+    ) -> Result<Term, Unsupported> {
+        if let Some(integers) = self.numbers(sort) {
+            return self.integer_code(integers, expr, bound, after, write);
+        }
+        self.indexed_value(sort, expr, bound, after, write)
+    }
+
+    fn indexed_value(
         &self,
         sort: &str,
         expr: &Expr,
@@ -1788,7 +2061,7 @@ impl<'m> Compiler<'m> {
                 let relation_type = self.indexed_relation(rows).ok_or_else(indexed_expression)?;
                 let layout = Arc::clone(&self.indexed_rows[relation_type.name.as_str()]);
                 let relation = self.indexed_rows_term(relation_type, rows, bound, after, false)?;
-                let (_, key) = self.term(keys, bound, after)?;
+                let (_, key, _) = self.lower_keys(keys, bound, after, false)?;
                 return Ok(Term::IndexedRow(layout, Box::new(relation), Box::new(key)));
             }
             Expr::Field(receiver, field) if self.indexed_sort(expr, bound) == Some(sort) => {
@@ -1882,11 +2155,7 @@ impl<'m> Compiler<'m> {
                 // A range sort's integers lie in the scope: an integer of the
                 // scope outside the range breaks the refinement (#271).
                 let integer_mask = if range {
-                    Some(
-                        self.sort(idealis_syntax::INT)?
-                            .iter()
-                            .fold(0, |mask, bit| mask | bit),
-                    )
+                    Some(self.integer_atoms()?.iter().fold(0, |mask, bit| mask | bit))
                 } else {
                     matches!(sig.as_str(), "Int" | "Nat")
                         .then(|| tuples.iter().fold(0, |mask, bit| mask | bit))
@@ -1918,7 +2187,10 @@ impl<'m> Compiler<'m> {
                         self.refined.get(to.as_str()).cloned(),
                     )
                     .ok_or_else(|| {
-                        Unsupported::new("indexed relation rows exceed one state word")
+                        Unsupported::new(match self.numbers(to) {
+                            Some(_) => format!("{from} -> {to}: the numbers of all rows together exceed one state word"),
+                            None => "indexed relation rows exceed one state word".to_owned(),
+                        })
                     })?;
                     return Ok(bits::Domain {
                         mult: *mult,
@@ -1939,7 +2211,7 @@ impl<'m> Compiler<'m> {
                 // a stored integer outside the range, as a key or a value,
                 // reaches the refinement (#271).
                 let integers = if range {
-                    self.sort(idealis_syntax::INT)?.to_vec()
+                    self.integer_atoms()?
                 } else {
                     Vec::new()
                 };
@@ -2057,6 +2329,12 @@ impl<'m> Compiler<'m> {
         after: bool,
     ) -> Result<(Width, Term, u64), Unsupported> {
         self.spend()?;
+        if self.is_number(expr, bound) {
+            return Err(Unsupported::new(numbered::NOT_ATOMS));
+        }
+        if let Some(keys) = self.keys_of_numbers(expr, bound, after)? {
+            return Ok(keys);
+        }
         match expr {
             Expr::None => Ok((Width::Empty, Term::Const(0), 0)),
             Expr::Literal(value) => {
@@ -2080,6 +2358,7 @@ impl<'m> Compiler<'m> {
                             Ok((Width::Unary, Term::Argument(*index), *support))
                         }
                         Binding::Parameter { .. } => Err(indexed_expression()),
+                        Binding::Integer(_) => unreachable!("a number, not an atom"),
                     };
                 }
                 if let Some(&(slot, width, support)) = self.slots.get(name.as_str()) {
@@ -2376,8 +2655,16 @@ impl<'m> Compiler<'m> {
                 Ok((Width::Unary, term, support))
             }
             Expr::Binary(op, left, right) => {
-                let (left_width, left, a) = self.lower_term(left, bound, after)?;
-                let (right_width, right, b) = self.lower_term(right, bound, after)?;
+                let read = |side: &Expr, keys: bool| {
+                    if keys {
+                        self.lower_keys(side, bound, after, false)
+                    } else {
+                        self.lower_term(side, bound, after)
+                    }
+                };
+                let (left_width, left, a) = read(left, *op == SetOp::Join)?;
+                let removed = matches!(op, SetOp::Join | SetOp::WithoutKeys);
+                let (right_width, right, b) = read(right, removed)?;
                 use Width::{Binary, Empty, Unary};
                 let (width, operation): (Width, fn(u64, u64) -> u64) = match op {
                     SetOp::Union | SetOp::SetUnion => {
@@ -2564,6 +2851,11 @@ impl<'m> Compiler<'m> {
                     Expr::RemoveAll(original, excluded) => {
                         let updated = if self.computed_value(excluded) {
                             Seq::RemoveValues(seq, self.value_set(excluded, bound, after)?)
+                        } else if let Some(sort) = self.indexed_element_sort(original, bound)
+                            && let Some(integers) = self.numbers(sort)
+                        {
+                            let excluded = self.integer_operand(excluded, bound, after)?;
+                            Seq::RemoveIntegers(seq, excluded, integers)
                         } else if let Some(sort) = self.indexed_element_sort(original, bound) {
                             Seq::RemoveIndexed(seq, self.indexed_set(sort, excluded, bound, after)?)
                         } else if let Some(integers) = self.integers
@@ -2650,6 +2942,9 @@ impl<'m> Compiler<'m> {
         if matches!(expr, Expr::None) {
             return Ok(Term::Const(0));
         }
+        if let Some(integers) = layout.element_integers() {
+            return self.integer_code(integers, expr, bound, after, computed);
+        }
         let sort = self
             .indexed_sort(expr, bound)
             .ok_or_else(indexed_expression)?;
@@ -2731,7 +3026,7 @@ impl<'m> Compiler<'m> {
             let term = if write {
                 self.field_write(sort, expr, bound, after)?
             } else if self.computed_value(expr)
-                || !matches!(expr, Expr::Literal(_)) && self.computed_integers(expr)
+                || !matches!(expr, Expr::Literal(_)) && self.lacks_atom(expr, bound)
             {
                 return Err(Unsupported::new(format!(
                     "a computed {name}.{field} is supported only in a value an assignment stores"
@@ -2781,7 +3076,7 @@ impl<'m> Compiler<'m> {
         let term = if write {
             self.value_write(payload, case.numeric, bound, after)?
         } else if self.computed_value(payload)
-            || !matches!(payload, Expr::Literal(_)) && self.computed_integers(payload)
+            || !matches!(payload, Expr::Literal(_)) && self.lacks_atom(payload, bound)
         {
             return Err(Unsupported::new(format!(
                 "a computed {tag} payload is supported only in a value an assignment stores"
@@ -2859,7 +3154,7 @@ impl<'m> Compiler<'m> {
             // One integer is stored, though rows that meet hold several.
             Expr::Binary(SetOp::Union | SetOp::SetUnion, ..)
                 if integer
-                    && self.computed_integers(expr)
+                    && self.lacks_atom(expr, bound)
                     && let Some(integers) = self.integers =>
             {
                 let least = self.scalar(expr, bound, after)?;
@@ -2880,7 +3175,7 @@ impl<'m> Compiler<'m> {
                 ))
             }
             _ if integer
-                && self.computed_integers(expr)
+                && self.lacks_atom(expr, bound)
                 && let Some(integers) = self.integers =>
             {
                 Ok(Term::EncodeInteger(
@@ -2991,9 +3286,9 @@ impl<'m> Compiler<'m> {
             Expr::Extremum(_, set) => self
                 .one_integers(set)
                 .is_some_and(|items| items.iter().any(|item| self.computed_integers(item))),
-            Expr::Literal(value) => self
-                .integers
-                .is_some_and(|integers| integers.bit(*value).is_none()),
+            Expr::Literal(value) => {
+                (self.model.scope.ints).is_some_and(|(low, high)| !(low..=high).contains(value))
+            }
             Expr::At(_, inner) => self.computed_integers(inner),
             Expr::If(_, yes, no) => self.computed_integers(yes) || self.computed_integers(no),
             Expr::Binary(op, left, right) if IntegerSetOp::from_set_op(*op).is_some() => {
@@ -3207,7 +3502,9 @@ impl<'m> Compiler<'m> {
                 }
             }
             Expr::Field(_, field) => {
-                let sort = self.value_sort(receiver).ok_or_else(indexed_expression)?;
+                let sort = (self.value_sort(receiver))
+                    .or_else(|| self.sort_of(receiver, bound).filter(|_| self.numbered))
+                    .ok_or_else(indexed_expression)?;
                 let record = self.model.record(sort).ok_or_else(indexed_expression)?;
                 let index = record.field_index(field).ok_or_else(indexed_expression)?;
                 let stored = if let Some(layout) = self.indexed.get(sort) {
@@ -3243,7 +3540,12 @@ impl<'m> Compiler<'m> {
         bound: &Bindings,
         after: bool,
     ) -> Result<Number, Unsupported> {
-        if let Some(relation) = self.indexed_relation(expression) {
+        if self.is_number(expression, bound)
+            && let Some(integers) = self.integers
+        {
+            let values = self.integer_operand(expression, bound, after)?;
+            Ok(Number::CountIntegers(values, integers))
+        } else if let Some(relation) = self.indexed_relation(expression) {
             let layout = &self.indexed_rows[relation.name.as_str()];
             let term = self.indexed_rows_term(relation, expression, bound, after, false)?;
             Ok(Number::Count(Term::IndexedKeys(
@@ -3275,6 +3577,9 @@ impl<'m> Compiler<'m> {
 
     fn scalar(&self, expr: &Expr, bound: &Bindings, after: bool) -> Result<Number, Unsupported> {
         self.spend()?;
+        if let Some(number) = self.numbered_scalar(expr, bound, after)? {
+            return Ok(number);
+        }
         Ok(match expr {
             Expr::Literal(value) => Number::Literal(*value),
             Expr::Count(value) => self.count(value, bound, after)?,
@@ -3304,8 +3609,8 @@ impl<'m> Compiler<'m> {
                 );
                 let mut nested = bound.clone();
                 let mut total = Number::Literal(0);
-                for &atom in self.sort(sort)? {
-                    nested.insert(name.clone(), Binding::Constant(atom));
+                for atom in self.elements(sort, Some(domain))? {
+                    nested.insert(name.clone(), atom);
                     let term = Number::If(
                         Box::new(self.predicate(&member, &nested, after)?),
                         Box::new(self.scalar(body, &nested, after)?),
@@ -3335,7 +3640,11 @@ impl<'m> Compiler<'m> {
                 if let Some(integers) = self.integers
                     && self.computed_integers(expr) =>
             {
-                Number::Least(self.integer_operand(expr, bound, after)?, integers)
+                Number::Extreme(
+                    Extremum::Min,
+                    self.integer_operand(expr, bound, after)?,
+                    integers,
+                )
             }
             Expr::Binary(SetOp::Join, ..)
             | Expr::Field(..)
@@ -3349,7 +3658,11 @@ impl<'m> Compiler<'m> {
             Expr::Binary(SetOp::Union | SetOp::SetUnion, ..)
                 if let Some(integers) = self.integers =>
             {
-                Number::Least(self.integer_operand(expr, bound, after)?, integers)
+                Number::Extreme(
+                    Extremum::Min,
+                    self.integer_operand(expr, bound, after)?,
+                    integers,
+                )
             }
             // The row of a key without one, as an empty stored row is read.
             Expr::None if let Some(integers) = self.integers => {
@@ -3365,6 +3678,10 @@ impl<'m> Compiler<'m> {
         bound: &Bindings,
         after: bool,
     ) -> Result<Box<IntegerOperand>, Unsupported> {
+        if self.numbered {
+            return self.numbered_operand(expr, bound, after).map(Box::new);
+        }
+        let own = self.integers.ok_or_else(indexed_expression)?;
         let operand = if self.computed_integers(expr) {
             self.spend()?;
             match expr {
@@ -3384,10 +3701,12 @@ impl<'m> Compiler<'m> {
                     )
                 }
                 Expr::Elements(seq) | Expr::Index(seq, _) => {
-                    IntegerOperand::Values(Box::new(self.sequence_items(expr, seq, bound, after)?))
+                    let items = self.sequence_items(expr, seq, bound, after)?;
+                    IntegerOperand::Values(Box::new(items), own)
                 }
                 Expr::Field(receiver, _) | Expr::Payload(receiver, _) => {
-                    IntegerOperand::Values(Box::new(self.value_part(expr, receiver, bound, after)?))
+                    let part = self.value_part(expr, receiver, bound, after)?;
+                    IntegerOperand::Values(Box::new(part), own)
                 }
                 _ => IntegerOperand::Scalar(self.scalar(expr, bound, after)?),
             }
@@ -3408,6 +3727,9 @@ impl<'m> Compiler<'m> {
         after: bool,
     ) -> Result<Predicate, Unsupported> {
         self.spend()?;
+        if let Some(test) = self.numbered_test(formula, bound, after)? {
+            return Ok(test);
+        }
         let pred = match formula {
             Formula::BesideConnective(..) => {
                 unreachable!("comparisons beside a connective are removed by type checking")
@@ -3627,10 +3949,10 @@ impl<'m> Compiler<'m> {
                 self.enumerable_domain(name, sort, domain.as_deref())?;
                 let mut nested = bound.clone();
                 let parts: Vec<_> = self
-                    .sort(sort)?
-                    .iter()
-                    .map(|&atom| {
-                        nested.insert(name.clone(), Binding::Constant(atom));
+                    .elements(sort, domain.as_deref())?
+                    .into_iter()
+                    .map(|atom| {
+                        nested.insert(name.clone(), atom);
                         let body = self.predicate(body, &nested, after)?;
                         // Unrolled over the sort (#242): an atom outside the
                         // domain satisfies `all` and fails `some`.
@@ -3740,16 +4062,21 @@ impl<'m> Compiler<'m> {
     /// Whether every integer of `low..high` lies in the scope, estimated
     /// with the values that facts fix for `rel`s.
     fn range_within(&self, low: &Expr, high: &Expr) -> bool {
-        let bounds = |end: &Expr| {
-            let end = idealis_semantics::with_fixed_values(end, &self.pinned);
-            idealis_syntax::integer_bounds(self.model, &end)
-        };
-        match (self.model.scope.ints, bounds(low), bounds(high)) {
-            (Some((first, last)), Some((lowest, _)), Some((_, highest))) => {
+        match (self.model.scope.ints, self.range_ends(low, high)) {
+            (Some((first, last)), Some((lowest, highest))) => {
                 lowest >= i128::from(first) && highest <= i128::from(last)
             }
             _ => false,
         }
+    }
+
+    /// The least and the greatest integer that `low..high` may hold.
+    fn range_ends(&self, low: &Expr, high: &Expr) -> Option<(i128, i128)> {
+        let bounds = |end: &Expr| {
+            let end = idealis_semantics::with_fixed_values(end, &self.pinned);
+            idealis_syntax::integer_bounds(self.model, &end)
+        };
+        Some((bounds(low)?.0, bounds(high)?.1))
     }
 
     /// `low..high` as the selection of the scope's integers between its
@@ -3906,7 +4233,7 @@ impl<'m> Compiler<'m> {
             return Ok(None);
         };
         let value = match integers {
-            Some(integers) if self.computed_integers(value) => {
+            Some(integers) if self.lacks_atom(value, bound) => {
                 Term::EncodeInteger(self.integer_operand(value, bound, false)?, integers)
             }
             None if matches!(
@@ -3924,9 +4251,10 @@ impl<'m> Compiler<'m> {
             {
                 self.value_write(value, false, bound, false)?
             }
+            _ if self.is_number(keys, bound) => self.term(value, bound, false)?.1,
             _ => return Ok(None),
         };
-        let (_, keys, key_support) = self.lower_term(keys, bound, false)?;
+        let (_, keys, key_support) = self.lower_keys(keys, bound, false, true)?;
         let (product, support) = if let Some(sparse) = &self.sparse {
             let operation = sparse.borrow_mut().product(key_support, columns)?;
             self.spend_nodes(operation.rule_count())?;
@@ -4031,7 +4359,7 @@ impl<'m> Compiler<'m> {
         }
         if let Some(integers) = self.integers
             && self.numeric_slots.contains(name)
-            && self.computed_integers(value)
+            && self.lacks_atom(value, bound)
         {
             return Ok(Term::EncodeInteger(
                 self.integer_operand(value, bound, false)?,
@@ -4118,12 +4446,15 @@ impl<'m> Compiler<'m> {
         bound: &Bindings,
         after: bool,
     ) -> Result<Predicate, Unsupported> {
-        Ok(Predicate::all(
-            formulas
-                .iter()
-                .map(|formula| self.predicate(formula, bound, after))
-                .collect::<Result<_, _>>()?,
-        ))
+        let parts = formulas
+            .iter()
+            .map(|formula| self.predicate(formula, bound, after))
+            .collect::<Result<_, _>>()?;
+        Ok(if self.numbered {
+            numbered::all(parts)
+        } else {
+            Predicate::all(parts)
+        })
     }
 
     fn instances(
@@ -4136,14 +4467,19 @@ impl<'m> Compiler<'m> {
     ) -> Result<(), Unsupported> {
         self.spend()?;
         if let Some(((param, sort), remaining)) = args.split_first() {
-            for &atom in self.sort(sort)? {
-                bound.insert(param.clone(), Binding::Constant(atom));
+            for atom in self.elements(sort, None)? {
+                bound.insert(param.clone(), atom);
                 self.instances(action, remaining, bound, instances, transitions)?;
             }
             bound.remove(param);
             return Ok(());
         }
         let guard = self.conjunction(&action.guards, bound, false)?;
+        // An argument outside its domain, which a number often is.
+        if self.numbered && matches!(guard, Predicate::Constant(false)) {
+            instances.push(Action::never());
+            return Ok(());
+        }
         instances.push(self.action(action, bound, transitions, guard)?);
         Ok(())
     }
@@ -4266,8 +4602,8 @@ impl<'m> Compiler<'m> {
     ) -> Result<(), Unsupported> {
         self.spend()?;
         if let Some(((param, sort), remaining)) = params.split_first() {
-            for &atom in self.sort(sort)? {
-                bound.insert(param.clone(), Binding::Constant(atom));
+            for atom in self.elements(sort, None)? {
+                bound.insert(param.clone(), atom);
                 self.temporal_instances(question, remaining, bound, instances)?;
             }
             bound.remove(param);
@@ -4409,15 +4745,34 @@ pub(crate) fn legal_candidate(domain: &bits::Domain, value: u64) -> bool {
     value & !mask == 0 && domain.admits(value)
 }
 
-fn narrowed_candidates(domain: &bits::Domain, fixed: Option<u64>) -> bits::Candidates {
-    match fixed {
+/// What a condition on the first state or the configuration fixes of a slot:
+/// its word, or the codes of rows by key.
+#[derive(Clone, Default)]
+struct Fixed {
+    word: Option<u64>,
+    rows: Vec<(u64, u64)>,
+}
+
+impl Fixed {
+    fn bind(&mut self, key: Option<u64>, value: u64) {
+        match key {
+            Some(key) => self.rows.push((key, value)),
+            None => {
+                self.word.get_or_insert(value);
+            }
+        }
+    }
+}
+
+fn narrowed_candidates(domain: &bits::Domain, fixed: &Fixed) -> bits::Candidates {
+    match fixed.word {
         Some(value) => bits::Candidates::Table(
             legal_candidate(domain, value)
                 .then_some(value)
                 .into_iter()
                 .collect(),
         ),
-        None => domain.candidates(),
+        None => domain.candidates_with(&fixed.rows),
     }
 }
 
@@ -4428,13 +4783,13 @@ fn initial_search(
     has_values: bool,
     definitions: &crate::Definitions,
 ) -> Initial {
-    let mut fixed = vec![None; state.len()];
-    init.fixed_values(&mut |slot, value| {
+    let mut fixed = vec![Fixed::default(); state.len()];
+    init.fixed_values(&mut |slot, key, value| {
         if let Slot::State(index) = slot {
-            fixed[index] = Some(value);
+            fixed[index].bind(key, value);
         }
     });
-    if let Some(values) = fixed.iter().copied().collect::<Option<Vec<_>>>() {
+    if let Some(values) = (fixed.iter().map(|fixed| fixed.word)).collect::<Option<Vec<_>>>() {
         let initial = values
             .iter()
             .zip(state)
@@ -4453,13 +4808,13 @@ fn initial_search(
     }
     let candidates: Vec<_> = state
         .iter()
-        .zip(fixed)
+        .zip(&fixed)
         .enumerate()
-        .map(|(slot, (domain, value))| {
+        .map(|(slot, (domain, fixed))| {
             if definitions.defines(slot) {
                 bits::Candidates::Table(vec![0])
             } else if budget == InitialBudget::Narrowed {
-                narrowed_candidates(domain, value)
+                narrowed_candidates(domain, fixed)
             } else {
                 domain.candidates()
             }
@@ -4477,7 +4832,35 @@ fn lower_impl<'a, const TRACE: bool>(
     initial_budget: InitialBudget,
     force_argument_search: bool,
 ) -> Result<(Compiled, Option<crate::witness::Layout<'a>>), Unsupported> {
-    let mut compiler = Compiler::new(model, initial_budget)?;
+    let lower = |numbered| {
+        lower_with::<TRACE>(
+            model,
+            question,
+            initial_budget,
+            force_argument_search,
+            numbered,
+        )
+    };
+    match lower(false) {
+        Err(crowded)
+            if initial_budget == InitialBudget::Narrowed
+                && model.scope.ints.is_some()
+                && crowded.lacks_bits() =>
+        {
+            lower(true).map_err(|error| if error.lacks_bits() { crowded } else { error })
+        }
+        lowered => lowered,
+    }
+}
+
+fn lower_with<'a, const TRACE: bool>(
+    model: &'a Model,
+    question: Option<&idealis_syntax::TemporalCheck>,
+    initial_budget: InitialBudget,
+    force_argument_search: bool,
+    numbered: bool,
+) -> Result<(Compiled, Option<crate::witness::Layout<'a>>), Unsupported> {
+    let mut compiler = Compiler::new(model, initial_budget, numbered)?;
     let mut config = Vec::new();
     let mut state = Vec::new();
     for relation in &model.relations {
@@ -4510,16 +4893,21 @@ fn lower_impl<'a, const TRACE: bool>(
             if let Shape::Binary { to, .. } = &relation.shape {
                 // The scope's integers, so that a computed row outside a
                 // range sort reaches the refinement as a broken declaration.
-                let to = if model.range(to).is_some() {
-                    idealis_syntax::INT
+                let columns = if model.range(to).is_some() {
+                    compiler.integer_atoms()?
                 } else {
-                    to.as_str()
+                    compiler.sort(to)?.to_vec()
                 };
-                let columns = compiler.sort(to)?.iter().fold(0, |mask, bit| mask | bit);
+                let columns = columns.iter().fold(0, |mask, bit| mask | bit);
                 compiler.numeric_rows.insert(&relation.name, columns);
             } else {
                 compiler.numeric_slots.insert(&relation.name);
             }
+        }
+        if let Shape::Unary { sig, .. } = &relation.shape
+            && compiler.numbers(sig).is_some()
+        {
+            compiler.numeric_slots.insert(&relation.name);
         }
         let width = if domain.rows.is_some() {
             Width::Binary
@@ -4544,10 +4932,9 @@ fn lower_impl<'a, const TRACE: bool>(
     let mut actions = Vec::new();
     let search_arguments = force_argument_search
         || model.actions.iter().any(|action| {
-            action
-                .params
-                .iter()
-                .any(|(_, sort)| compiler.indexed.contains_key(sort.as_str()))
+            action.params.iter().any(|(_, sort)| {
+                compiler.indexed.contains_key(sort.as_str()) && compiler.numbers(sort).is_none()
+            })
         });
     for action in &model.actions {
         if action.params.len() > MAX_ACTION_PARAMETERS {
@@ -4676,20 +5063,20 @@ fn lower_impl<'a, const TRACE: bool>(
         })
         .transpose()?;
     let (config_definitions, facts) = compiler.definitions(false, &config, initial_budget)?;
-    let mut fixed = vec![None; config.len()];
+    let mut fixed = vec![Fixed::default(); config.len()];
     if initial_budget == InitialBudget::Narrowed {
-        facts.fixed_values(&mut |slot, value| {
+        facts.fixed_values(&mut |slot, key, value| {
             if let Slot::Config(index) = slot {
-                fixed[index].get_or_insert(value);
+                fixed[index].bind(key, value);
             }
         });
     }
-    let config_candidates = (config.iter().zip(fixed).enumerate())
-        .map(|(slot, (domain, value))| {
+    let config_candidates = (config.iter().zip(&fixed).enumerate())
+        .map(|(slot, (domain, fixed))| {
             if config_definitions.defines(slot) {
                 bits::Candidates::Table(vec![0])
             } else {
-                narrowed_candidates(domain, value)
+                narrowed_candidates(domain, fixed)
             }
         })
         .collect();
@@ -4715,6 +5102,11 @@ fn lower_impl<'a, const TRACE: bool>(
         checked_storage: model.has_values(),
     };
     let layout = TRACE.then(|| crate::witness::Layout {
+        integers: compiler
+            .integers
+            .into_iter()
+            .flat_map(Integers::values)
+            .collect(),
         sorts: compiler.sorts,
         refined: compiler.refined,
         sparse: compiler.sparse.map(RefCell::into_inner),
