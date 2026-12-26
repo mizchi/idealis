@@ -12,6 +12,7 @@ mod indexed_rows;
 mod indexed_sets;
 mod paths;
 mod sequences;
+mod set_rows;
 mod sparse;
 mod temporal;
 mod value_sets;

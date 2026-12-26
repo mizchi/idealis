@@ -4,7 +4,7 @@ use crate::{
     graph::Edges,
     indexed, indexed_rows, indexed_sets, paths,
     sequences::{self, Item},
-    sparse, temporal, value_sets, values,
+    set_rows, sparse, temporal, value_sets, values,
 };
 use idealis_syntax::{
     Arith, Compare, Expr, Extremum, Formula, Int, IntCompare, Model, Mult, Phase, Quantifier,
@@ -19,6 +19,7 @@ use std::{
 mod graphs;
 mod numbered;
 mod rows;
+mod sets;
 
 /// The two ways in which a model needs more bits than a word has.
 pub(crate) const CROWDED_ATOMS: &str = "more than 64 atoms in the universe";
@@ -136,6 +137,8 @@ pub(crate) enum Term {
     RowDigit(Arc<indexed_rows::Layout>, Box<Term>),
     /// The numbers of the rows of a relation.
     PackRows(Arc<indexed_rows::Layout>, Box<Edges>),
+    /// `PackRows` of a relation of sets with bits of its own (#457).
+    PackSets(Arc<set_rows::Layout>, Box<Edges>),
     /// The values of some keys of a relation, or, for `false`, the keys that
     /// have one of some values.
     Image(Box<Edges>, Box<Term>, bool),
@@ -208,9 +211,10 @@ impl Term {
             Self::Image(edges, set, _) | Self::Reach(edges, set) => {
                 edges.reads_state() || set.reads_state()
             }
-            Self::PackRows(_, edges) | Self::EdgeKeys(edges) | Self::Pairs(edges, _) => {
-                edges.reads_state()
-            }
+            Self::PackRows(_, edges)
+            | Self::PackSets(_, edges)
+            | Self::EdgeKeys(edges)
+            | Self::Pairs(edges, _) => edges.reads_state(),
             Self::KeysOf(_, rows, values, _) => rows.reads_state() || values.reads_state(),
             Self::Values(set) => set.reads_state(),
         }
@@ -292,7 +296,9 @@ impl Term {
             Self::RowDigit(layout, value) => layout
                 .digit_of(value.evaluate(env))
                 .expect("a row that is not stored takes one value"),
-            Self::PackRows(..) => unreachable!("rows of a relation require checked evaluation"),
+            Self::PackRows(..) | Self::PackSets(..) => {
+                unreachable!("rows of a relation require checked evaluation")
+            }
             Self::Image(edges, set, forward) => {
                 let set = set.evaluate(env);
                 if *forward {
@@ -354,10 +360,14 @@ impl Term {
                 (layout.digit_of(value.evaluate_write(env)?)).ok_or(Escape::Declaration)
             }
             Self::PackRows(layout, edges) => {
-                (layout.pack(&edges.evaluate(env))).ok_or(Escape::Declaration)
+                (layout.pack(&edges.store(env)?)).ok_or(Escape::Declaration)
             }
+            Self::PackSets(layout, edges) => match edges.word(env, layout) {
+                Some(word) => Ok(word),
+                None => (layout.pack(&edges.store(env)?)).ok_or(Escape::Declaration),
+            },
             Self::Pairs(edges, entries) => {
-                let graph = edges.evaluate(env);
+                let graph = edges.store(env)?;
                 let pairs = graph.pairs(entries);
                 match pairs.count_ones() as usize == graph.len() {
                     true => Ok(pairs),
@@ -483,7 +493,7 @@ impl Escape {
             .unwrap_or(Self::Scope)
     }
 
-    fn both(left: Result<u64, Self>, right: Result<u64, Self>) -> Result<(u64, u64), Self> {
+    pub(crate) fn both<T>(left: Result<T, Self>, right: Result<T, Self>) -> Result<(T, T), Self> {
         match (left, right) {
             (Ok(left), Ok(right)) => Ok((left, right)),
             (Err(left), Err(right)) => Err(left.max(right)),
@@ -649,7 +659,7 @@ impl Number {
             Self::Count(term) => i64::from(term.evaluate(env).count_ones()),
             Self::CountIntegers(operand, integers) => operand.evaluate(env, *integers).len() as i64,
             Self::CountIndexed(set) => set.evaluate(env).len() as i64,
-            Self::CountEdges(edges) => edges.evaluate(env).len() as i64,
+            Self::CountEdges(edges) => edges.len(env) as i64,
             Self::CountValues(set) => set.evaluate(env).len() as i64,
             Self::Stored(term, integers) => integers.decode(term.evaluate(env)),
             Self::Extreme(extremum, operand, integers) => {
@@ -875,7 +885,7 @@ impl Predicate {
                 layout.contains(left.evaluate(env), right.evaluate(env))
             }
             Self::Edges(op, left, right) => left.compare(*op, right, env),
-            Self::EdgeCount(mult, edges) => counted(*mult, edges.evaluate(env).len()),
+            Self::EdgeCount(mult, edges) => counted(*mult, edges.len(env)),
             Self::SequenceCompare(op, left, right) => left.compare(*op, right, env),
             Self::Ints(op, left, right) => {
                 compare_integers(*op, left.evaluate(env), right.evaluate(env))
@@ -1244,6 +1254,9 @@ struct Compiler<'m> {
     /// Whether relations with one atom for each key have numbers as rows,
     /// since the pairs outnumber the bits of a word (#455).
     packed: bool,
+    /// Whether relations of sets have words of their own as well, instead of
+    /// a bit for each pair of the model (#457).
+    spread: bool,
     /// The integers that have an atom: all of the scope unless `numbered`.
     integers: Option<Integers>,
     numeric_slots: BTreeSet<&'m str>,
@@ -1254,6 +1267,8 @@ struct Compiler<'m> {
     indexed: BTreeMap<&'m str, Arc<indexed::Layout>>,
     /// The words of each relation whose rows are numbers.
     indexed_rows: BTreeMap<&'m str, Vec<Arc<indexed_rows::Layout>>>,
+    /// The words of each relation of sets with bits of its own.
+    set_rows: BTreeMap<&'m str, Vec<Arc<set_rows::Layout>>>,
     value_slots: BTreeSet<&'m str>,
     value_rows: BTreeMap<&'m str, u64>,
     // Values that facts (config pins among them) fix for `rel`s; they
@@ -1263,7 +1278,11 @@ struct Compiler<'m> {
 
 impl<'m> Compiler<'m> {
     fn new(model: &'m Model, budget: InitialBudget, storage: Storage) -> Result<Self, Unsupported> {
-        let Storage { numbered, packed } = storage;
+        let Storage {
+            numbered,
+            packed,
+            spread,
+        } = storage;
         // A parameter ranges over the scope's integers here, with its domain
         // as a guard (#321); a member outside the scope would be dropped.
         if let Some(reason) = idealis_semantics::parameter_domain_outside_scope(model) {
@@ -1280,6 +1299,7 @@ impl<'m> Compiler<'m> {
             sparse: None,
             numbered,
             packed,
+            spread,
             integers: None,
             numeric_slots: BTreeSet::new(),
             numeric_rows: BTreeMap::new(),
@@ -1288,6 +1308,7 @@ impl<'m> Compiler<'m> {
             sequences: BTreeMap::new(),
             indexed: BTreeMap::new(),
             indexed_rows: BTreeMap::new(),
+            set_rows: BTreeMap::new(),
             value_slots: BTreeSet::new(),
             value_rows: BTreeMap::new(),
             pinned: idealis_semantics::fixed_initial_values(model)
@@ -2000,6 +2021,7 @@ impl<'m> Compiler<'m> {
                         mult: *mult,
                         rows: None,
                         row_width: 0,
+                        pairs: 0,
                         tuples: Vec::new(),
                         integer_mask: None,
                         ordinal_count: Some(layout.count),
@@ -2030,6 +2052,7 @@ impl<'m> Compiler<'m> {
                     rows: None,
                     refinement: valid_bits.map(bits::Refinement::Bits),
                     row_width: 0,
+                    pairs: tuples.len(),
                     tuples,
                     integer_mask,
                     ordinal_count: None,
@@ -2128,6 +2151,7 @@ impl<'m> Compiler<'m> {
                     rows: Some(rows),
                     refinement: valid_bits.map(bits::Refinement::Bits),
                     row_width: to.len(),
+                    pairs: tuples.len(),
                     tuples,
                     integer_mask,
                     ordinal_count: None,
@@ -2229,7 +2253,9 @@ impl<'m> Compiler<'m> {
                     if self.indexed_sort(expr, bound).is_some() {
                         return Err(indexed_expression());
                     }
-                    if self.indexed_rows.contains_key(name.as_str()) {
+                    if self.indexed_rows.contains_key(name.as_str())
+                        || self.set_rows.contains_key(name.as_str())
+                    {
                         return Err(indexed_expression());
                     }
                     let read = match slot {
@@ -4239,6 +4265,12 @@ impl<'m> Compiler<'m> {
             let words = self.stored_rows(relation, value, bound)?;
             return Ok((first..).zip(words).collect());
         }
+        if self.set_rows.contains_key(name)
+            && let Some(relation) = self.model.relation(name)
+        {
+            let words = self.stored_sets(relation, value, bound)?;
+            return Ok((first..).zip(words).collect());
+        }
         let stored = self.or_by_rows(
             self.is_relation(value, bound),
             || self.assignment(name, value, bound),
@@ -4700,7 +4732,7 @@ fn require_first_values(
         if !domain.is_enumerable() && fixed[slot].word.is_none() && !definitions.defines(slot) {
             return Err(Unsupported::new(idealis_semantics::lacks_first_value(
                 relation,
-                domain.tuples.len(),
+                domain.pairs,
                 bits::MAX_TUPLES,
             )));
         }
@@ -4786,11 +4818,28 @@ fn lower_impl<'a, const TRACE: bool>(
         Err(crowded) if initial_budget == InitialBudget::Narrowed && crowded.lacks_bits => crowded,
         lowered => return lowered,
     };
-    for (numbered, packed) in [(true, false), (false, true), (true, true)] {
-        if numbered && model.scope.ints.is_none() {
+    let has_sets = model.relations.iter().any(|relation| {
+        let Shape::Binary { mult, .. } = &relation.shape else {
+            return false;
+        };
+        matches!(mult, Mult::Set | Mult::Some)
+    });
+    for (numbered, packed, spread) in [
+        (true, false, false),
+        (false, true, false),
+        (true, true, false),
+        (false, true, true),
+        (true, true, true),
+    ] {
+        if numbered && model.scope.ints.is_none() || spread && !has_sets {
             continue;
         }
-        match lower(Storage { numbered, packed }) {
+        let storage = Storage {
+            numbered,
+            packed,
+            spread,
+        };
+        match lower(storage) {
             Err(error) => refusal = refusal.or(error),
             lowered => return lowered,
         }
@@ -4804,6 +4853,7 @@ fn lower_impl<'a, const TRACE: bool>(
 struct Storage {
     numbered: bool,
     packed: bool,
+    spread: bool,
 }
 
 fn lower_with<'a, const TRACE: bool>(
@@ -4832,8 +4882,15 @@ fn lower_with<'a, const TRACE: bool>(
             compiler.indexed_rows.insert(&relation.name, words);
             continue;
         }
-        let domain =
-            (compiler.domain(&relation.shape)).map_err(|error| error.of(&relation.name))?;
+        if let Some(words) = compiler.set_words(&relation.shape)? {
+            slots.extend(compiler.set_domains(&relation.shape, &words)?);
+            (compiler.slots).insert(&relation.name, (slot, Width::Binary, 0));
+            compiler.set_rows.insert(&relation.name, words);
+            continue;
+        }
+        let taken = compiler.taken_pairs();
+        let domain = (compiler.domain(&relation.shape))
+            .map_err(|error| compiler.refused(relation, taken, error))?;
         if let Shape::Unary { sig, .. } = &relation.shape
             && (model.record(sig).is_some()
                 || model.variant(sig).is_some()
@@ -5063,7 +5120,8 @@ fn lower_with<'a, const TRACE: bool>(
         temporal,
         goal,
         // A row of a number may take a value that the number does not hold.
-        checked_storage: model.has_values() || !compiler.indexed_rows.is_empty(),
+        // A pair of a relation computed by rows may have no bit.
+        checked_storage: model.has_values() || !compiler.indexed_rows.is_empty() || storage.packed,
     };
     let layout = TRACE.then(|| crate::witness::Layout {
         integers: compiler
@@ -5079,6 +5137,7 @@ fn lower_with<'a, const TRACE: bool>(
         sequences: compiler.sequences,
         indexed: compiler.indexed,
         indexed_rows: compiler.indexed_rows,
+        set_rows: compiler.set_rows,
     });
     Ok((compiled, layout))
 }

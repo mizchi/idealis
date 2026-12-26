@@ -392,32 +392,6 @@ fn a_wide_table_takes_its_first_value_in_each_way() {
 }
 
 /// A refusal names the relation that needs more than a word.
-#[test]
-fn what_needs_a_bit_for_each_pair_is_refused_by_name() {
-    let refusal = |declared: &str, claim: &str| {
-        let source = format!(
-            "model Map {{
-  enum City = A | B | C | D | E | F | G | H | I
-  {declared}
-  init {{ road = {{}} }}
-  behavior build(from: City, to: City) {{ guard {{ from != to }} update {{ road[from] = to }} }}
-  invariant Claim {{ {claim} }}
-}}"
-        );
-        let refused = rprob::analyze_safety(&parse(&source), STATES).err();
-        refused.map(|error| error.to_string())
-    };
-    let pairs = "binary expressions require more than 64 distinct ordered pairs";
-    assert_eq!(
-        refusal("var road: City -> set City", "#road < 10"),
-        Some(format!("road: {pairs}"))
-    );
-    let table = "var road: City -> lone City";
-    for claim in ["A.road != A", "A not in A.closure(road)"] {
-        assert_eq!(refusal(table, claim), None, "{claim}");
-    }
-}
-
 /// A crowded table does not keep a small relation from its pairs.
 #[test]
 fn a_small_relation_beside_a_crowded_table_is_read_as_pairs() {

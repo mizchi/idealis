@@ -356,8 +356,11 @@ impl<'m> Compiler<'m> {
         let words = match words {
             // Any other relation, of which each key may have one value.
             Err(error) if self.has_atom_rows(&relation.name) => {
+                let Shape::Binary { to, .. } = &relation.shape else {
+                    return Err(error);
+                };
                 let pack = |layout| {
-                    let (edges, _) = self.edges(expr, bound, false)?;
+                    let (edges, _) = self.edges(expr, bound, false, Some(to))?;
                     Ok(Term::PackRows(Arc::clone(layout), Box::new(edges)))
                 };
                 let layouts = self.indexed_rows[relation.name.as_str()].iter();

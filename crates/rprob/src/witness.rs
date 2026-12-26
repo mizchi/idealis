@@ -1,4 +1,6 @@
-use crate::{Unsupported, bits, compile, indexed, indexed_rows, sequences, sparse, values};
+use crate::{
+    Unsupported, bits, compile, indexed, indexed_rows, sequences, set_rows, sparse, values,
+};
 use idealis_semantics::reference::{
     Data, Next, Outcome, Runtime, SearchBudget, Snapshot, TraceCommand, Witness, WitnessResult,
 };
@@ -128,6 +130,7 @@ pub(crate) struct Layout<'a> {
     pub(crate) sequences: BTreeMap<&'a str, Arc<sequences::Layout>>,
     pub(crate) indexed: BTreeMap<&'a str, Arc<indexed::Layout>>,
     pub(crate) indexed_rows: BTreeMap<&'a str, Vec<Arc<indexed_rows::Layout>>>,
+    pub(crate) set_rows: BTreeMap<&'a str, Vec<Arc<set_rows::Layout>>>,
 }
 
 impl Layout<'_> {
@@ -254,6 +257,18 @@ impl Layout<'_> {
                                 };
                                 vec![atom(key), self.value(to, code, &atoms)]
                             }));
+                        }
+                        tuples.sort();
+                        return (relation.name.clone(), tuples);
+                    }
+                    if let Some(layouts) = self.set_rows.get(relation.name.as_str()) {
+                        let mut tuples = Vec::new();
+                        for rows in layouts {
+                            for (key, values) in rows.rows(next()) {
+                                let values = bits::indices(values);
+                                tuples
+                                    .extend(values.map(|bit| vec![atom(key), atoms[bit].clone()]));
+                            }
                         }
                         tuples.sort();
                         return (relation.name.clone(), tuples);

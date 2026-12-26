@@ -124,3 +124,56 @@ fn every_checker_fights_with_records_of_two_integers() {
         &[("Same", "holds", None), ("Down", "reachable", Some(3))],
     );
 }
+
+/// Relations of sets: two that exceed 64 pairs together, and one alone.
+#[test]
+fn every_checker_plays_with_hands_and_roads() {
+    agree(
+        "table",
+        "model Table {
+  enum Player = Ann | Ben | Cat
+  enum Pile = Blue | Green | Red
+  entity Card = 1..12
+  var hand: Player -> set Card
+  var pile: Pile -> set Card
+  init { no hand, no pile }
+  behavior draw(p: Player, c: Card) {
+    guard { no hand.c, no pile.c, #hand < 1, #pile < 2 }
+    update { hand = union(hand, {p -> c}) }
+  }
+  behavior play(p: Player, to: Pile, c: Card) {
+    guard { c in p.hand }
+    update { hand = difference(hand, {p -> c}), pile = union(pile, {to -> c}) }
+  }
+  invariant Once { all c: Card | lone hand.c and (no hand.c or no pile.c) }
+  invariant Small { all c: Red.pile | c < 12 }
+  reachable Two { #Red.pile = 2 }
+  scope Int = 0..12
+}\n",
+        &[
+            ("Once", "holds", None),
+            ("Small", "violated", Some(2)),
+            ("Two", "reachable", Some(4)),
+        ],
+    );
+    agree(
+        "roads",
+        "model Roads {
+  enum City = C1 | C2 | C3 | C4 | C5 | C6 | C7 | C8 | C9
+  var road: City -> set City
+  init { no road }
+  behavior build(a: City, b: City) {
+    guard { a != b, b not in a.road, #road < 2 }
+    update { road = union(road, {a -> b}) }
+  }
+  invariant NoLoop { all c: City | c not in c.road }
+  invariant Short { no road.road }
+  reachable Hub { #C1.road = 2 }
+}\n",
+        &[
+            ("NoLoop", "holds", None),
+            ("Short", "violated", Some(2)),
+            ("Hub", "reachable", Some(2)),
+        ],
+    );
+}

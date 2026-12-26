@@ -1,4 +1,4 @@
-use crate::indexed_rows;
+use crate::{indexed_rows, set_rows};
 use idealis_syntax::Mult;
 use std::sync::Arc;
 
@@ -65,6 +65,8 @@ pub(crate) struct Domain {
     pub(crate) rows: Option<Rows>,
     pub(crate) row_width: usize,
     pub(crate) tuples: Vec<u64>,
+    /// The number of tuples in all words of the relation.
+    pub(crate) pairs: usize,
     pub(crate) integer_mask: Option<u64>,
     pub(crate) ordinal_count: Option<usize>,
     pub(crate) refinement: Option<Refinement>,
@@ -92,11 +94,34 @@ impl Domain {
             mult: rows.mult(),
             rows: Some(Rows::Indexed(rows)),
             row_width: 0,
+            pairs: 0,
             tuples: Vec::new(),
             integer_mask: None,
             ordinal_count: None,
             refinement: None,
             range: false,
+        }
+    }
+
+    /// A word of a relation of sets with bits of its own (#457). What no bit
+    /// holds breaks its declaration.
+    pub(crate) fn sets(
+        rows: &set_rows::Layout,
+        mult: Mult,
+        values: &[u64],
+        pairs: usize,
+        range: bool,
+    ) -> Self {
+        Self {
+            mult,
+            rows: Some(Rows::Sparse(rows.masks().collect())),
+            row_width: values.len(),
+            pairs,
+            tuples: rows.pairs(values).collect(),
+            integer_mask: None,
+            ordinal_count: None,
+            refinement: None,
+            range,
         }
     }
 
@@ -137,7 +162,7 @@ impl Domain {
     /// Whether each value is tried where the constraints give none. A set
     /// of more tuples has too many values.
     pub(crate) fn is_enumerable(&self) -> bool {
-        matches!(self.mult, Mult::One | Mult::Lone) || self.tuples.len() <= MAX_TUPLES
+        matches!(self.mult, Mult::One | Mult::Lone) || self.pairs <= MAX_TUPLES
     }
 
     /// The candidates in which each key of `fixed` has the row of its code.
@@ -372,6 +397,7 @@ mod tests {
                 rows: Some(Rows::Dense(0b1111)),
                 row_width: order.len(),
                 tuples: tuples.clone(),
+                pairs: tuples.len(),
                 integer_mask: None,
                 ordinal_count: None,
                 refinement: None,

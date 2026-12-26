@@ -32,7 +32,10 @@ impl Compiler<'_> {
     /// makes pairs of its own.
     fn is_wide(&self, expr: &Expr, bound: &Bindings) -> bool {
         match expr {
-            Expr::Name(name) => !bound.contains_key(name) && self.has_atom_rows(name),
+            Expr::Name(name) => {
+                !bound.contains_key(name)
+                    && (self.has_atom_rows(name) || self.set_rows.contains_key(name.as_str()))
+            }
             Expr::Closure(_) => true,
             Expr::At(_, inner)
             | Expr::Field(inner, _)
@@ -66,7 +69,10 @@ impl Compiler<'_> {
             }
             // The bits that it has taken are free again.
             layout.replace(saved);
-            rows().ok().flatten().ok_or(error)
+            match rows() {
+                Ok(read) => read.ok_or(error),
+                Err(later) => Err(error.or(later)),
+            }
         })
     }
 
@@ -149,26 +155,37 @@ impl Compiler<'_> {
         if !self.packed || !self.is_relation(expr, bound) || !wide() {
             return Ok(None);
         }
-        let (edges, support) = self.edges(expr, bound, after)?;
+        let (edges, support) = self.edges(expr, bound, after, None)?;
         Ok(Some((Box::new(edges), support)))
     }
 
-    /// The rows of a relation, and those that it may have.
+    /// The rows of a relation, and those that it may have. `write` has the
+    /// sort of the values where an assignment stores the rows, for which a
+    /// computed value may have no atom.
     pub(super) fn edges(
         &self,
         expr: &Expr,
         bound: &Bindings,
         after: bool,
+        write: Option<&str>,
     ) -> Result<(Edges, Graph), Unsupported> {
         self.spend()?;
-        let boxed = |expr, after| {
-            let (edges, support) = self.edges(expr, bound, after)?;
+        let boxed = |expr, after, write| {
+            let (edges, support) = self.edges(expr, bound, after, write)?;
             Ok::<_, Unsupported>((Box::new(edges), support))
+        };
+        let values = |values: &Expr, bound: &Bindings| match write {
+            // Only a relation that is read needs to know what it may have.
+            Some(sort) => Ok((self.stored_values(sort, values, bound, after)?, 0)),
+            None => {
+                let (_, term, may) = self.lower_term(values, bound, after)?;
+                Ok::<_, Unsupported>((term, may))
+            }
         };
         Ok(match expr {
             Expr::None => (Edges::Rows(Vec::new()), Graph::empty()),
             Expr::At(phase, inner) => {
-                return self.edges(inner, bound, *phase == Phase::After);
+                return self.edges(inner, bound, *phase == Phase::After, write);
             }
             Expr::Name(name) if self.has_atom_rows(name) => {
                 let mut support = Graph::empty();
@@ -181,9 +198,20 @@ impl Compiler<'_> {
                 });
                 (Edges::Words(words.collect()), support)
             }
+            Expr::Name(name) if let Some(words) = self.set_rows.get(name.as_str()) => {
+                let mut support = Graph::empty();
+                let words = words.iter().enumerate().map(|(word, layout)| {
+                    for (key, values) in layout.all_rows() {
+                        support.insert(key, values);
+                    }
+                    (Arc::clone(layout), self.stored_word(name, word, after))
+                });
+                (Edges::Sets(words.collect()), support)
+            }
             Expr::If(condition, yes, no) => {
                 let condition = self.predicate(condition, bound, after)?;
-                let ((yes, left), (no, right)) = (boxed(yes, after)?, boxed(no, after)?);
+                let (yes, left) = boxed(yes, after, write)?;
+                let (no, right) = boxed(no, after, write)?;
                 let support = Operation::Union.evaluate(left, &right);
                 (Edges::If(Box::new(condition), yes, no), support)
             }
@@ -194,7 +222,7 @@ impl Compiler<'_> {
                 let (mut rows, mut support) = (Vec::new(), Graph::empty());
                 for &atom in self.sort(sort)? {
                     nested.insert(name.clone(), Binding::Constant(atom));
-                    let (_, mut values, may) = self.lower_term(body, &nested, after)?;
+                    let (mut values, may) = values(body, &nested)?;
                     if !every
                         && let Some(member) = self.member(name, Some(domain), &nested, after)?
                     {
@@ -207,20 +235,23 @@ impl Compiler<'_> {
                 (Edges::Rows(rows), support)
             }
             Expr::Closure(inner) => {
-                let (edges, may) = boxed(inner, after)?;
+                let (edges, may) = boxed(inner, after, None)?;
                 let support = may.map(|_, values| may.reach(values));
                 (Edges::Closure(edges), support)
             }
             Expr::Field(inner, field) if self.is_relation(inner, bound) => {
-                let (edges, may) = boxed(inner, after)?;
+                let (edges, may) = boxed(inner, after, None)?;
                 let fields = self.field_atoms(field);
                 self.spend_nodes(fields.len())?;
                 let support = may.map(|_, values| values::project(values, &fields));
                 (Edges::Field(edges, fields), support)
             }
-            Expr::Binary(SetOp::Product, keys, values) => {
-                let (_, keys, may_keys) = self.lower_term(keys, bound, after)?;
-                let (_, values, may) = self.lower_term(values, bound, after)?;
+            Expr::Binary(SetOp::Product, keys, own) => {
+                let (_, keys, may_keys) = match write {
+                    Some(_) => self.lower_keys(keys, bound, after, true)?,
+                    None => self.lower_term(keys, bound, after)?,
+                };
+                let (values, may) = values(own, bound)?;
                 let mut support = Graph::empty();
                 for place in bits::indices(may_keys) {
                     support.insert(1 << place, may);
@@ -228,7 +259,7 @@ impl Compiler<'_> {
                 (Edges::Product(keys, values), support)
             }
             Expr::Binary(SetOp::WithoutKeys, rows, keys) => {
-                let (edges, support) = boxed(rows, after)?;
+                let (edges, support) = boxed(rows, after, None)?;
                 let (_, keys, _) = self.lower_keys(keys, bound, after, false)?;
                 (Edges::WithoutKeys(edges, keys), support)
             }
@@ -241,7 +272,14 @@ impl Compiler<'_> {
                     SetOp::Join => Operation::Compose,
                     _ => return Err(Unsupported::new("an arithmetic operation on relations")),
                 };
-                let ((left, may), (right, other)) = (boxed(left, after)?, boxed(right, after)?);
+                // What is taken away or replaced is not stored.
+                let (a, b) = match operation {
+                    Operation::Union => (write, write),
+                    Operation::Override => (None, write),
+                    _ => (None, None),
+                };
+                let ((left, may), (right, other)) =
+                    (boxed(left, after, a)?, boxed(right, after, b)?);
                 let support = match operation {
                     // What is taken from it, or replaces it, may be empty.
                     Operation::Difference => may,
@@ -305,6 +343,11 @@ impl Compiler<'_> {
                 };
                 if forward {
                     let (_, set, support) = self.lower_keys(set, bound, after, false)?;
+                    // The words of other keys are not read.
+                    let edges = match set {
+                        Term::Const(keys) => Box::new(edges.within(keys, u64::MAX)),
+                        _ => edges,
+                    };
                     (Term::Image(edges, Box::new(set), true), may.image(support))
                 } else {
                     let (_, set, support) = self.lower_term(set, bound, after)?;
@@ -364,10 +407,35 @@ impl Compiler<'_> {
         value: &Expr,
         bound: &Bindings,
     ) -> Result<Option<Term>, Unsupported> {
-        let Some((edges, _)) = self.wide_edges(value, bound, false, true)? else {
+        let Some(Shape::Binary { to, .. }) = self.model.relation(name).map(|own| &own.shape) else {
             return Ok(None);
         };
-        self.pairs(edges, self.slots[name].2).map(Some)
+        let (edges, _) = self.edges(value, bound, false, Some(to))?;
+        self.pairs(Box::new(edges), self.slots[name].2).map(Some)
+    }
+
+    /// The values of a row that an assignment stores.
+    fn stored_values(
+        &self,
+        sort: &str,
+        values: &Expr,
+        bound: &Bindings,
+        after: bool,
+    ) -> Result<Term, Unsupported> {
+        let term = match self.integers {
+            Some(integers)
+                if self.model.is_integer_sort(sort) && self.lacks_atom(values, bound) =>
+            {
+                Term::EncodeInteger(self.integer_operand(values, bound, after)?, integers)
+            }
+            _ => self.value_write(values, false, bound, after)?,
+        };
+        if sort != idealis_syntax::NAT {
+            return Ok(term);
+        }
+        // A negative integer of the scope has an atom, but not as a Nat.
+        let mask = self.sort(sort)?.iter().fold(0, |mask, atom| mask | atom);
+        Ok(Term::Within(Box::new(term), mask, Escape::Scope))
     }
 
     /// A comparison of two relations of which one is wide.
@@ -384,8 +452,8 @@ impl Compiler<'_> {
         if !self.packed || !(wide(left) || wide(right)) {
             return Ok(None);
         }
-        let (left, _) = self.edges(left, bound, after)?;
-        let (right, _) = self.edges(right, bound, after)?;
+        let (left, _) = self.edges(left, bound, after, None)?;
+        let (right, _) = self.edges(right, bound, after, None)?;
         Ok(Some(Predicate::Edges(op, Box::new(left), Box::new(right))))
     }
 }

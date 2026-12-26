@@ -51,6 +51,10 @@ impl Operation {
 }
 
 impl Tuples {
+    pub(crate) fn len(&self) -> usize {
+        self.pairs.len()
+    }
+
     pub(crate) fn pair(&self, index: usize) -> (u64, u64) {
         self.pairs[index]
     }
