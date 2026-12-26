@@ -5850,6 +5850,15 @@ type Bound = BTreeMap<String, String>;
 /// Parameters and their sorts, in order.
 type Params = Vec<(String, String)>;
 
+/// How a message calls a written expression, and what it writes in place of
+/// it: its name, or `…` for one without.
+fn named(written: &Expr) -> (&str, &str) {
+    match written {
+        Expr::Name(name) => (name, name),
+        _ => ("this value", "…"),
+    }
+}
+
 /// The keys that a part of a relation gives its rows (#435).
 enum RowKeys<'e> {
     /// Any atom of the sort.
@@ -5956,6 +5965,9 @@ struct Checker<'a> {
     /// (#387), which a call puts the argument in place of, and the relations
     /// and sets that the folds around the expression carry (#440).
     relation_params: Option<&'a BTreeMap<String, Shape>>,
+    /// The parameters `s: set T` of that derive, which is checked as if they
+    /// were one value (#459).
+    set_params: Option<&'a BTreeSet<String>>,
     /// The `derive`s with parameters checked so far (#266), and the budget
     /// their expansions share with the other derivations.
     operators: Option<(&'a BTreeMap<String, operators::Operator>, &'a Cell<usize>)>,
@@ -7812,7 +7824,7 @@ impl Checker<'_> {
         }
         match int {
             Int::Count(expression) => {
-                self.expression(expression, bound, vars)?;
+                self.counted(expression, bound, vars)?;
                 Ok(Some(Type::Set(INT.to_owned())))
             }
             Int::Literal(_) if !counts && self.model.scope.ints.is_none() => {
@@ -7821,6 +7833,73 @@ impl Checker<'_> {
             Int::Literal(value) => Ok(Some(literal_type(*value))),
             Int::Value(_) | Int::LocatedValue(..) => Ok(None),
         }
+    }
+    /// The set of `#e`. One sequence is refused (#459): the count tells
+    /// whether there is one, not how long it is.
+    fn counted(&self, counted: &mut Expr, bound: &Bound, vars: bool) -> Result<(), Error> {
+        let written = counted.clone();
+        let ty = self.expression(counted, bound, vars)?;
+        let Some((sequence, always)) = self.lone_sequence(&ty, counted, bound) else {
+            return Ok(());
+        };
+        let (shown, name) = named(&written);
+        Err(Error::kind(if always {
+            format!(
+                "# counts the values of a set, and {shown} is one {sequence}, so this is always \
+                 1: write len({name}) for its length"
+            )
+        } else {
+            format!(
+                "# counts the values of a set, and {shown} is at most one {sequence}, so this is \
+                 0 or 1: write len({name}) for its length, or some {name} to ask whether there \
+                 is one"
+            )
+        }))
+    }
+    /// `some e`, `no e`, `one e` and `lone e`, which ask how many values
+    /// `e` has. Where it is one sequence the answer is always the same, so
+    /// the question is about its length (#459).
+    fn multiplicity(&self, formula: &mut Formula, bound: &Bound, vars: bool) -> Result<(), Error> {
+        let (asks, length, expression) = match formula {
+            Formula::Empty(expression) => ("no", " = 0 to ask whether it is empty", expression),
+            Formula::Mult(mult, expression) => match mult {
+                Mult::Some => ("some", " > 0 to ask whether it has an element", expression),
+                Mult::One => ("one", " for its length", expression),
+                Mult::Lone => ("lone", " for its length", expression),
+                Mult::Set => ("set", " for its length", expression),
+            },
+            _ => unreachable!("a question about the number of values"),
+        };
+        let written = expression.clone();
+        let ty = self.expression(expression, bound, vars)?;
+        let Some((sequence, true)) = self.lone_sequence(&ty, expression, bound) else {
+            return Ok(());
+        };
+        let (shown, name) = named(&written);
+        Err(Error::kind(format!(
+            "{asks} asks how many values a set has, and {shown} is always one {sequence}: write \
+             len({name}){length}"
+        )))
+    }
+    /// The sort of an expression that is at most one sequence as it is
+    /// written, and whether it is always one. What a guard shows is left
+    /// out: `some at(rows, 0)` asks something the first time and may stand
+    /// twice.
+    fn lone_sequence(&self, ty: &Type, value: &Expr, bound: &Bound) -> Option<(String, bool)> {
+        if !self.as_written() {
+            return None;
+        }
+        let Type::Set(sort) = ty else { return None };
+        self.model.sequence(sort)?;
+        let unguarded = Checker {
+            singletons: Vec::new(),
+            ..self.clone()
+        };
+        let mut bound = bound.clone();
+        bound.retain(|name, _| self.set_params.is_none_or(|sets| !sets.contains(name)));
+        let always = unguarded.singular(value, &bound);
+        (always || unguarded.at_most_one(value, &bound) || unguarded.values(value, &bound).1)
+            .then(|| (sort.clone(), always))
     }
     /// `error` about the side of a comparison that starts at `start`.
     fn at_operand(&self, start: Option<usize>, error: Error) -> Error {
@@ -8169,7 +8248,7 @@ impl Checker<'_> {
                 literal_type(*value)
             }
             Expr::Count(counted) => {
-                self.expression(counted, bound, vars)?;
+                self.counted(counted, bound, vars)?;
                 int()
             }
             Expr::Arith(operator, left, right) => {
@@ -9179,9 +9258,7 @@ impl Checker<'_> {
                 }
             }
             Formula::HasTag(value, tag) => self.variant_subject(value, tag, bound, vars)?,
-            Formula::Mult(_, expression) | Formula::Empty(expression) => {
-                self.expression(expression, bound, vars)?;
-            }
+            Formula::Mult(..) | Formula::Empty(_) => self.multiplicity(formula, bound, vars)?,
             Formula::Not(inner) => self.formula(inner, bound, vars)?,
             Formula::And(_) => self.clone().guard(formula, bound, vars)?,
             Formula::Or(left, right) => {
@@ -10941,6 +11018,7 @@ pub fn transition_predicate(
         readings: None,
         derived_bindings: Some((&derived, &remaining)),
         relation_params: None,
+        set_params: None,
         operators: None,
         expanded_binders: None,
         read_location: None,
@@ -11748,6 +11826,7 @@ fn check_in(
         readings: None,
         derived_bindings: None,
         relation_params: None,
+        set_params: None,
         operators: None,
         expanded_binders: None,
         read_location: state_reads.map(|reads| ReadLocation {
@@ -11792,6 +11871,7 @@ fn check_in(
         if let Some(params) = locations.operators.remove(&name) {
             let mut bound = Bound::new();
             let mut relation_params = BTreeMap::new();
+            let mut set_params = BTreeSet::new();
             for param in &params {
                 scoped.declared_sorts(&name, &param.name, &param.shape)?;
                 for sort in param.shape.sorts() {
@@ -11807,8 +11887,11 @@ fn check_in(
                     return Err(Error::kind(format!("{} shadows another name", param.name)));
                 }
                 match &param.shape {
-                    Shape::Unary { sig, .. } => {
+                    Shape::Unary { sig, mult } => {
                         bound.insert(param.name.clone(), sig.clone());
+                        if *mult != Mult::One {
+                            set_params.insert(param.name.clone());
+                        }
                     }
                     shape @ Shape::Binary { from, mult, .. } => {
                         if model.is_value(from) {
@@ -11827,6 +11910,7 @@ fn check_in(
             // each call checks it again with the arguments.
             let declared = Checker {
                 relation_params: Some(&relation_params),
+                set_params: Some(&set_params),
                 ..scoped.clone()
             };
             let budget = Cell::new(0);

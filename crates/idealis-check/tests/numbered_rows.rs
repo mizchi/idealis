@@ -65,8 +65,17 @@ fn agree(name: &str, source: &str, listed: &[&str]) {
 }
 
 /// `put` writes the logs of the places. A log of three integers of `0..3`
-/// has 85 forms.
+/// has 85 forms. Whether a place has a log is asked only where it may have
+/// none: of one log it is a type error (#459).
 fn logs(mult: &str, update: &str, rest: &str) -> String {
+    let (guard, has, gone) = match mult {
+        "one" => ("", "", ""),
+        _ => (
+            ", some to.logs, some b.logs",
+            "some p.logs and ",
+            "reachable Gone { some p: Place | no p.logs }",
+        ),
+    };
     format!(
         "model Store {{
   enum Place = Shelf | Cart | Bin
@@ -76,13 +85,13 @@ fn logs(mult: &str, update: &str, rest: &str) -> String {
   var size: one Nat
   init {{ count = Place -> 1, logs = Place -> Log[], size = 0 }}
   behavior put(to: Place, b: Place) {{
-    guard {{ to.count < 3, some to.logs, some b.logs }}
+    guard {{ to.count < 3{guard} }}
     update {{ count[to] = to.count + 1 {update} }}
   }}
   {rest}
-  reachable Two {{ some p: Place | some p.logs and len(p.logs) = 2 }}
-  reachable Gone {{ some p: Place | no p.logs }}
-  reachable Ones {{ all p: Place | some p.logs and 1 in elements(p.logs) }}
+  reachable Two {{ some p: Place | {has}len(p.logs) = 2 }}
+  {gone}
+  reachable Ones {{ all p: Place | {has}1 in elements(p.logs) }}
   scope Int = 0..3
 }}\n"
     )
