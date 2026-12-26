@@ -5,7 +5,8 @@ pub mod reference;
 mod unroll;
 
 pub use initial::{
-    Definition, conjuncts, fixed_initial_values, initial_definitions, with_fixed_values,
+    Definition, conjuncts, fixed_initial_values, initial_definitions, lacks_first_value,
+    with_fixed_values,
 };
 pub use unroll::written_out;
 

@@ -1796,12 +1796,7 @@ fn check_enumerable(
         }
         let size = universe.domain_size(&relation.shape);
         if size > MAX_DOMAIN {
-            let block = if relation.var { "init" } else { "fact" };
-            return Err(format!(
-                "{0} has {size} possible tuples, more than {MAX_DOMAIN}, and {block} does not \
-                 give its value: write {block} {{ {0} = … }}",
-                relation.name
-            ));
+            return Err(crate::lacks_first_value(relation, size, MAX_DOMAIN));
         }
     }
     // A parameter whose domain may leave the integer scope is refused

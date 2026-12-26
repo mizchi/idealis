@@ -61,7 +61,7 @@ impl Tuples {
         }
         let bit = 1_u64
             .checked_shl(self.pairs.len() as u32)
-            .ok_or_else(|| Unsupported::new(crate::compile::CROWDED_PAIRS))?;
+            .ok_or_else(|| Unsupported::lacking_bits(crate::compile::CROWDED_PAIRS))?;
         self.pairs.push((from, to));
         self.ids.insert((from, to), bit);
         Ok(bit)

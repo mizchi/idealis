@@ -26,22 +26,31 @@ use idealis_semantics::reference::{Outcome, Report, SearchBudget, StopReason, Ve
 use std::fmt;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Unsupported(String);
+pub struct Unsupported {
+    reason: String,
+    /// Whether the model needs more atoms or pairs than a word has bits.
+    lacks_bits: bool,
+}
 
 impl Unsupported {
     fn new(reason: impl Into<String>) -> Self {
-        Self(reason.into())
+        Self {
+            reason: reason.into(),
+            lacks_bits: false,
+        }
     }
 
-    /// Whether the model needs more atoms or pairs than a word has bits.
-    fn lacks_bits(&self) -> bool {
-        [compile::CROWDED_ATOMS, compile::CROWDED_PAIRS].contains(&self.0.as_str())
+    fn lacking_bits(reason: impl Into<String>) -> Self {
+        Self {
+            reason: reason.into(),
+            lacks_bits: true,
+        }
     }
 }
 
 impl fmt::Display for Unsupported {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
+        f.write_str(&self.reason)
     }
 }
 

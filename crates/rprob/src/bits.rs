@@ -4,6 +4,8 @@ use std::sync::Arc;
 
 pub(crate) const ROW: usize = 8;
 pub(crate) const COLUMN: u64 = 0x0101_0101_0101_0101;
+/// The tuples of a set of which every subset is tried as a first value.
+pub(crate) const MAX_TUPLES: usize = 20;
 
 pub(crate) fn indices(mut mask: u64) -> impl Iterator<Item = usize> {
     std::iter::from_fn(move || {
@@ -116,6 +118,12 @@ impl Domain {
             Some(Rows::Sparse(rows)) => rows.iter().all(|row| admits(self.mult, value & row)),
             Some(Rows::Indexed(rows)) => rows.admits(value),
         }
+    }
+
+    /// Whether each value is tried where the constraints give none. A set
+    /// of more tuples has too many values.
+    pub(crate) fn is_enumerable(&self) -> bool {
+        matches!(self.mult, Mult::One | Mult::Lone) || self.tuples.len() <= MAX_TUPLES
     }
 
     /// The candidates in which each key of `fixed` has the row of its code.

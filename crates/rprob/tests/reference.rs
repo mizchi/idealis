@@ -168,8 +168,9 @@ fn unsupported_models_do_not_produce_a_verdict() {
     let sequence_model =
         include_str!("../../../examples/model-patterns/node-event-loop/nested-io-batch.ideal");
     let temporal_model = include_str!("../../../fixtures/rcheck/structured/retry-delivery.ideal");
-    let oversized =
-        include_str!("../../../fixtures/rprob/edges.ideal").replace("Left = 3", "Left = 6");
+    let oversized = include_str!("../../../fixtures/rprob/edges.ideal")
+        .replace("Left = 3", "Left = 6")
+        .replace("no edges", "#edges < 1");
     for source in [sequence_model, temporal_model, &oversized] {
         let model = idealis_model::parse(source).unwrap();
         assert!(rprob::Compiled::new(&model).is_err());

@@ -17,7 +17,6 @@ use std::{
 
 mod numbered;
 
-const MAX_TUPLES: usize = 20;
 /// The two ways in which a model needs more bits than a word has.
 pub(crate) const CROWDED_ATOMS: &str = "more than 64 atoms in the universe";
 pub(crate) const CROWDED_PAIRS: &str =
@@ -1602,7 +1601,7 @@ impl<'m> Compiler<'m> {
         let end = start
             .checked_add(count)
             .filter(|&end| end <= 64)
-            .ok_or_else(|| Unsupported::new(CROWDED_ATOMS))?;
+            .ok_or_else(|| Unsupported::lacking_bits(CROWDED_ATOMS))?;
         self.atom_count = end;
         Ok((start..end).map(|atom| 1 << atom).collect())
     }
@@ -2128,13 +2127,35 @@ impl<'m> Compiler<'m> {
         Ok(term)
     }
 
+    /// Refuses keys and elements of a set that have numbers instead of an
+    /// atom each, since the other sorts leave too few atoms.
+    fn require_atoms(&self, shape: &Shape) -> Result<(), Unsupported> {
+        let require = |sort: &str, uses: &str| match self.indexed.get(sort) {
+            Some(layout) => Err(Unsupported::lacking_bits(format!(
+                "{uses} needs an atom for each of the {} values of {sort}, and rprob has 64 \
+                 atoms for all sorts",
+                layout.count
+            ))),
+            None => Ok(()),
+        };
+        let (values, mult) = match shape {
+            Shape::Unary { sig, mult } => (sig, mult),
+            Shape::Binary { from, to, mult } => {
+                require(from, &format!("a relation from {from}"))?;
+                (to, mult)
+            }
+        };
+        match mult {
+            Mult::One | Mult::Lone => Ok(()),
+            Mult::Set | Mult::Some => require(values, &format!("a set of {values}")),
+        }
+    }
+
     fn domain(&self, shape: &Shape) -> Result<bits::Domain, Unsupported> {
+        self.require_atoms(shape)?;
         let domain = match shape {
             Shape::Unary { sig, mult } => {
                 if let Some(layout) = self.indexed.get(sig.as_str()) {
-                    if !matches!(mult, Mult::One | Mult::Lone) {
-                        return Err(indexed_expression());
-                    }
                     return Ok(bits::Domain {
                         mult: *mult,
                         rows: None,
@@ -2177,9 +2198,6 @@ impl<'m> Compiler<'m> {
             }
             Shape::Binary { from, to, mult } => {
                 if let Some(layout) = self.indexed.get(to.as_str()) {
-                    if !matches!(mult, Mult::One | Mult::Lone) {
-                        return Err(indexed_expression());
-                    }
                     let rows = indexed_rows::Layout::with_refinement(
                         self.sort(from)?,
                         layout.count,
@@ -2302,11 +2320,6 @@ impl<'m> Compiler<'m> {
                 }
             }
         };
-        if domain.tuples.len() > MAX_TUPLES && !matches!(domain.mult, Mult::One | Mult::Lone) {
-            return Err(Unsupported::new(
-                "a relation's finite candidate domain exceeds 20 tuples",
-            ));
-        }
         Ok(domain)
     }
 
@@ -4024,8 +4037,8 @@ impl<'m> Compiler<'m> {
     /// hold for integers outside the scope as well. One integer is
     /// compared directly, and so are the ends of another range (#452); a
     /// stored set holds integers of the scope only, so each of its elements
-    /// is compared. `None` for a set computed from
-    /// state, whose integers may leave the scope.
+    /// is compared. `None` for a set computed from state, whose integers may
+    /// leave the scope.
     fn range_membership(&self, element: &Expr, range: &Expr) -> Option<Formula> {
         self.integers?;
         if let Some(inclusion) = range_inclusion(element, range) {
@@ -4407,18 +4420,40 @@ impl<'m> Compiler<'m> {
         } else {
             &self.model.facts
         });
-        let definitions = idealis_semantics::initial_definitions(self.model, variables)
+        let slot = |name: &str| {
+            (self.slots.get(name)).map(|&(Slot::State(slot) | Slot::Config(slot), _, _)| slot)
+        };
+        // Closed values are not looked for among the candidates (#453). The
+        // constraints that give them are tested as well.
+        let mut definitions = Vec::new();
+        for (name, value) in &idealis_semantics::fixed_initial_values(self.model) {
+            let own = (self.model.relation(name)).is_some_and(|relation| relation.var == variables);
+            let Some(slot) = slot(name).filter(|_| own) else {
+                continue;
+            };
+            let enumerable = domains[slot].is_enumerable();
+            if enumerable && budget == InitialBudget::Comparable {
+                continue;
+            }
+            match self.assignment(name, value, &bound) {
+                Ok(value) => definitions.push(crate::Definition {
+                    slot,
+                    guard: Predicate::Constant(true),
+                    value,
+                }),
+                Err(_) if enumerable => {}
+                Err(error) => return Err(error),
+            }
+        }
+        let computed = idealis_semantics::initial_definitions(self.model, variables)
             .into_iter()
             .filter_map(|definition| {
-                let slot = match self.slots.get(definition.name) {
-                    Some(&(Slot::State(slot) | Slot::Config(slot), _, _)) => slot,
-                    None => return None,
-                };
+                let slot = slot(definition.name)?;
                 // The reference evaluator enumerates up to 20 tuples when
                 // the two compare the candidates they count.
                 (budget == InitialBudget::Narrowed
                     || domains[slot].is_indexed()
-                    || domains[slot].tuples.len() > 20
+                    || domains[slot].tuples.len() > bits::MAX_TUPLES
                     || test(&definition.constraints).is_err())
                 .then_some((slot, definition))
             })
@@ -4436,7 +4471,8 @@ impl<'m> Compiler<'m> {
                     value: self.assignment(definition.name, &definition.value, &bound)?,
                 })
             })
-            .collect::<Result<_, Unsupported>>()?;
+            .collect::<Result<Vec<_>, Unsupported>>()?;
+        definitions.extend(computed);
         Ok((crate::Definitions(definitions), test(&remaining)?))
     }
 
@@ -4764,6 +4800,29 @@ impl Fixed {
     }
 }
 
+/// Refuses a set with too many values to try each, unless the constraints
+/// give it one (#453).
+fn require_first_values(
+    model: &Model,
+    variables: bool,
+    domains: &[bits::Domain],
+    fixed: &[Fixed],
+    definitions: &crate::Definitions,
+) -> Result<(), Unsupported> {
+    let relations = (model.relations.iter()).filter(|relation| relation.var == variables);
+    for (slot, (relation, (domain, fixed))) in relations.zip(domains.iter().zip(fixed)).enumerate()
+    {
+        if !domain.is_enumerable() && fixed.word.is_none() && !definitions.defines(slot) {
+            return Err(Unsupported::new(idealis_semantics::lacks_first_value(
+                relation,
+                domain.tuples.len(),
+                bits::MAX_TUPLES,
+            )));
+        }
+    }
+    Ok(())
+}
+
 fn narrowed_candidates(domain: &bits::Domain, fixed: &Fixed) -> bits::Candidates {
     match fixed.word {
         Some(value) => bits::Candidates::Table(
@@ -4777,18 +4836,12 @@ fn narrowed_candidates(domain: &bits::Domain, fixed: &Fixed) -> bits::Candidates
 }
 
 fn initial_search(
-    init: &Predicate,
+    fixed: &[Fixed],
     state: &[bits::Domain],
     budget: InitialBudget,
     has_values: bool,
     definitions: &crate::Definitions,
 ) -> Initial {
-    let mut fixed = vec![Fixed::default(); state.len()];
-    init.fixed_values(&mut |slot, key, value| {
-        if let Slot::State(index) = slot {
-            fixed[index].bind(key, value);
-        }
-    });
     if let Some(values) = (fixed.iter().map(|fixed| fixed.word)).collect::<Option<Vec<_>>>() {
         let initial = values
             .iter()
@@ -4796,7 +4849,10 @@ fn initial_search(
             .all(|(&value, domain)| legal_candidate(domain, value))
             .then_some(values);
         let count = if budget == InitialBudget::Comparable && !has_values {
-            let candidates: Vec<_> = state.iter().map(bits::Domain::candidates).collect();
+            let candidates: Vec<_> = (state.iter())
+                .filter(|domain| domain.is_enumerable())
+                .map(bits::Domain::candidates)
+                .collect();
             candidate_product(&candidates)
         } else {
             Some(usize::from(initial.is_some()))
@@ -4808,12 +4864,12 @@ fn initial_search(
     }
     let candidates: Vec<_> = state
         .iter()
-        .zip(&fixed)
+        .zip(fixed)
         .enumerate()
         .map(|(slot, (domain, fixed))| {
             if definitions.defines(slot) {
                 bits::Candidates::Table(vec![0])
-            } else if budget == InitialBudget::Narrowed {
+            } else if budget == InitialBudget::Narrowed || !domain.is_enumerable() {
                 narrowed_candidates(domain, fixed)
             } else {
                 domain.candidates()
@@ -4845,9 +4901,9 @@ fn lower_impl<'a, const TRACE: bool>(
         Err(crowded)
             if initial_budget == InitialBudget::Narrowed
                 && model.scope.ints.is_some()
-                && crowded.lacks_bits() =>
+                && crowded.lacks_bits =>
         {
-            lower(true).map_err(|error| if error.lacks_bits() { crowded } else { error })
+            lower(true).map_err(|error| if error.lacks_bits { crowded } else { error })
         }
         lowered => lowered,
     }
@@ -5012,8 +5068,15 @@ fn lower_with<'a, const TRACE: bool>(
         })
         .collect::<Result<_, Unsupported>>()?;
     let (state_definitions, init) = compiler.definitions(true, &state, initial_budget)?;
+    let mut fixed = vec![Fixed::default(); state.len()];
+    init.fixed_values(&mut |slot, key, value| {
+        if let Slot::State(index) = slot {
+            fixed[index].bind(key, value);
+        }
+    });
+    require_first_values(model, true, &state, &fixed, &state_definitions)?;
     let initial = initial_search(
-        &init,
+        &fixed,
         &state,
         initial_budget,
         model.has_values(),
@@ -5064,13 +5127,14 @@ fn lower_with<'a, const TRACE: bool>(
         .transpose()?;
     let (config_definitions, facts) = compiler.definitions(false, &config, initial_budget)?;
     let mut fixed = vec![Fixed::default(); config.len()];
-    if initial_budget == InitialBudget::Narrowed {
-        facts.fixed_values(&mut |slot, key, value| {
-            if let Slot::Config(index) = slot {
-                fixed[index].bind(key, value);
-            }
-        });
-    }
+    facts.fixed_values(&mut |slot, key, value| {
+        if let Slot::Config(index) = slot
+            && (initial_budget == InitialBudget::Narrowed || !config[index].is_enumerable())
+        {
+            fixed[index].bind(key, value);
+        }
+    });
+    require_first_values(model, false, &config, &fixed, &config_definitions)?;
     let config_candidates = (config.iter().zip(&fixed).enumerate())
         .map(|(slot, (domain, fixed))| {
             if config_definitions.defines(slot) {
