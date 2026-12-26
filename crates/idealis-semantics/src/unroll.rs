@@ -2,14 +2,10 @@
 //! expression builds (#387), for a checker without its own form of either.
 use crate::{fixed_initial_values, initial::Fixed, with_fixed_values};
 use idealis_syntax::{
-    Compare, Expr, Fold, Formula, INT, Int, IntCompare, Model, Mult, Phase, SetOp, Shape,
+    Compare, Expr, Fold, Formula, INT, Int, IntCompare, Limit, Model, Mult, Phase, SetOp, Shape,
     fold_steps, integer_bounds,
 };
 use std::borrow::Cow;
-
-/// Expression nodes that written-out folds may add. A step that reads the
-/// accumulator several times copies the steps before it that often.
-const MAX_NODES: usize = 250_000;
 
 /// The model with every fold replaced by the value of its last step, or why
 /// it cannot be written out, and with `k.(r ++ a -> e)` and the like
@@ -229,10 +225,14 @@ fn at_least(value: &Expr, limit: i64) -> Formula {
 
 impl Unroller<'_> {
     fn spend(&mut self, nodes: usize) -> Result<(), String> {
+        // A step that reads the accumulator several times copies the steps
+        // before it that often.
         self.nodes += nodes;
-        if self.nodes > MAX_NODES {
+        let most = self.model.limits.get(Limit::Unroll);
+        if self.nodes > most {
             return Err(format!(
-                "a fold or a relation written out step by step exceeds {MAX_NODES} nodes"
+                "a fold or a relation written out step by step exceeds {most} nodes{}",
+                self.model.limits.allowing_more(Limit::Unroll)
             ));
         }
         Ok(())
@@ -683,7 +683,7 @@ impl Unroller<'_> {
             self.expression(&mut high, phase)?;
             let (least_low, last_low) = self.bounds(&low)?;
             let (least_high, last) = self.bounds(&high)?;
-            if last - least_low >= idealis_syntax::MAX_FOLD_STEPS {
+            if last - least_low >= self.model.limits.get(Limit::Fold) as i64 {
                 return Err("a fold may visit too many elements to write out".to_owned());
             }
             if least_low == last_low {

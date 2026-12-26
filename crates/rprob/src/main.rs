@@ -4,7 +4,13 @@ use std::process::ExitCode;
 /// The analysis, with the answer to each question it leaves to
 /// `rprob::always_reachable`.
 fn check() -> Result<(SafetyAnalysis, Vec<String>), String> {
-    let args: Vec<_> = std::env::args().skip(1).collect();
+    let mut args: Vec<_> = std::env::args().skip(1).collect();
+    let mut limits = idealis_syntax::Limits::default();
+    while let Some(at) = args.iter().position(|arg| arg == "--limit") {
+        let set = args.get(at + 1).ok_or("--limit needs NAME=NUMBER")?;
+        limits.read(set)?;
+        args.drain(at..at + 2);
+    }
     let (safety, args) = match args.split_first() {
         Some((flag, rest)) if flag == "--safety" => (true, rest),
         _ => (false, args.as_slice()),
@@ -15,10 +21,15 @@ fn check() -> Result<(SafetyAnalysis, Vec<String>), String> {
             let budget = value.parse().map_err(|_| "invalid --max-states")?;
             (path, budget)
         }
-        _ => return Err("usage: rprob [--safety] <model> [--max-states N]".into()),
+        _ => {
+            return Err(
+                "usage: rprob [--safety] <model> [--max-states N] [--limit NAME=NUMBER]".into(),
+            );
+        }
     };
     let source = std::fs::read_to_string(path).map_err(|error| error.to_string())?;
-    let model = idealis_syntax::parse(&source).map_err(|error| error.to_string())?;
+    let model =
+        idealis_syntax::parse_within(&source, &limits).map_err(|error| error.to_string())?;
     if !safety && !model.temporal.is_empty() {
         return Err(
             "unsupported: temporal obligations are outside the finite atom fragment".into(),

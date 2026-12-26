@@ -194,6 +194,40 @@ impl Diagnostic {
     }
 }
 
+/// The reason in words, with the argument that raises a budget.
+impl std::fmt::Display for Diagnostic {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let at = |depth: &Option<usize>| match depth {
+            Some(depth) => format!(" after {depth} steps"),
+            None => String::new(),
+        };
+        match self {
+            Self::Budget { resource } if resource == "states" => {
+                write!(
+                    f,
+                    "the budget of states ran out; a larger --max-states may answer it"
+                )
+            }
+            Self::Budget { resource } => write!(f, "the budget of {resource} ran out"),
+            Self::ScopeExit { depth } => write!(f, "a value leaves its scope{}", at(depth)),
+            Self::DeclarationViolation { depth } => {
+                write!(f, "a declaration is broken{}", at(depth))
+            }
+            Self::EnumerationLimit { relation } => {
+                write!(f, "{relation} has too many values to list")
+            }
+            Self::ArgumentEnumerationLimit { action, sort } => {
+                write!(f, "{action}: {sort} has too many values to list")
+            }
+            Self::ConditionLimit {
+                formula,
+                conditions,
+            } => write!(f, "{formula} tests {conditions} conditions"),
+            Self::EvaluationError { message } => f.write_str(message),
+        }
+    }
+}
+
 /// Translate reference coverage information without inferring causes from a verdict.
 pub fn reference_diagnostics(
     scope: idealis_model::reference::Outcome,

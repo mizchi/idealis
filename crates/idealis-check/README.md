@@ -34,12 +34,12 @@ One entry point for the questions of an [rmodel](../idealis-model) model: its
 multiplicity check. Each registered checker declares, per question, whether
 it answers completely, within a bound, or not at all:
 
-| checker     | answers                                                           | coverage                                                                                                                                                                                  |
-| ----------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `reference` | the reference evaluator, the semantics' source of truth           | complete, when every relation without a fixed initial value has at most 20 possible tuples and no formula tests more than 2^24 conditions per evaluation; else bounded by `steps` (below) |
-| `explicit`  | rtlc on the TLA+ lowering                                         | complete; else bounded by `steps` (below)                                                                                                                                                 |
-| `sat`       | ralloy's SAT on the Alloy lowering                                | bounded by the model's `steps`                                                                                                                                                            |
-| `rprob`     | bitset search for finite state, transition and temporal questions | complete within its supported model sizes and expressions; else bounded by `steps` (below)                                                                                                |
+| checker     | answers                                                           | coverage                                                                                                                                                                                                                      |
+| ----------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reference` | the reference evaluator, the semantics' source of truth           | complete, when every relation without a fixed initial value has at most 20 possible tuples (`--limit pairs`) and no formula tests more than 2^24 conditions per evaluation (`--limit tests`); else bounded by `steps` (below) |
+| `explicit`  | rtlc on the TLA+ lowering                                         | complete; else bounded by `steps` (below)                                                                                                                                                                                     |
+| `sat`       | ralloy's SAT on the Alloy lowering                                | bounded by the model's `steps`                                                                                                                                                                                                |
+| `rprob`     | bitset search for finite state, transition and temporal questions | complete within its supported model sizes and expressions; else bounded by `steps` (below)                                                                                                                                    |
 
 ```sh
 idealis-check --help                          # inputs, commands, and generation targets
@@ -438,6 +438,38 @@ IR files from adapters must describe a complete model to be checked by this
 CLI. If an adapter lists missing source parts in `omitted`, idealis-check reports
 them and exits before running any checker.
 
+A run whose question no checker decided exits with 3 and says why:
+
+```text
+Late: no definitive reachable result: the budget of states ran out; a larger --max-states may answer it
+```
+
+### Raise a limit on the size of a model
+
+Some sizes are refused before a search, so that a mistake in a model does not
+take all the memory: how long a sequence is, how many elements a `fold`
+visits, how many values of a type a checker lists. The refusal ends with the
+argument that allows the model:
+
+```text
+line.ideal:3:32: Syntax: size 40 outside 1..=32; --limit sequence=40 allows it
+```
+
+Every command that reads a model takes `--limit NAME=NUMBER`, several times
+or as `--limit sequence=40,fold=40`. `idealis-check limits` lists the names
+with their values and the largest value each may take. Choose a number for
+the time and the memory at hand: a larger one changes no definite answer, but
+the search it allows may take longer or need more.
+
+Where counting stopped at the limit, the refusal does not know the size that
+the model needs, and suggests four times the limit. A limit that the
+representation of a state fixes, such as the 64 bits of a word, is not in the
+list, and neither are the bounds on nesting that keep the stack safe.
+
+A Rust program sets the same limits with
+`idealis_check::project::set_limits` before it loads a model. The model
+carries them, so the checkers it is given to use them too.
+
 ## Witnesses for replay
 
 ```sh
@@ -641,7 +673,8 @@ constraints, then check the full constraints on the remaining candidates.
 `instances`. Each entry has an `action`, an `args` object with values
 in the bindings' JSON format, and a `status`. In the checkout example,
 `capture` is reachable and its amount-zero binding is unreachable.
-The option accepts at most 4,096 bindings for the selected action. Bindings
+The option accepts at most 4,096 bindings for the selected action
+(`--limit instances`). Bindings
 cover the declared finite domains, including inputs the guards intentionally
 reject.
 
@@ -675,7 +708,7 @@ Pass `--instances` to include each operation's argument bindings in the same
 search. The output adds `instances` to each operation and `instanceCoverage`
 to the report. In the partition snapshot model `read` is reachable and
 reading `Orders` at `Three` is unreachable. The catalogue has a total limit of
-4,096 bindings, assigned in model order. An operation whose catalogue cannot
+4,096 bindings (`--limit instances`), assigned in model order. An operation whose catalogue cannot
 be included reports `instances: null` and an `instanceDiagnostic`. The
 remaining catalogues are still checked and `instanceCoverage` is `partial`.
 

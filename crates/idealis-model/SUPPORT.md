@@ -6,7 +6,7 @@
 
 - [x] アダプターは `Model::value_types_in_dependency_order` でレコード・列・variant の宣言を値型の依存順に取得できる。[有限値の lowering](../rprob/src/compile.rs)
 
-- [x] `sig`（scopeでちょうどの大きさ、1〜7）、静的な`rel`と状態の`var`。単項（`set`・`lone`・`one`・`some`）と二項（`A -> m B`）の関係（0091）。
+- [x] `sig`（scopeでちょうどの大きさ、1〜7、`--limit entity` で64まで）、静的な`rel`と状態の`var`。単項（`set`・`lone`・`one`・`some`）と二項（`A -> m B`）の関係（0091）。
 - [x] `entity` は個体を持つ sort と任意の説明を宣言する。1行の説明、`description = """…"""`、言語タグ付きの説明を扱う。型と意味は `sig` と共通。説明は Rust・TypeScript 型と用語集に反映する。[構文の照合テスト](tests/entity.rs)。
 - [x] モデルの中の `term … for`・`belongs_to`・`rule` は構文エラーにし、仕様（`.spec.ideal`）での書き方を示す。用語と宣言の対応は仕様の用語の `model = [{ path, name }]` に書く（#326）。[構文の試験](../idealis-syntax/tests/rules.rs) · [辞書の CLI テスト](../idealis-check/tests/dictionary.rs)
 - [x] `data Amount = Nat` は名前付きの値を定義し、`Amount(1)` と `.value` を使う。フィールド付きの `data` も既存のレコード表現に落とす。[支払申請のモデル](../../examples/model-patterns/payment-data/payment.ideal)
@@ -58,7 +58,7 @@
 - [x] `one e` の成立を確認した後、導出した関係から読んだ値も一値として添字や算術に使える。[回帰試験](tests/values.rs) · [名前付きセーブポイント](../../examples/model-patterns/sqlite-transactions/savepoint-named.ideal)
 - [x] ソースの数値比較で型や個数が不正なオペランドの位置を報告する。高々一値の場合は先に `some` で存在を確認するよう案内する。[CLI の回帰試験](../idealis-check/tests/numeric_diagnostics.rs)
 
-- [x] `scope Int = lo..hi` は最大 65,536 個の整数を指定できる（0165）。rprob の宇宙（64 原子）を超える範囲は、rprob が整数を番号で持って答える（#450）。整数の集合など atom が要る宣言は `unsupported` を返し、参照評価器と explicit が答える。[回帰試験](../idealis-check/tests/int_scope.rs)
+- [x] `scope Int = lo..hi` は最大 65,536 個（`--limit integers` で変えられる）の整数を指定できる（0165）。rprob の宇宙（64 原子）を超える範囲は、rprob が整数を番号で持って答える（#450）。整数の集合など atom が要る宣言は `unsupported` を返し、参照評価器と explicit が答える。[回帰試験](../idealis-check/tests/int_scope.rs)
 - [x] `Nat` は `Int` の部分型で、`scope Int = lo..hi` の0以上の値を使う。引き算の値は整数で、負の値を Nat の変数や record フィールドに保存しようとすると `Scope` の違反になる。
 - [x] 論理式の `all` と `some` は有限 `Int` と `Nat` を束縛できる。参照評価器と TLA+ で `scope Int` の値域を使う。Alloy では `scope Int` の範囲の整数の集合を束縛する（#322）。[IR の回帰試験](../idealis-check/tests/ir.rs)
 - [x] `sum(x: S | e)` は、atom の sort か atom の集合の式 `S` の各要素について整数 `e` を足す。同じ値でも束縛ごとに数え、空の `S` は0。TLA+ では sort の atom ごとに `S` への所属を調べて展開する。Alloy への変換は対象外（`sum(x: S | e) has no Alloy lowering`）。[回帰試験](../idealis-check/tests/sum.rs)
@@ -75,7 +75,7 @@
 - [x] `withoutKeys(relation, keys)` は二項関係から左側のキーで行を取り除く。同じ値を持つ別のキーは残る。関係に存在しないキーには削除対象がない。[回帰試験](../idealis-check/tests/ir.rs)
 - [x] 単項の `set Int`・`set Nat`・`some Int`・`some Nat` は、有限スコープ内の整数を複数保持できる。`union`・`difference` は集合演算を明示し、`1 in pending` のようにリテラルで所属を調べられる。[再訪モデル](../../examples/model-patterns/browser/navigation-activation.ideal) · [IR の回帰試験](../idealis-check/tests/ir.rs)
 
-- [x] 名前付きの有限列と値付き variant。列は最大長1〜4。`tail(列)` は先頭を除き、空列には空列を返す。`take(列, 件数)` は先頭から指定件数を取り、件数を0から列の長さまでに収める。`removeAt(列, 添字)` は0始まりの指定位置を取り除き、範囲外では列を保つ。`removeAll(列, 除外集合)` は指定した値の出現をすべて取り除き、残りの順序と重複を保つ。`elements(列)` は列に出現する値を集合で返す。参照評価器と TLA+ で検査する。型検査では有限の値域の大きさを計算する。参照評価器は固定した初期値と更新を構造で検査し、候補列挙が要るときだけ値域を展開する。参照探索の単項 `one`・`lone` の自由な初期値は、候補を一件ずつ生成して状態予算に計上する。参照探索の操作引数も一件ずつ生成して予算に計上する。引数に依存しない先頭のガードで拒否した操作は、その状態の候補を生成しない。一括の状態生成、引数一覧の出力、TLA+ 変換には個別の上限がある。variant の各ケースは値なしまたは1値で、値型の再帰は拒否する。[有限列の例](../../fixtures/rcheck/structured/ordered-log.ideal) · [決済の例](../../fixtures/rcheck/structured/payment.ideal)。
+- [x] 名前付きの有限列と値付き variant。列は最大長1〜32（`--limit sequence` で256まで）。`tail(列)` は先頭を除き、空列には空列を返す。`take(列, 件数)` は先頭から指定件数を取り、件数を0から列の長さまでに収める。`removeAt(列, 添字)` は0始まりの指定位置を取り除き、範囲外では列を保つ。`removeAll(列, 除外集合)` は指定した値の出現をすべて取り除き、残りの順序と重複を保つ。`elements(列)` は列に出現する値を集合で返す。参照評価器と TLA+ で検査する。型検査では有限の値域の大きさを計算する。参照評価器は固定した初期値と更新を構造で検査し、候補列挙が要るときだけ値域を展開する。参照探索の単項 `one`・`lone` の自由な初期値は、候補を一件ずつ生成して状態予算に計上する。参照探索の操作引数も一件ずつ生成して予算に計上する。引数に依存しない先頭のガードで拒否した操作は、その状態の候補を生成しない。一括の状態生成、引数一覧の出力、TLA+ 変換には個別の上限がある。variant の各ケースは値なしまたは1値で、値型の再帰は拒否する。[有限列の例](../../fixtures/rcheck/structured/ordered-log.ideal) · [決済の例](../../fixtures/rcheck/structured/payment.ideal)。
 - [x] TLA+ 変換の実体化上限は、explicit が値域全体を並べる型（引数、量化と `select`、固定していない `rel`、`var`、絞り込んだレコードと、それらが含む値型）に課す。構成や `fact` で固定した `rel` だけが持つ型は上限を超えてもよく、固定した値を構造で検査する演算子 `m_T` で値域を並べずに調べる。[回帰試験](../idealis-check/tests/pinned_values.rs)
 - [x] `const`（#319）は固定した `rel` と同じく変換する。TLA+ は固定した値を `Init` で束縛し、Alloy は `fact` に書き、同じ値を固定した `rel` と同じ出力になる。[変換の試験](tests/pinned_constants.rs)
 - [x] TLA+ 変換は、一つの操作のガードと更新に 2 回以上現れ、操作の中で束縛した変数を読まない式を、操作の `LET` で一度だけ定義する。`update` の `let` は変換前に式へ置き換わるため、同じ束縛を何度も読む更新は式を繰り返していた。rtlc は `LET` の定義を最初に読んだときに評価して値を保つので、評価の順序は変わらない。[回帰試験](tests/pinned_constants.rs)

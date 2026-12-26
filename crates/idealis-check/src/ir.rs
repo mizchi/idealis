@@ -1870,6 +1870,7 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
         selection: None,
         unchecked: unchecked_back(ir)?,
         shared_members: Default::default(),
+        limits: crate::project::limits(),
         written_parameters: written_parameters(ir)
             .into_iter()
             .filter_map(|(declaration, params)| {

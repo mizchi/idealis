@@ -400,7 +400,10 @@ fn explicit_declines_a_parameter_of_a_type_beyond_the_limit() {
     );
     let path = write("parameter", &source);
     let reasons = explicit_reasons(&path, "ordered");
-    assert!(reasons.iter().all(|reason| reason == LIMIT), "{reasons:?}");
+    assert!(
+        reasons.iter().all(|reason| reason.starts_with(LIMIT)),
+        "{reasons:?}"
+    );
 }
 
 #[test]
@@ -413,7 +416,10 @@ fn explicit_declines_an_unpinned_rel_of_a_type_beyond_the_limit() {
         .replace(" expect { DecideAfterRead violated }", "");
     let path = write("unpinned", &source);
     let reasons = explicit_reasons(&path, "unpinned");
-    assert!(reasons.iter().all(|reason| reason == LIMIT), "{reasons:?}");
+    assert!(
+        reasons.iter().all(|reason| reason.starts_with(LIMIT)),
+        "{reasons:?}"
+    );
 }
 
 /// A `var` is tested against its domain in every state, even when `init`
@@ -425,7 +431,10 @@ fn explicit_declines_a_var_of_a_type_beyond_the_limit() {
         .replace("init { ti = 0,", "init { log = Trace[], ti = 0,");
     let path = write("var", &source);
     let reasons = explicit_reasons(&path, "ordered");
-    assert!(reasons.iter().all(|reason| reason == LIMIT), "{reasons:?}");
+    assert!(
+        reasons.iter().all(|reason| reason.starts_with(LIMIT)),
+        "{reasons:?}"
+    );
 }
 
 /// A record holding the large type is as large: binding it enumerates
@@ -446,7 +455,7 @@ fn explicit_declines_a_parameter_whose_type_holds_one_beyond_the_limit() {
     assert!(
         reasons
             .iter()
-            .all(|reason| reason.ends_with("exceeds the TLA+ value materialization limit")),
+            .all(|reason| reason.contains("exceeds the TLA+ value materialization limit")),
         "{reasons:?}"
     );
 }

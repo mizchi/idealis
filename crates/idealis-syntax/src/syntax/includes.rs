@@ -29,9 +29,10 @@
 //! behavior: they run only through `includes`.
 use super::operators::Names;
 use super::{
-    Action, Alternative, Error, Expr, FairnessKind, Formula, Include, Int, Model, Phase, rows, walk,
+    Action, Alternative, Error, Expr, FairnessKind, Formula, Include, Int, Model, Nodes, Phase,
+    rows, walk,
 };
-use crate::UpdateBranch;
+use crate::{Limit, Limits, UpdateBranch};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// What the expansion removed and where each included update came from.
@@ -328,6 +329,7 @@ pub(super) fn conditions(
     target: &Action,
     include: &Include,
     conditions: &[Formula],
+    limits: &Limits,
 ) -> Vec<Formula> {
     let substitution = arguments(target, include);
     let mut taken = BTreeSet::new();
@@ -344,13 +346,13 @@ pub(super) fn conditions(
         binders: &apart(&inside, &taken),
         ..Rename::of(&substitution)
     };
-    let mut nodes = 0;
+    let mut nodes = Nodes::of(limits);
     let mut placed: Vec<Formula> = Vec::new();
     for condition in conditions {
         let mut condition = condition.clone();
         let fits = rename.formula(&mut condition).is_ok()
             && super::inspect_formula(&condition, &mut nodes, 0, &mut BTreeSet::new()).is_ok();
-        if nodes > super::MAX_NODES {
+        if nodes.used > limits.get(Limit::Nodes) {
             break;
         }
         if fits && !placed.contains(&condition) {
@@ -367,6 +369,7 @@ pub(super) fn results(
     actions: &mut [Action],
     includes: &BTreeMap<String, Vec<Include>>,
     alternatives: &mut BTreeMap<String, Vec<Alternative>>,
+    limits: &Limits,
 ) -> Result<Results, Failure> {
     let mut results = Results::new();
     let clauses = Clauses {
@@ -381,8 +384,8 @@ pub(super) fn results(
         .map(|(place, action)| (action.name.clone(), place))
         .collect();
     let too_large = |name: &str, offset| {
-        let message =
-            format!("{name}: reading included results exceeds the declaration size limit");
+        let reason = "reading included results exceeds the declaration size limit";
+        let message = format!("{name}: {reason}{}", limits.allowing_more(Limit::Nodes));
         move |_| (Error::kind(message), offset)
     };
     for name in order {
@@ -419,7 +422,7 @@ pub(super) fn results(
             let value = (alternative.returned.as_ref()).map(|value| Rename::of(&own).copy(value));
             if let Some(value) = &value {
                 // A value that reads a result twice doubles at each level.
-                super::inspect_expression(value, &mut 0, 0, &mut BTreeSet::new())
+                super::inspect_expression(value, &mut Nodes::of(limits), 0, &mut BTreeSet::new())
                     .map_err(too_large(&name, Some(alternative.return_offset)))?;
             }
             each.push((own, value));
@@ -429,8 +432,13 @@ pub(super) fn results(
                 result.value.clone_from(first);
             } else {
                 result.value = Rename::of(&shared).copy(&result.value);
-                super::inspect_expression(&result.value, &mut 0, 0, &mut BTreeSet::new())
-                    .map_err(too_large(&name, None))?;
+                super::inspect_expression(
+                    &result.value,
+                    &mut Nodes::of(limits),
+                    0,
+                    &mut BTreeSet::new(),
+                )
+                .map_err(too_large(&name, None))?;
             }
         }
         let own = alternatives.get_mut(&name).into_iter().flatten();
@@ -1009,7 +1017,8 @@ impl Expander<'_> {
             }
             join_branches(&mut expanded.branches, branches);
         }
-        put_assigned(&mut expanded.action).map_err(|error| (error, offset))?;
+        put_assigned(&mut expanded.action, Nodes::of(&self.model.limits))
+            .map_err(|error| (error, offset))?;
         expanded.branches.sort_by_key(|branch| branch.offset);
         Ok(expanded)
     }
@@ -1044,8 +1053,13 @@ impl Expander<'_> {
                 let before = std::mem::replace(&mut action.assignments[at].1, Expr::None);
                 let key_union = rows::key_union(self.model, var);
                 let combined = rows::Combined::new(var, [before, value], key_union);
-                super::inspect_expression(&combined.value, &mut 0, 0, &mut BTreeSet::new())
-                    .map_err(|_| Refused::Size)?;
+                super::inspect_expression(
+                    &combined.value,
+                    &mut Nodes::of(&self.model.limits),
+                    0,
+                    &mut BTreeSet::new(),
+                )
+                .map_err(|_| Refused::Size(self.model.limits.allowing_more(Limit::Nodes)))?;
                 for branch in &mut into.branches {
                     combined.move_branch(0, branch);
                 }
@@ -1113,11 +1127,12 @@ impl Expander<'_> {
         };
         // An argument that reads its parameter twice doubles at each level
         // of includes, so the source size does not bound the result.
-        let mut nodes = 0;
+        let mut nodes = Nodes::of(&self.model.limits);
         let mut names = BTreeSet::new();
         let limit = |_| {
             at(format!(
-                "{name}: including {target} exceeds the declaration size limit"
+                "{name}: including {target} exceeds the declaration size limit{}",
+                self.model.limits.allowing_more(Limit::Nodes)
             ))
         };
         for guard in &included.action.guards {
@@ -1182,7 +1197,8 @@ struct Part<'a> {
 enum Refused {
     /// Whether the one there and the other are of rows.
     Twice([bool; 2]),
-    Size,
+    /// With the end of the refusal: the limit to raise.
+    Size(String),
 }
 
 impl Refused {
@@ -1195,8 +1211,8 @@ impl Refused {
                     rows::uncombined(*rows)
                 )
             }
-            Self::Size => format!(
-                "{name}: the rows of {var} that the step changes exceed the declaration size limit"
+            Self::Size(more) => format!(
+                "{name}: the rows of {var} that the step changes exceed the declaration size limit{more}"
             ),
         }
     }
@@ -1515,7 +1531,7 @@ impl Action {
         } else if let Some((_, value)) = self.assignments.iter().find(|(other, _)| other == var) {
             self.assign(var, rows::without(var, value, row));
         }
-        put_assigned(self).expect("the values that `x'` reads are not larger than before");
+        put_assigned(self, Nodes::unlimited()).expect("the update was checked before");
     }
 
     fn assign(&mut self, var: &str, value: Expr) {
@@ -1527,7 +1543,7 @@ impl Action {
 /// Assigns each value of `action.named` with what the step assigns to `x` in
 /// the place of `x'` (#312). An expansion always can; a model built outside
 /// the parser may name a value that the step does not assign.
-pub(super) fn put_assigned(action: &mut Action) -> Result<(), Error> {
+pub(super) fn put_assigned(action: &mut Action, mut nodes: Nodes) -> Result<(), Error> {
     let name = &action.name;
     let mut waiting: BTreeMap<&String, BTreeSet<String>> = (action.named.iter())
         .map(|(var, value)| (var, primes(value)))
@@ -1551,7 +1567,6 @@ pub(super) fn put_assigned(action: &mut Action) -> Result<(), Error> {
         .collect();
     // Each `x'` copies a value, so the size of the named ones does not bound
     // the result.
-    let mut nodes = 0;
     while !waiting.is_empty() {
         let ready = (waiting.iter())
             .find(|(_, read)| read.iter().all(|read| values.contains_key(read)))
@@ -1573,7 +1588,8 @@ pub(super) fn put_assigned(action: &mut Action) -> Result<(), Error> {
         let value = put_values(&action.named[var], &values);
         super::inspect_expression(&value, &mut nodes, 0, &mut BTreeSet::new()).map_err(|_| {
             Error::kind(format!(
-                "{name}: reading included values with x' exceeds the declaration size limit"
+                "{name}: reading included values with x' exceeds the declaration size limit{}",
+                nodes.more()
             ))
         })?;
         values.insert(var.clone(), value);

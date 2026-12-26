@@ -75,6 +75,7 @@ const COMMANDS: &[&str] = &[
     "generate",
     "upgrade-header",
     "fmt",
+    "limits",
 ];
 /// Subcommands that check one configuration of a model with configs
 /// (plan 0166); the others refuse such a model.
@@ -109,6 +110,7 @@ const MODELLESS_COMMANDS: &[&str] = &[
     "record-itf",
     "upgrade-header",
     "fmt",
+    "limits",
 ];
 
 /// Remove `FLAG NAME` (`--config` or `--model`) from the arguments.
@@ -140,6 +142,20 @@ fn main() {
         fail(&format!("{command} does not take --model"));
     }
     idealis_check::project::select_model(selected_model.as_deref());
+    let mut limits = idealis_model::Limits::default();
+    while let Some(at) = arguments.iter().position(|argument| argument == "--limit") {
+        if at + 1 >= arguments.len() {
+            usage();
+        }
+        let set = arguments.remove(at + 1);
+        arguments.remove(at);
+        limits.read(&set).unwrap_or_else(|error| fail(&error));
+    }
+    idealis_check::project::set_limits(limits.clone());
+    if arguments == ["limits"] {
+        print!("{}", limits_table(&limits));
+        return;
+    }
     if config.is_some()
         && let Some(command) = arguments.first()
         && COMMANDS.contains(&command.as_str())
@@ -988,8 +1004,9 @@ fn main() {
         }
         if !report.answers.iter().any(|a| a.definite()) {
             incomplete.push(format!(
-                "{question}: no definitive {} result",
-                expected.as_str()
+                "{question}: no definitive {} result{}",
+                expected.as_str(),
+                reasons(report)
             ));
         }
         for answer in report.answers.iter().filter(|a| a.definite()) {
@@ -1031,6 +1048,22 @@ fn label(report: &idealis_check::Report) -> String {
     label
 }
 
+/// Why no checker decided a question, for the end of a message.
+fn reasons(report: &idealis_check::Report) -> String {
+    let mut reasons: Vec<String> = Vec::new();
+    for reason in report.answers.iter().flat_map(|answer| &answer.diagnostics) {
+        let reason = reason.to_string();
+        if !reasons.contains(&reason) {
+            reasons.push(reason);
+        }
+    }
+    if reasons.is_empty() {
+        String::new()
+    } else {
+        format!(": {}", reasons.join("; "))
+    }
+}
+
 fn enforce_expectation(report: &idealis_check::Report, name: &str, expected: Verdict) {
     let question = label(report);
     if let Some(failed) = report.answers.iter().find(|a| a.verdict == Verdict::Error) {
@@ -1048,7 +1081,7 @@ fn enforce_expectation(report: &idealis_check::Report, name: &str, expected: Ver
         matched = true;
     }
     if !matched {
-        eprintln!("{question}: no definitive {name} result");
+        eprintln!("{question}: no definitive {name} result{}", reasons(report));
         std::process::exit(3);
     }
 }
@@ -1345,12 +1378,11 @@ fn dead_code(args: &[String], config: Option<&str>) {
     let model = model.asking(idealis_model::DECLARATIONS);
     let (report, instances) = match limits.selected {
         Some(action) => {
-            const MAX_INSTANCES: usize = 4096;
             let (report, instances) = idealis_model::reference::analyze_instances_with_budget(
                 &model,
                 action,
                 budget,
-                MAX_INSTANCES,
+                model.limits.get(idealis_model::Limit::Instances),
             )
             .unwrap_or_else(|error| fail(&error));
             (report, Some(instances))
@@ -1406,9 +1438,25 @@ fn dead_code(args: &[String], config: Option<&str>) {
     }
 }
 
+/// `idealis-check limits`: what `--limit` may change.
+fn limits_table(limits: &idealis_model::Limits) -> String {
+    let mut table = format!("{:<10} {:>10} {:>10}  limits\n", "name", "value", "most");
+    for allowed in &idealis_model::LIMITS {
+        table += &format!(
+            "{:<10} {:>10} {:>10}  {}\n",
+            allowed.name,
+            limits.get(allowed.limit),
+            allowed.most,
+            allowed.about
+        );
+    }
+    table
+}
+
 const USAGE: &str = "Usage:
   idealis-check <model> [--checker auto|reference|explicit|sat|rprob|all] [--question NAME] [--max-states N] [--sat-steps N]
          [--expect holds|violated|reachable|unreachable] [--config NAME] [--model NAME]
+  idealis-check limits   # the sizes that --limit NAME=NUMBER changes, with their values
   idealis-check capabilities <model> [--config NAME]
   idealis-check explain <model> [--format text|json] [--max-states N]
   idealis-check refinements <model> [--type NAME] [--max-work N]
@@ -1454,6 +1502,8 @@ Models: a file with several model blocks is checked model by model, and each rep
         selects one. With several models, --config and --question need --model, and the other commands that read
         a model need it too. text-lint, spec-*, traceability, law-check, component, checker-verify and record-itf
         refuse --model.
+Limits: every command that reads a model takes --limit NAME=NUMBER[,NAME=NUMBER…], and again for more. A refusal
+        that a limit causes ends with the one that allows the model. A larger limit takes more time and memory.
 Generation targets: rust, typescript, typescript-types, go, moonbit, ir, source-view, schema, states, glossary, glossary-localized, dictionary,
                     pbt-cases, pbt-typescript, pbt-go, pbt-data-cases, pbt-data-typescript, branch-map";
 

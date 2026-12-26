@@ -1,7 +1,8 @@
 //! Pins of `const` declarations (#319): which facts fix a const to one
 //! value, and the substitution that lets a pin read consts pinned before it.
 
-use super::{Compare, Expr, Formula, Int, IntCompare, MAX_NODES, Model, SetOp, Shape};
+use super::{Compare, Expr, Formula, Int, IntCompare, Model, SetOp, Shape};
+use crate::Limit;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Why a const is not pinned to one value.
@@ -50,7 +51,7 @@ impl Unpinned {
                 names.join(", ")
             ),
             Self::TooLarge(name) => format!(
-                "the pin of {name} exceeds the parser's size limits once the consts it reads are substituted"
+                "the pin of {name} exceeds the parser's size limits once the consts it reads are substituted; a larger --limit nodes may allow it"
             ),
         }
     }
@@ -146,7 +147,7 @@ impl Model {
         {
             return Ok(false);
         }
-        if size(expression, values) > MAX_NODES {
+        if size(expression, values) > self.limits.get(Limit::Nodes) {
             return Err(TooLarge);
         }
         let substituted = replace(expression, values);

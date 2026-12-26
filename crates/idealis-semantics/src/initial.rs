@@ -1,5 +1,7 @@
 //! Initial constraints that bind relations without traversing candidates.
-use idealis_syntax::{Compare, Expr, Formula, Model, Quantifier, Relation, SetOp, Shape};
+use idealis_syntax::{
+    Compare, Expr, Formula, Limit, Limits, Model, Quantifier, Relation, SetOp, Shape,
+};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -219,12 +221,14 @@ pub fn fixed_initial_values(model: &Model) -> Fixed<'_> {
 
 /// Why a relation is refused that has too many tuples to try each of its
 /// values, when the constraints do not give it one.
-pub fn lacks_first_value(relation: &Relation, tuples: usize, most: usize) -> String {
+pub fn lacks_first_value(model: &Model, relation: &Relation, tuples: usize) -> String {
+    let most = model.limits.get(Limit::Pairs);
     let block = if relation.var { "init" } else { "fact" };
     format!(
         "{0} has {tuples} possible tuples, more than {most}, and {block} does not give its \
-         value: write {block} {{ {0} = … }}",
-        relation.name
+         value: write {block} {{ {0} = … }}{1}",
+        relation.name,
+        Limits::allowing(Limit::Pairs, tuples as u128)
     )
 }
 

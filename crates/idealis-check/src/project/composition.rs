@@ -1190,7 +1190,7 @@ impl Composition {
             flat.push('}');
         }
         // A model the parser cannot read keeps its error for the checker.
-        let Ok(binders) = idealis_model::binders(&flat) else {
+        let Ok(binders) = idealis_model::binders_within(&flat, &super::limits()) else {
             return Ok(());
         };
         let bytes: Vec<usize> = flat.char_indices().map(|(byte, _)| byte).collect();
@@ -1208,7 +1208,9 @@ impl Composition {
         // A fresh name also avoids the names the checker gives shared enum
         // members, which no source writes.
         let mut taken: BTreeSet<String> = names(&flat).collect();
-        taken.extend(idealis_model::internal_names(&flat).unwrap_or_default());
+        taken.extend(
+            idealis_model::internal_names_within(&flat, &super::limits()).unwrap_or_default(),
+        );
         // The name each written binder of an instance takes. Binders of one
         // written name in separate scopes share it, so a lowered name does
         // not depend on how many scopes write that name.

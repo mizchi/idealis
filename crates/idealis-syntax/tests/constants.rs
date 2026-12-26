@@ -519,7 +519,8 @@ fn substituting_pins_is_bounded() {
     assert!(
         message.starts_with("the pin of c")
             && message.ends_with(
-                "exceeds the parser's size limits once the consts it reads are substituted"
+                "exceeds the parser's size limits once the consts it reads are substituted; \
+                 a larger --limit nodes may allow it"
             ),
         "{message}"
     );

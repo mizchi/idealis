@@ -643,7 +643,6 @@ pub fn coverage_report_with_instances(
     use idealis_model::reference::{
         Outcome, analyze_actions_with_budget, update_coverage, update_coverage_with_instances,
     };
-    const MAX_INSTANCES: usize = 4096;
     let (model, locations) = branch_map::load(path, map)?;
     // A property the model does not check takes no part in the search (#283, #304).
     let model = model.asking(idealis_model::DECLARATIONS);
@@ -652,7 +651,8 @@ pub fn coverage_report_with_instances(
         let groups = locations
             .as_ref()
             .map_or(&empty, |locations| &locations.groups);
-        let audit = update_coverage_with_instances(&model, groups, budget, MAX_INSTANCES)?;
+        let instances = model.limits.get(idealis_model::Limit::Instances);
+        let audit = update_coverage_with_instances(&model, groups, budget, instances)?;
         (audit.report, audit.paths, Some(audit.instances.into_iter()))
     } else if let Some(ref locations) = locations {
         let (report, paths) = update_coverage(&model, &locations.groups, budget)?;

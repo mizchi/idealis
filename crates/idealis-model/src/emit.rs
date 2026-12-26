@@ -1610,6 +1610,23 @@ fn alloy_formula(model: &Model, formula: &Formula, scope: &AlloyScope) -> String
     }
 }
 
+/// How many operands or bound names are written side by side.
+const TLA_GROUP: usize = 16;
+
+/// The union of `sets`. TLA+ tools bound how deep a chain of operators is, so
+/// a long one is written as groups.
+fn tla_union(sets: Vec<String>) -> String {
+    if sets.len() <= 2 * TLA_GROUP {
+        return sets.join(" \\cup ");
+    }
+    let groups = sets.chunks(TLA_GROUP);
+    tla_union(
+        groups
+            .map(|group| format!("({})", group.join(" \\cup ")))
+            .collect(),
+    )
+}
+
 /// TLC needs portable integers and materializable structured domains.
 fn tla_refinement(clause: &crate::Refinement) -> String {
     let operand = |value: &crate::RefinementOperand| match value {
@@ -1651,8 +1668,9 @@ pub fn tla_supports(model: &Model) -> Result<(), String> {
             .find(|domain| !domain.enumerable() && listed.contains(domain.kind.name()))
     {
         return Err(format!(
-            "{} exceeds the TLA+ value materialization limit",
-            domain.kind.name()
+            "{} exceeds the TLA+ value materialization limit{}",
+            domain.kind.name(),
+            domain.allowing()
         ));
     }
     // `\E p \in S` would bind a member outside the scope that the other
@@ -2502,16 +2520,18 @@ impl Tla<'_> {
                             .join(", ");
                         format!("[{fields}]")
                     }
-                    ValueType::Sequence(seq) => (0..=seq.max)
-                        .map(|len| self.tuples(&vec![sort_name(seq.element.as_str()); len]))
-                        .collect::<Vec<_>>()
-                        .join(" \\cup "),
-                    ValueType::Variant(variant) => variant
-                        .cases
-                        .iter()
-                        .map(|case| self.tagged(&case.tag, case.payload.as_deref().map(sort_name)))
-                        .collect::<Vec<_>>()
-                        .join(" \\cup "),
+                    ValueType::Sequence(seq) => tla_union(
+                        (0..=seq.max)
+                            .map(|len| self.tuples(&vec![sort_name(seq.element.as_str()); len]))
+                            .collect(),
+                    ),
+                    ValueType::Variant(variant) => tla_union(
+                        (variant.cases.iter())
+                            .map(|case| {
+                                self.tagged(&case.tag, case.payload.as_deref().map(sort_name))
+                            })
+                            .collect(),
+                    ),
                 }
             };
             let filtered = domain(false);
@@ -3170,6 +3190,19 @@ impl Tla<'_> {
     fn tuples(&mut self, domains: &[String]) -> String {
         if domains.is_empty() {
             return "{<<>>}".into();
+        }
+        // Each name bound is one more level for a TLA+ tool, as in
+        // `tla_union`: a long tuple is put together from shorter ones.
+        if domains.len() > TLA_GROUP {
+            let id = self.next();
+            let parts: Vec<_> = (domains.chunks(TLA_GROUP))
+                .map(|part| self.tuples(part))
+                .collect();
+            let names: Vec<_> = (0..parts.len()).map(|i| format!("q{id}_{i}")).collect();
+            let binds: Vec<_> = (names.iter().zip(&parts))
+                .map(|(name, part)| format!("{name} \\in {part}"))
+                .collect();
+            return format!("{{{} : {}}}", names.join(" \\o "), binds.join(", "));
         }
         let id = self.next();
         let items: Vec<_> = (0..domains.len()).map(|i| format!("q{id}_{i}")).collect();

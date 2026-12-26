@@ -7,8 +7,8 @@ use crate::{
     set_rows, sparse, temporal, value_sets, values,
 };
 use idealis_syntax::{
-    Arith, Compare, Expr, Extremum, Formula, Int, IntCompare, Model, Mult, Phase, Quantifier,
-    SetOp, Shape, ValueType,
+    Arith, Compare, Expr, Extremum, Formula, Int, IntCompare, Limit, Model, Mult, Phase,
+    Quantifier, SetOp, Shape, ValueType,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -26,7 +26,6 @@ pub(crate) const CROWDED_ATOMS: &str = "more than 64 atoms in the universe";
 pub(crate) const CROWDED_PAIRS: &str =
     "binary expressions require more than 64 distinct ordered pairs";
 const MAX_ACTION_PARAMETERS: usize = 128;
-const MAX_LOWERED_NODES: usize = 1_000_000;
 /// Variables of the selections that lower ranges and `max` / `min` (#267).
 const RANGE_ELEMENT: &str = "range element";
 const RANGE_MEMBER: &str = "range member";
@@ -1660,10 +1659,11 @@ impl<'m> Compiler<'m> {
 
     fn spend_nodes(&self, count: usize) -> Result<(), Unsupported> {
         let used = self.nodes.get();
-        if count > MAX_LOWERED_NODES - used {
-            return Err(Unsupported::new(
-                "parameter and quantifier expansion exceeds the lowering limit",
-            ));
+        if count > self.model.limits.get(Limit::Lowering) - used {
+            return Err(Unsupported::new(format!(
+                "parameter and quantifier expansion exceeds the lowering limit{}",
+                self.model.limits.allowing_more(Limit::Lowering)
+            )));
         }
         self.nodes.set(used + count);
         Ok(())
@@ -4351,7 +4351,7 @@ impl<'m> Compiler<'m> {
             let Some(slot) = slot(name).filter(|_| own) else {
                 continue;
             };
-            let enumerable = domains[slot].is_enumerable();
+            let enumerable = domains[slot].is_enumerable(self.model.limits.get(Limit::Pairs));
             if enumerable && budget == InitialBudget::Comparable {
                 continue;
             }
@@ -4371,11 +4371,11 @@ impl<'m> Compiler<'m> {
             let Some(slot) = slot(definition.name) else {
                 continue;
             };
-            // The reference evaluator enumerates up to 20 tuples when the
+            // The reference evaluator enumerates as many tuples when the
             // two compare the candidates they count.
             let enumerated = budget == InitialBudget::Comparable
                 && !domains[slot].is_indexed()
-                && domains[slot].tuples.len() <= bits::MAX_TUPLES
+                && domains[slot].tuples.len() <= self.model.limits.get(Limit::Pairs)
                 && test(&definition.constraints).is_ok();
             if enumerated {
                 continue;
@@ -4729,11 +4729,12 @@ fn require_first_values(
     for relation in relations {
         let (Slot::State(slot) | Slot::Config(slot), ..) = compiler.slots[relation.name.as_str()];
         let domain = &domains[slot];
-        if !domain.is_enumerable() && fixed[slot].word.is_none() && !definitions.defines(slot) {
+        let enumerable = domain.is_enumerable(compiler.model.limits.get(Limit::Pairs));
+        if !enumerable && fixed[slot].word.is_none() && !definitions.defines(slot) {
             return Err(Unsupported::new(idealis_semantics::lacks_first_value(
+                compiler.model,
                 relation,
                 domain.pairs,
-                bits::MAX_TUPLES,
             )));
         }
     }
@@ -4758,6 +4759,7 @@ fn initial_search(
     budget: InitialBudget,
     has_values: bool,
     definitions: &crate::Definitions,
+    most: usize,
 ) -> Initial {
     if let Some(values) = (fixed.iter().map(|fixed| fixed.word)).collect::<Option<Vec<_>>>() {
         let initial = values
@@ -4767,7 +4769,7 @@ fn initial_search(
             .then_some(values);
         let count = if budget == InitialBudget::Comparable && !has_values {
             let candidates: Vec<_> = (state.iter())
-                .filter(|domain| domain.is_enumerable())
+                .filter(|domain| domain.is_enumerable(most))
                 .map(bits::Domain::candidates)
                 .collect();
             candidate_product(&candidates)
@@ -4786,7 +4788,7 @@ fn initial_search(
         .map(|(slot, (domain, fixed))| {
             if definitions.defines(slot) {
                 bits::Candidates::Table(vec![0])
-            } else if budget == InitialBudget::Narrowed || !domain.is_enumerable() {
+            } else if budget == InitialBudget::Narrowed || !domain.is_enumerable(most) {
                 narrowed_candidates(domain, fixed)
             } else {
                 domain.candidates()
@@ -5037,6 +5039,7 @@ fn lower_with<'a, const TRACE: bool>(
         initial_budget,
         model.has_values(),
         &state_definitions,
+        model.limits.get(Limit::Pairs),
     );
     let temporal = question
         .map(|question| {
@@ -5082,10 +5085,11 @@ fn lower_with<'a, const TRACE: bool>(
         })
         .transpose()?;
     let (config_definitions, facts) = compiler.definitions(false, &config, initial_budget)?;
+    let most = model.limits.get(Limit::Pairs);
     let mut fixed = vec![Fixed::default(); config.len()];
     facts.fixed_values(&mut |slot, key, value| {
         if let Slot::Config(index) = slot
-            && (initial_budget == InitialBudget::Narrowed || !config[index].is_enumerable())
+            && (initial_budget == InitialBudget::Narrowed || !config[index].is_enumerable(most))
         {
             fixed[index].bind(key, value);
         }

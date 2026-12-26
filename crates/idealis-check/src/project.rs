@@ -918,8 +918,8 @@ impl Source {
         &self,
         path: &str,
     ) -> Result<idealis_model::LocatedModel<idealis_model::CheckedModel>, String> {
-        let mut located =
-            idealis_model::parse_located_checked(&self.text).map_err(|diagnostic| {
+        let mut located = idealis_model::parse_located_checked_within(&self.text, &limits())
+            .map_err(|diagnostic| {
                 let location = diagnostic
                     .offset
                     .map_or_else(|| path.to_owned(), |offset| self.position(offset));
@@ -1270,6 +1270,22 @@ pub fn select_model(name: Option<&str>) {
 /// The model `select_model` chose, if any.
 pub fn selected_model() -> Option<String> {
     SELECTED_MODEL.with(|selected| selected.borrow().clone())
+}
+
+thread_local! {
+    /// The limits that loading a model checks it against, set by `--limit`.
+    static LIMITS: std::cell::RefCell<idealis_model::Limits> = std::cell::RefCell::default();
+}
+
+/// Set the limits that every later load on this thread checks a model
+/// against. The checkers read them from the model.
+pub fn set_limits(limits: idealis_model::Limits) {
+    LIMITS.with(|current| *current.borrow_mut() = limits);
+}
+
+/// The limits that `set_limits` gave, or the default ones.
+pub fn limits() -> idealis_model::Limits {
+    LIMITS.with(|current| current.borrow().clone())
 }
 
 /// The names of the root models of a model source file, in order (issue

@@ -1,23 +1,27 @@
-use crate::{Error, INT, Model, NAT, Record};
+use crate::{Error, INT, Limit, Limits, Model, NAT, Record};
 use std::collections::BTreeMap;
-
-pub const MAX_SEQUENCE_LENGTH: usize = 4;
-// Keep backend materialization separate from the type's mathematical domain.
-const MAX_ENUMERATION_NODES: usize = 16_384;
 
 pub struct ValueDomain<'a> {
     pub kind: ValueType<'a>,
     pub size: usize,
     nodes_per_value: usize,
+    /// The limit on the nodes that a checker lists.
+    most: usize,
 }
 
 impl ValueDomain<'_> {
     pub fn indexable(&self) -> bool {
-        self.nodes_per_value <= MAX_ENUMERATION_NODES
+        self.nodes_per_value <= self.most
     }
 
     pub fn enumerable(&self) -> bool {
-        self.size.saturating_mul(self.nodes_per_value) <= MAX_ENUMERATION_NODES
+        self.size.saturating_mul(self.nodes_per_value) <= self.most
+    }
+
+    /// The end of a refusal to list its values.
+    pub fn allowing(&self) -> String {
+        let needed = self.size as u128 * self.nodes_per_value as u128;
+        Limits::allowing(Limit::Values, needed)
     }
 }
 
@@ -161,6 +165,7 @@ impl Model {
             sizes.insert(range.name.as_str(), size);
         }
 
+        let longest = self.limits.get(Limit::Sequence);
         let mut ordered = Vec::new();
         let mut nodes = BTreeMap::new();
         while !types.is_empty() {
@@ -175,10 +180,11 @@ impl Model {
                 })?;
             let ty = types.remove(index);
             match ty {
-                ValueType::Sequence(seq) if !(1..=MAX_SEQUENCE_LENGTH).contains(&seq.max) => {
+                ValueType::Sequence(seq) if !(1..=longest).contains(&seq.max) => {
                     return Err(Error::kind(format!(
-                        "{}: sequence max must be 1..={MAX_SEQUENCE_LENGTH}",
-                        seq.name
+                        "{}: sequence max must be 1..={longest}{}",
+                        seq.name,
+                        Limits::allowing(Limit::Sequence, seq.max.max(1) as u128)
                     )));
                 }
                 ValueType::Variant(v) if v.cases.is_empty() => {
@@ -210,14 +216,16 @@ impl Model {
                 kind: ty,
                 size,
                 nodes_per_value,
+                most: self.limits.get(Limit::Values),
             };
             if let ValueType::Record(record) = ty
                 && !record.refinements.is_empty()
                 && !domain.enumerable()
             {
                 return Err(Error::kind(format!(
-                    "{}: where exceeds the value materialization limit",
-                    record.name
+                    "{}: where exceeds the value materialization limit{}",
+                    record.name,
+                    domain.allowing()
                 )));
             }
             ordered.push(domain);

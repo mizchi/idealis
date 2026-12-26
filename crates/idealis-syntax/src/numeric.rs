@@ -1,6 +1,6 @@
 //! Arithmetic is exact for admitted models. The finite enumeration scope
 //! bounds inputs to operations; intermediate expressions have their own limit.
-use crate::{Arith, Error, Expr, Fold, Formula, Int, Model, Mult, SetOp, Shape};
+use crate::{Arith, Error, Expr, Fold, Formula, Int, Limit, Limits, Model, Mult, SetOp, Shape};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::ops::RangeInclusive;
@@ -112,7 +112,10 @@ struct Held {
 }
 
 /// At most how long a stored sequence is.
-const STORED_LENGTH: i128 = crate::structured::MAX_SEQUENCE_LENGTH as i128;
+fn stored_length(model: &Model) -> i128 {
+    let longest = model.sequences.iter().map(|sequence| sequence.max).max();
+    longest.unwrap_or(0) as i128
+}
 
 /// The smallest range that holds both.
 fn hull(a: Option<Range>, b: Option<Range>) -> Option<Range> {
@@ -215,7 +218,7 @@ impl<'a> Arithmetic<'a> {
         let mut lengths = self.lengths.clone();
         lengths.push((
             name.to_owned(),
-            domain.map_or(STORED_LENGTH, |domain| self.longest(domain)),
+            domain.map_or(stored_length(self.model), |domain| self.longest(domain)),
         ));
         Ok(Self {
             model: self.model,
@@ -711,13 +714,13 @@ impl<'a> Arithmetic<'a> {
                 .iter()
                 .rev()
                 .find_map(|(bound, length)| (bound == name).then_some(*length))
-                .unwrap_or(STORED_LENGTH),
+                .unwrap_or(stored_length(self.model)),
             Expr::Sequence(_, items) => each(items).unwrap_or(0).max(items.len() as i128),
             Expr::Append(seq, item) => (1 + self.longest(seq)).max(self.longest(item)),
             // A fold that is refused is refused where it is checked.
             Expr::Fold(fold) => self
                 .fold(fold)
-                .map_or(STORED_LENGTH, |(_, held)| held.length),
+                .map_or(stored_length(self.model), |(_, held)| held.length),
             Expr::Record(_, fields) => each(fields).unwrap_or(0),
             Expr::Variant(_, Some(inner))
             | Expr::Field(inner, _)
@@ -736,7 +739,7 @@ impl<'a> Arithmetic<'a> {
                 .lengths
                 .iter()
                 .map(|(_, length)| *length)
-                .fold(STORED_LENGTH, i128::max),
+                .fold(stored_length(self.model), i128::max),
         }
     }
 
@@ -861,10 +864,11 @@ impl<'a> Arithmetic<'a> {
             Expr::Fold(fold) => {
                 self.expression(&fold.domain)?;
                 self.expression(&fold.init)?;
-                if self.fold_steps(fold)? > i128::from(crate::syntax::MAX_FOLD_STEPS) {
+                let (steps, most) = (self.fold_steps(fold)?, self.model.limits.get(Limit::Fold));
+                if steps > most as i128 {
                     return Err(Error::kind(format!(
-                        "fold may visit more than {} elements",
-                        crate::syntax::MAX_FOLD_STEPS
+                        "fold may visit more than {most} elements{}",
+                        Limits::allowing(Limit::Fold, steps as u128)
                     )));
                 }
                 let (step, _) = self.fold(fold)?;
@@ -881,10 +885,12 @@ impl<'a> Arithmetic<'a> {
             Expr::Range(low, high) => {
                 self.expression(low)?;
                 self.expression(high)?;
-                if self.range_size(low, high)? > i128::from(crate::syntax::MAX_INT_SCOPE) {
+                let size = self.range_size(low, high)?;
+                let most = self.model.limits.get(Limit::Integers);
+                if size > most as i128 {
                     return Err(Error::kind(format!(
-                        "a range may hold more than {} integers",
-                        crate::syntax::MAX_INT_SCOPE
+                        "a range may hold more than {most} integers{}",
+                        Limits::allowing(Limit::Integers, size as u128)
                     )));
                 }
             }

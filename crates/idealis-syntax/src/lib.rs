@@ -1,9 +1,11 @@
 //! Syntax, source locations and checked models for the Idealis language.
+mod limits;
 mod numeric;
 mod refinement;
 mod structured;
 mod syntax;
 
+pub use limits::{Allowed, LIMITS, Limit, Limits};
 pub use numeric::validate as validate_integer_bounds;
 pub use numeric::{fold_steps, integer_bounds, integer_element_bounds, parameter_element_bounds};
 pub use refinement::{Refinement, RefinementOperand};
@@ -21,8 +23,8 @@ pub use syntax::walk;
 pub use syntax::{
     Action, ActionResult, Arith, AtomName, BOOL, Binder, Check, CheckKind, CheckSelection, Compare,
     Config, DataKind, Expectation, Expr, Extremum, Fairness, FairnessKind, Fold, Formula, INT, Int,
-    IntCompare, MAX_FOLD_STEPS, Model, Mult, NAT, Phase, Quantifier, RangeSort, Record, Relation,
-    Scope, SetOp, Shape, TemporalCheck, TransitionCheck, Until,
+    IntCompare, Model, Mult, NAT, Phase, Quantifier, RangeSort, Record, Relation, Scope, SetOp,
+    Shape, TemporalCheck, TransitionCheck, Until,
 };
 pub use syntax::{
     atoms as atom_count, text_width_warnings, transition_predicate, uninitialized_vars,
@@ -83,7 +85,14 @@ impl std::error::Error for ParseDiagnostic {
 
 /// Parses and checks a model.
 pub fn parse(source: &str) -> Result<Model, Error> {
-    parse_diagnostic(source).map_err(|diagnostic| diagnostic.error)
+    parse_within(source, &Limits::default())
+}
+
+/// Parses and checks a model that keeps to `limits`.
+pub fn parse_within(source: &str, limits: &Limits) -> Result<Model, Error> {
+    syntax::parse(source, false, limits)
+        .map(|located| located.model)
+        .map_err(|diagnostic| diagnostic.error)
 }
 
 /// A model whose declarations and expressions have passed type checking.
@@ -122,7 +131,7 @@ impl std::ops::Deref for CheckedModel {
 
 /// Parses and checks a model, retaining the source location of an error when available.
 pub fn parse_diagnostic(source: &str) -> Result<Model, ParseDiagnostic> {
-    syntax::parse(source, false).map(|located| located.model)
+    syntax::parse(source, false, &Limits::default()).map(|located| located.model)
 }
 
 /// A checked model with source offsets in characters.
@@ -225,11 +234,19 @@ impl UpdateBranch {
 }
 
 pub fn parse_located(source: &str) -> Result<LocatedModel, ParseDiagnostic> {
-    syntax::parse(source, true)
+    syntax::parse(source, true, &Limits::default())
 }
 
 /// Retain locations and the type-checking boundary for a source model.
 pub fn parse_located_checked(source: &str) -> Result<LocatedModel<CheckedModel>, ParseDiagnostic> {
+    parse_located_checked_within(source, &Limits::default())
+}
+
+/// `parse_located_checked` for a model that keeps to `limits`.
+pub fn parse_located_checked_within(
+    source: &str,
+    limits: &Limits,
+) -> Result<LocatedModel<CheckedModel>, ParseDiagnostic> {
     let LocatedModel {
         model,
         model_offset,
@@ -241,7 +258,7 @@ pub fn parse_located_checked(source: &str) -> Result<LocatedModel<CheckedModel>,
         include_writers,
         alternatives,
         guards,
-    } = parse_located(source)?;
+    } = syntax::parse(source, true, limits)?;
     Ok(LocatedModel {
         model: CheckedModel(model),
         model_offset,
@@ -259,14 +276,27 @@ pub fn parse_located_checked(source: &str) -> Result<LocatedModel<CheckedModel>,
 /// The binders of a model as the parser reads them, before type checking
 /// (#227): each with its uses and whether it shadows a declaration.
 pub fn binders(source: &str) -> Result<Vec<Binder>, ParseDiagnostic> {
-    syntax::binders(source)
+    binders_within(source, &Limits::default())
+}
+
+/// `binders` for a model that keeps to `limits`.
+pub fn binders_within(source: &str, limits: &Limits) -> Result<Vec<Binder>, ParseDiagnostic> {
+    syntax::binders(source, limits)
 }
 
 /// The names the checker gives a model's own declarations that the source
 /// does not write (#227): `Enum_member` for a member shared by several
 /// enums. A name chosen for a renamed binder must avoid them.
 pub fn internal_names(source: &str) -> Result<std::collections::BTreeSet<String>, ParseDiagnostic> {
-    syntax::internal_names(source)
+    internal_names_within(source, &Limits::default())
+}
+
+/// `internal_names` for a model that keeps to `limits`.
+pub fn internal_names_within(
+    source: &str,
+    limits: &Limits,
+) -> Result<std::collections::BTreeSet<String>, ParseDiagnostic> {
+    syntax::internal_names(source, limits)
 }
 
 /// Type-checks a syntax tree that did not come from the parser, such as

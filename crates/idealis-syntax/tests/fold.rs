@@ -145,7 +145,7 @@ fn a_sequence_a_fold_makes_longer_counts_in_full() {
         "fold(y: offers, s = offers | append(s, y))",
         "fold(y: offers, r = Bag { items: offers } | Bag { items: append(r.items, y) }).items",
     ] {
-        let source = model(&format!("fold(x: {longer}, n = 1 | n * 1000) > 0")).replace(
+        let source = model(&format!("fold(x: {longer}, n = 1 | n * 10000) > 0")).replace(
             "  var offers",
             "  data Bag = { items: Offers }\n  var offers",
         );
@@ -158,7 +158,7 @@ fn a_sequence_a_fold_makes_longer_counts_in_full() {
             error.message
         );
     }
-    idealis_syntax::parse(&model("fold(x: offers, n = 1 | n * 1000) > 0")).unwrap();
+    idealis_syntax::parse(&model("fold(x: offers, n = 1 | n * 10000) > 0")).unwrap();
 }
 
 #[test]

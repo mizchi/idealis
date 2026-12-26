@@ -1,6 +1,6 @@
 //! The model language (plan 0091): tokens, syntax tree, parser and the
 //! type and form checks every lowering relies on.
-use crate::{Case, Error, ParseDiagnostic, Sequence, Variant};
+use crate::{Case, Error, Limit, Limits, ParseDiagnostic, Sequence, Variant};
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
@@ -810,6 +810,8 @@ pub struct Model {
     /// the name the component writes. Only outputs read it; checking and
     /// evaluation use the lowered name.
     pub written_parameters: BTreeMap<String, BTreeMap<String, String>>,
+    /// How large it may be, and how much of it the checkers write out.
+    pub limits: Limits,
 }
 impl Model {
     /// The name the source writes for `parameter` of the action or
@@ -1397,7 +1399,6 @@ const KEYWORDS: &[&str] = &[
     "in",
     "none",
 ];
-const MAX_SCOPE: usize = 7;
 /// Tokens that start a top-level declaration; a trailing `|` before one of
 /// them (or the end) ends an `enum` or `variant` (plan 0164).
 const DECLARATION_STARTS: &[&str] = &[
@@ -1437,16 +1438,6 @@ const DECLARATION_STARTS: &[&str] = &[
     "config",
 ];
 
-/// The most integers one `scope Int` may hold (plan 0165). The reference
-/// evaluator and the explicit checker materialise the whole range when a
-/// quantifier or a parameter ranges over it, so the parser keeps a bound;
-/// a checker with a smaller universe (rprob packs every atom into 64 bits)
-/// reports the model as unsupported instead of the parser refusing it.
-pub const MAX_INT_SCOPE: i64 = 65_536;
-/// How many elements one `fold` may visit (#386). The checkers unroll it
-/// into one nested evaluation per element.
-pub const MAX_FOLD_STEPS: i64 = 32;
-
 /// Whether the token at `at`, after `eventually`, is the `always` of
 /// `eventually always Name`. `always` is not reserved: before `{`, `(`,
 /// `with` or `expect` it is still the property's name (plan 0166).
@@ -1465,9 +1456,21 @@ fn always_reachable_at(tokens: &[String], at: usize) -> bool {
         && tokens.get(at + 1).is_some_and(|token| token == "reachable")
 }
 
-fn valid_int_scope(low: i64, high: i64) -> bool {
-    high.checked_sub(low)
-        .is_some_and(|width| (0..MAX_INT_SCOPE).contains(&width))
+/// How many integers `low..high` holds.
+fn width(low: i64, high: i64) -> i128 {
+    i128::from(high) - i128::from(low) + 1
+}
+
+/// Why a scope or a range of `width` integers is refused, if it is.
+fn wide(limits: &Limits, width: i128) -> Option<String> {
+    let most = limits.get(Limit::Integers);
+    let needed = u128::try_from(width).unwrap_or(0);
+    (needed > most as u128).then(|| {
+        format!(
+            "{most} integers{}",
+            Limits::allowing(Limit::Integers, needed)
+        )
+    })
 }
 const TRIPLE_QUOTE: &[char] = &['"', '"', '"'];
 // No ordinary token can begin with a newline. Keep block strings distinct
@@ -2156,6 +2159,7 @@ struct Parser {
     /// Character offsets of the line breaks in the source, for the rules
     /// that read layout (#304).
     newlines: Vec<usize>,
+    limits: Limits,
 }
 
 /// A finished reading kept by its start position: the result, where it
@@ -2213,7 +2217,57 @@ struct RawConfig {
 /// checks after it can exhaust the stack.
 const MAX_DEPTH: usize = 64;
 const MAX_CHAIN: usize = 256;
-const MAX_NODES: usize = 4096;
+/// How many times larger a declaration may be once its derives and bindings
+/// are expanded than as written.
+const EXPANSION: usize = 16;
+
+/// The nodes counted in one tree, and the most it may have.
+struct Nodes {
+    used: usize,
+    most: usize,
+}
+
+impl Nodes {
+    fn of(limits: &Limits) -> Self {
+        Self {
+            used: 0,
+            most: limits.get(Limit::Nodes) * EXPANSION,
+        }
+    }
+
+    fn unlimited() -> Self {
+        Self {
+            used: 0,
+            most: usize::MAX,
+        }
+    }
+
+    /// How many nodes an expansion may take.
+    fn budget(limits: &Limits) -> Cell<usize> {
+        Cell::new(Self::of(limits).most)
+    }
+
+    fn spend(&mut self, depth: usize) -> Result<(), Error> {
+        self.used += 1;
+        if self.used > self.most || depth > MAX_DEPTH {
+            return Err(Error::syntax(format!(
+                "the IR exceeds the parser's size limits{}",
+                self.more()
+            )));
+        }
+        Ok(())
+    }
+
+    /// The end of a refusal, where a larger limit may help: none does where
+    /// the tree is too deep.
+    fn more(&self) -> String {
+        if self.used > self.most {
+            Limits::more_than(Limit::Nodes, self.most / EXPANSION)
+        } else {
+            String::new()
+        }
+    }
+}
 impl Parser {
     /// Record the name just read as a binder (#227); its scope opens with
     /// `open_scopes`.
@@ -2533,6 +2587,7 @@ impl Parser {
             shared_members: BTreeMap::new(),
             sig_members: BTreeMap::new(),
             written_parameters: BTreeMap::new(),
+            limits: self.limits.clone(),
         };
         let mut scoped = false;
         // The first binder of the current declaration: earlier ones were
@@ -2643,7 +2698,7 @@ impl Parser {
                     self.expect(",")?;
                     self.expect("max")?;
                     self.expect("=")?;
-                    let max = self.size(crate::structured::MAX_SEQUENCE_LENGTH)?;
+                    let max = self.size(Limit::Sequence)?;
                     model.sequences.push(Sequence { name, element, max });
                 }
                 "variant" => {
@@ -2775,12 +2830,7 @@ impl Parser {
                             // The scope counts the named members, so it can be
                             // no smaller than they are; no valid scope remains
                             // above the cap.
-                            if members.len() > MAX_SCOPE {
-                                return Err(Error::syntax(format!(
-                                    "size {} outside 1..={MAX_SCOPE}",
-                                    members.len()
-                                )));
-                            }
+                            self.sized(members.len() as i64, Limit::Entity)?;
                             if self.peek() == "=" {
                                 return Err(Error::syntax(format!(
                                     "entity {name}: an entity with named members is not a range sort"
@@ -3140,7 +3190,9 @@ impl Parser {
             if scope.steps.is_some() {
                 return Err(Error::syntax("duplicate scope for steps"));
             }
-            scope.steps = Some(self.size(usize::MAX)?);
+            let steps = self.number()?;
+            let steps = usize::try_from(steps).ok().filter(|&steps| steps > 0);
+            scope.steps = Some(steps.ok_or_else(|| Error::syntax("steps must be positive"))?);
         } else if self.peek() == INT {
             self.position += 1;
             self.expect("=")?;
@@ -3148,16 +3200,21 @@ impl Parser {
             self.expect(".")?;
             self.expect(".")?;
             let high = self.signed()?;
-            if !valid_int_scope(low, high) || scope.ints.is_some() {
-                return Err(Error::syntax(format!(
-                    "Int = {low}..{high}: at most one range of at most {MAX_INT_SCOPE} integers"
-                )));
+            let refused = |most| {
+                let reason = format!("Int = {low}..{high}: at most one range of at most {most}");
+                Err(Error::syntax(reason))
+            };
+            if let Some(most) = wide(&self.limits, width(low, high)) {
+                return refused(most);
+            }
+            if low > high || scope.ints.is_some() {
+                return refused(format!("{} integers", self.limits.get(Limit::Integers)));
             }
             scope.ints = Some((low, high));
         } else {
             let sig = self.symbol_name()?;
             self.expect("=")?;
-            let size = self.size(MAX_SCOPE)?;
+            let size = self.size(Limit::Entity)?;
             if scope.sizes.insert(sig.clone(), size).is_some() {
                 return Err(Error::syntax(format!("duplicate scope for {sig}")));
             }
@@ -3390,12 +3447,15 @@ impl Parser {
         self.position += 1;
         Ok(value)
     }
-    fn size(&mut self, maximum: usize) -> Result<usize, Error> {
+    fn size(&mut self, limit: Limit) -> Result<usize, Error> {
+        let at = self.position;
         let value = self.number()?;
-        usize::try_from(value)
-            .ok()
-            .filter(|size| (1..=maximum).contains(size))
-            .ok_or_else(|| Error::syntax(format!("size {value} outside 1..={maximum}")))
+        // The refusal points at the number.
+        self.sized(value, limit).inspect_err(|_| self.position = at)
+    }
+
+    fn sized(&self, value: i64, limit: Limit) -> Result<usize, Error> {
+        within(&self.limits, value, limit).map_err(Error::syntax)
     }
 
     fn refinements(&mut self) -> Result<Vec<crate::Refinement>, Error> {
@@ -3543,7 +3603,9 @@ impl Parser {
     }
 
     fn save_bindings(&mut self, declaration: &str, definitions: Definitions) {
-        if let Some(definitions) = local_definitions(definitions, MAX_NODES - self.nodes) {
+        if let Some(definitions) =
+            local_definitions(definitions, self.limits.get(Limit::Nodes) - self.nodes)
+        {
             self.locations
                 .bindings
                 .insert(declaration.to_owned(), definitions);
@@ -3764,7 +3826,7 @@ impl Parser {
                         LocalDefinitions {
                             definitions,
                             offsets,
-                            remaining: MAX_NODES - self.nodes,
+                            remaining: self.limits.get(Limit::Nodes) - self.nodes,
                         },
                     );
                 }
@@ -3963,7 +4025,7 @@ impl Parser {
             branches,
             primed: Vec::new(),
             rows: BTreeSet::new(),
-            remaining: MAX_NODES - self.nodes,
+            remaining: self.limits.get(Limit::Nodes) - self.nodes,
             offset,
         })
     }
@@ -4579,9 +4641,11 @@ impl Parser {
 
     fn charge_nodes(&mut self, count: usize) -> Result<(), Error> {
         self.nodes += count;
-        if self.nodes > MAX_NODES {
+        let most = self.limits.get(Limit::Nodes);
+        if self.nodes > most {
             return Err(Error::syntax(format!(
-                "a declaration with more than {MAX_NODES} nodes"
+                "a declaration with more than {most} nodes{}",
+                self.limits.allowing_more(Limit::Nodes)
             )));
         }
         Ok(())
@@ -5826,13 +5890,14 @@ enum BindingSite {
 }
 
 impl BindingSite {
-    fn expansion_limit(self) -> &'static str {
-        match self {
+    fn expansion_limit(self, limits: &Limits) -> Error {
+        let reason = match self {
             Self::Update => "expanded update bindings exceed the declaration size limit",
             Self::Guard => "expanded guard bindings exceed the declaration size limit",
             Self::Transition => "expanded transition bindings exceed the declaration size limit",
             Self::Derivation | Self::Argument => "expanded derivations exceed the model size limit",
-        }
+        };
+        Error::syntax(format!("{reason}{}", limits.allowing_more(Limit::Nodes)))
     }
 }
 
@@ -6190,7 +6255,7 @@ impl Checker<'_> {
                     }
                 }
             }
-            let nodes = binding_value_nodes(argument, "derivation")?;
+            let nodes = binding_value_nodes(argument, &self.model.limits, "derivation")?;
             values.insert(
                 param.name.clone(),
                 BindingValue {
@@ -6203,7 +6268,7 @@ impl Checker<'_> {
             remaining
                 .get()
                 .checked_sub(operator.nodes)
-                .ok_or_else(|| Error::syntax(BindingSite::Derivation.expansion_limit()))?,
+                .ok_or_else(|| BindingSite::Derivation.expansion_limit(&self.model.limits))?,
         );
         // The body's own binders get other names where the caller's scope
         // holds theirs, so none captures a name an argument reads (#394).
@@ -6223,7 +6288,7 @@ impl Checker<'_> {
         for (name, value) in &operator.bindings {
             let mut expression = value.clone();
             scoped(self, &values, remaining).expression(&mut expression, bound, vars)?;
-            let nodes = binding_value_nodes(&expression, "derivation")?;
+            let nodes = binding_value_nodes(&expression, &self.model.limits, "derivation")?;
             values.insert(name.clone(), BindingValue { expression, nodes });
         }
         let mut body = operator.body.clone();
@@ -6306,7 +6371,8 @@ impl Checker<'_> {
     /// Whether an expression reads a name a transition's `let` binds.
     fn reads_transition_binding(&self, expression: &Expr) -> bool {
         let mut names = BTreeSet::new();
-        inspect_expression(expression, &mut 0, 0, &mut names).is_ok()
+        let mut nodes = Nodes::of(&self.model.limits);
+        inspect_expression(expression, &mut nodes, 0, &mut names).is_ok()
             && names
                 .iter()
                 .any(|name| matches!(self.binding(name), Some((_, _, BindingSite::Transition))))
@@ -6390,7 +6456,7 @@ impl Checker<'_> {
                     BindingSite::Derivation => "derivation",
                     _ => "update expression",
                 };
-                let nodes = binding_value_nodes(&expression, context)?;
+                let nodes = binding_value_nodes(&expression, &self.model.limits, context)?;
                 crate::numeric::validate_binding(self.model, &expression)?;
                 locals.insert(name, BindingValue { expression, nodes });
             }
@@ -6409,7 +6475,7 @@ impl Checker<'_> {
         results: &BTreeMap<String, BindingValue>,
         current: &Cell<Option<usize>>,
     ) -> Result<(), Error> {
-        let expansions = Cell::new(MAX_NODES * 16);
+        let expansions = Nodes::budget(&self.model.limits);
         let checker = Checker {
             result_bindings: (!results.is_empty()).then_some((results, &expansions)),
             ..self.clone()
@@ -6428,9 +6494,7 @@ impl Checker<'_> {
         }
         .formula(formula, bound, true)?;
         if !locals.is_empty() || !results.is_empty() {
-            inspect_formula(formula, &mut 0, 0, &mut BTreeSet::new()).map_err(|_| {
-                Error::syntax("expanded transition formula exceeds the parser's size limits")
-            })?;
+            fits_formula(formula, &self.model.limits, "transition formula")?;
         }
         Ok(())
     }
@@ -6451,7 +6515,7 @@ impl Checker<'_> {
         // One behavior is named, so one result.
         let (name, value) = results.first_key_value()?;
         let marked = walk::marked(&value.expression);
-        let Ok(nodes) = binding_value_nodes(&marked, "return value") else {
+        let Ok(nodes) = binding_value_nodes(&marked, &self.model.limits, "return value") else {
             return Some(formula.clone());
         };
         let marked = BindingValue {
@@ -7549,7 +7613,7 @@ impl Checker<'_> {
         else {
             return Vec::new();
         };
-        let mut conditions = includes::conditions(target, include, conditions);
+        let mut conditions = includes::conditions(target, include, conditions, &self.model.limits);
         for condition in &mut conditions {
             // The guards before this one may show what `choose` reads.
             walk::formula_expressions(condition, &mut |expression| {
@@ -7659,7 +7723,7 @@ impl Checker<'_> {
                 })
         })?;
         if self.guard_bindings.is_some() {
-            binding_value_nodes(&result.value, "return value")?;
+            binding_value_nodes(&result.value, &self.model.limits, "return value")?;
         }
         Ok(())
     }
@@ -8574,7 +8638,7 @@ impl Checker<'_> {
                         remaining
                             .get()
                             .checked_sub(value.nodes)
-                            .ok_or_else(|| Error::syntax(site.expansion_limit()))?,
+                            .ok_or_else(|| site.expansion_limit(&self.model.limits))?,
                     );
                     *expression = value.expression.clone();
                     // Resolve the expanded expression in the same scope as the wire IR.
@@ -8958,8 +9022,8 @@ impl Checker<'_> {
             self.fresh(name, bound)?;
         }
         let payload = Expr::Payload(Box::new(subject.clone()), case.clone());
-        let nodes = binding_value_nodes(&payload, "match")?;
-        let own = Cell::new(MAX_NODES * 16);
+        let nodes = binding_value_nodes(&payload, &self.model.limits, "match")?;
+        let own = Nodes::budget(&self.model.limits);
         let (mut values, remaining, site) = match self.local_bindings {
             // Without bindings there is no budget either.
             Some(((values, _), site)) if values.is_empty() => (BTreeMap::new(), &own, site),
@@ -9874,7 +9938,11 @@ fn unbrace(
 }
 
 /// Read the model of `source` without checking it.
-fn read_model(source: &str, track_locations: bool) -> Result<(Parser, Model), ParseDiagnostic> {
+fn read_model(
+    source: &str,
+    track_locations: bool,
+    limits: &Limits,
+) -> Result<(Parser, Model), ParseDiagnostic> {
     if source.len() > 1 << 20 {
         return Err(ParseDiagnostic {
             error: Error::syntax("source exceeds 1 MiB"),
@@ -9911,6 +9979,7 @@ fn read_model(source: &str, track_locations: bool) -> Result<(Parser, Model), Pa
             .filter(|(_, c)| *c == '\n')
             .map(|(at, _)| at)
             .collect(),
+        limits: limits.clone(),
     };
     // A record literal may name a record declared later in the text, such
     // as one from a file that the composition places after its importer
@@ -9941,8 +10010,11 @@ fn read_model(source: &str, track_locations: bool) -> Result<(Parser, Model), Pa
 
 /// The internal names `shared_members` gives the members shared by
 /// several enums of `source` (#227).
-pub(crate) fn internal_names(source: &str) -> Result<BTreeSet<String>, ParseDiagnostic> {
-    let (_, model) = read_model(source, false)?;
+pub(crate) fn internal_names(
+    source: &str,
+    limits: &Limits,
+) -> Result<BTreeSet<String>, ParseDiagnostic> {
+    let (_, model) = read_model(source, false, limits)?;
     Ok(shared_member_names(&model))
 }
 
@@ -9973,8 +10045,8 @@ fn shared_member_name(enumeration: &str, member: &str) -> String {
 
 /// The binders of `source` as the parser reads them (#227), before type
 /// checking: a binder that shadows a declaration is reported, not refused.
-pub(crate) fn binders(source: &str) -> Result<Vec<Binder>, ParseDiagnostic> {
-    let (parser, model) = read_model(source, false)?;
+pub(crate) fn binders(source: &str, limits: &Limits) -> Result<Vec<Binder>, ParseDiagnostic> {
+    let (parser, model) = read_model(source, false, limits)?;
     let locations = &parser.locations;
     let mut declared: BTreeSet<&str> = [INT, NAT, BOOL].into_iter().collect();
     declared.extend(
@@ -10116,8 +10188,9 @@ pub(crate) fn binders(source: &str) -> Result<Vec<Binder>, ParseDiagnostic> {
 pub(crate) fn parse(
     source: &str,
     track_locations: bool,
+    limits: &Limits,
 ) -> Result<crate::LocatedModel, ParseDiagnostic> {
-    let (mut parser, mut model) = read_model(source, track_locations)?;
+    let (mut parser, mut model) = read_model(source, track_locations, limits)?;
     if parser.uses_bool {
         model
             .enums
@@ -10295,7 +10368,8 @@ fn prepare_configs(
         let mut members: BTreeMap<String, (usize, BTreeMap<String, Expr>)> = BTreeMap::new();
         for (formula, at) in config.pins {
             let mut written = BTreeSet::new();
-            inspect_formula(&formula, &mut 0, 0, &mut written).map_err(|error| (error, at))?;
+            inspect_formula(&formula, &mut Nodes::of(&model.limits), 0, &mut written)
+                .map_err(|error| (error, at))?;
             if let Some(internal) = internal_names.iter().find(|name| written.contains(*name)) {
                 return Err(fail(at, format!("unknown name {internal}")));
             }
@@ -10772,6 +10846,7 @@ pub fn transition_predicate(
         peak: 0,
         formulas: BTreeMap::new(),
         expressions: BTreeMap::new(),
+        limits: model.limits.clone(),
         records: model
             .records
             .iter()
@@ -10822,7 +10897,7 @@ pub fn transition_predicate(
         )
         .chain([INT, NAT])
         .collect();
-    let remaining = Cell::new(MAX_NODES * 16);
+    let remaining = Nodes::budget(&model.limits);
     let derived = model
         .derivations
         .iter()
@@ -10830,18 +10905,23 @@ pub fn transition_predicate(
             Ok((
                 name.clone(),
                 BindingValue {
-                    nodes: binding_value_nodes(expression, "derivation")?,
+                    nodes: binding_value_nodes(expression, &model.limits, "derivation")?,
                     expression: expression.clone(),
                 },
             ))
         })
         .collect::<Result<BTreeMap<_, _>, Error>>()?;
     let bound: Bound = action.params.iter().cloned().collect();
-    let expansions = Cell::new(MAX_NODES * 16);
+    let expansions = Nodes::budget(&model.limits);
     let results = action
         .result
         .iter()
-        .map(|result| Ok((result.name.clone(), result_binding(&result.value)?)))
+        .map(|result| {
+            Ok((
+                result.name.clone(),
+                result_binding(&result.value, &model.limits)?,
+            ))
+        })
         .collect::<Result<BTreeMap<_, _>, Error>>()?;
     let mut checker = Checker {
         model,
@@ -10876,23 +10956,18 @@ pub fn transition_predicate(
     checker.singletons = guards.singletons;
     checker.result_bindings = Some((&results, &expansions));
     checker.formula(&mut formula, &bound, true)?;
-    inspect_formula(&formula, &mut 0, 0, &mut BTreeSet::new()).map_err(|_| {
-        Error::syntax("expanded observation predicate exceeds the parser's size limits")
-    })?;
+    fits_formula(&formula, &model.limits, "observation predicate")?;
     crate::numeric::validate_predicate(model, &formula)?;
     Ok(formula)
 }
 
 fn inspect_expression(
     e: &Expr,
-    nodes: &mut usize,
+    nodes: &mut Nodes,
     depth: usize,
     names: &mut BTreeSet<String>,
 ) -> Result<(), Error> {
-    *nodes += 1;
-    if *nodes > MAX_NODES * 16 || depth > MAX_DEPTH {
-        return Err(Error::syntax("the IR exceeds the parser's size limits"));
-    }
+    nodes.spend(depth)?;
     match e {
         Expr::Name(name) => {
             names.insert(name.clone());
@@ -11001,15 +11076,12 @@ fn inspect_expression(
 }
 fn inspect_formula(
     f: &Formula,
-    nodes: &mut usize,
+    nodes: &mut Nodes,
     depth: usize,
     names: &mut BTreeSet<String>,
 ) -> Result<(), Error> {
-    *nodes += 1;
-    if *nodes > MAX_NODES * 16 || depth > MAX_DEPTH {
-        return Err(Error::syntax("the IR exceeds the parser's size limits"));
-    }
-    let int = |i: &Int, nodes: &mut usize, names: &mut BTreeSet<String>| match i {
+    nodes.spend(depth)?;
+    let int = |i: &Int, nodes: &mut Nodes, names: &mut BTreeSet<String>| match i {
         Int::Count(e) | Int::Value(e) | Int::LocatedValue(e, _) => {
             inspect_expression(e, nodes, depth + 1, names)
         }
@@ -11055,7 +11127,7 @@ fn inspect_formula(
 
 fn inspect_tree(model: &Model) -> Result<BTreeSet<String>, Error> {
     let mut names = BTreeSet::new();
-    let mut nodes = 0usize;
+    let mut nodes = Nodes::of(&model.limits);
     for relation in &model.relations {
         match &relation.shape {
             Shape::Unary { sig, .. } => names.insert(sig.clone()),
@@ -11090,7 +11162,7 @@ fn inspect_tree(model: &Model) -> Result<BTreeSet<String>, Error> {
         inspect_formula(f, &mut nodes, 0, &mut names)?;
     }
     // The same formulas once more, with a result by name (#402).
-    let mut named = 0;
+    let mut named = Nodes::of(&model.limits);
     for f in model.transitions.iter().filter_map(|c| c.named.as_ref()) {
         inspect_formula(f, &mut named, 0, &mut BTreeSet::new())?;
     }
@@ -11130,7 +11202,7 @@ fn inspect_tree(model: &Model) -> Result<BTreeSet<String>, Error> {
 /// CLI warns. A model too large to inspect lists none.
 pub fn uninitialized_vars(model: &Model) -> Vec<String> {
     let mut names = BTreeSet::new();
-    let mut nodes = 0;
+    let mut nodes = Nodes::of(&model.limits);
     for formula in &model.init {
         if inspect_formula(formula, &mut nodes, 0, &mut names).is_err() {
             return Vec::new();
@@ -11146,7 +11218,7 @@ pub fn uninitialized_vars(model: &Model) -> Vec<String> {
 
 pub(crate) fn may_read_names(formula: &Formula, candidates: &BTreeSet<&str>) -> bool {
     let mut names = BTreeSet::new();
-    inspect_formula(formula, &mut 0, 0, &mut names).is_err()
+    inspect_formula(formula, &mut Nodes::unlimited(), 0, &mut names).is_err()
         || names.iter().any(|name| candidates.contains(name.as_str()))
 }
 
@@ -11179,18 +11251,18 @@ pub(crate) fn validate(mut model: Model) -> Result<Model, Error> {
         return Err(Error::syntax("steps must be positive"));
     }
     for (name, &size) in &model.scope.sizes {
-        if !(1..=MAX_SCOPE).contains(&size) {
+        within(&model.limits, size as i64, Limit::Entity)
+            .map_err(|reason| Error::syntax(format!("{name}: {reason}")))?;
+    }
+    if let Some((low, high)) = model.scope.ints {
+        if let Some(most) = wide(&model.limits, width(low, high)) {
             return Err(Error::syntax(format!(
-                "{name}: size {size} outside 1..={MAX_SCOPE}"
+                "Int = {low}..{high}: at most {most}"
             )));
         }
-    }
-    if let Some((low, high)) = model.scope.ints
-        && !valid_int_scope(low, high)
-    {
-        return Err(Error::syntax(format!(
-            "Int = {low}..{high}: at most {MAX_INT_SCOPE} consecutive integers"
-        )));
+        if low > high {
+            return Err(Error::syntax(format!("Int = {low}..{high}: no integers")));
+        }
     }
     check(&mut model, false, &mut Locations::default(), None)?;
     check_range_ends(&model).map_err(|(_, error)| error)?;
@@ -11199,6 +11271,19 @@ pub(crate) fn validate(mut model: Model) -> Result<Model, Error> {
         .map_err(|unpinned| unpinned_without_configs(&unpinned))?;
     crate::numeric::validate_divisors(&model).map_err(|(_, error)| error)?;
     Ok(model)
+}
+
+/// A size that keeps to its limit.
+fn within(limits: &Limits, value: i64, limit: Limit) -> Result<usize, String> {
+    let most = limits.get(limit);
+    match usize::try_from(value) {
+        Ok(size) if (1..=most).contains(&size) => Ok(size),
+        Ok(size) if size > most => Err(format!(
+            "size {value} outside 1..={most}{}",
+            Limits::allowing(limit, size as u128)
+        )),
+        _ => Err(format!("size {value} outside 1..={most}")),
+    }
 }
 
 /// Every range sort of a model that is checked as it is, without configs,
@@ -11212,9 +11297,9 @@ fn check_range_ends(model: &Model) -> Result<(), (&str, Error)> {
                 range.name
             ));
         };
-        if i128::from(high) - i128::from(low) >= i128::from(MAX_INT_SCOPE) {
+        if let Some(most) = wide(&model.limits, width(low, high)) {
             return fail(format!(
-                "entity {} = {low}..{high}: at most {MAX_INT_SCOPE} consecutive integers",
+                "entity {} = {low}..{high}: at most {most}",
                 range.name
             ));
         }
@@ -11230,20 +11315,29 @@ fn undeclared_result(behavior: &str) -> Error {
 
 /// Checks a guard or `when` condition after its guard bindings were
 /// substituted (#282) against the parser's size limits.
-fn guard_nodes(formula: &Formula) -> Result<(), Error> {
-    inspect_formula(formula, &mut 0, 0, &mut BTreeSet::new())
-        .map(|_| ())
-        .map_err(|_| Error::syntax("expanded guard expression exceeds the parser's size limits"))
+fn guard_nodes(formula: &Formula, limits: &Limits) -> Result<(), Error> {
+    fits_formula(formula, limits, "guard expression")
 }
 
-fn binding_value_nodes(expression: &Expr, context: &str) -> Result<usize, Error> {
-    let mut nodes = 0;
-    inspect_expression(expression, &mut nodes, 0, &mut BTreeSet::new()).map_err(|_| {
-        Error::syntax(format!(
-            "expanded {context} exceeds the parser's size limits"
-        ))
-    })?;
-    Ok(nodes)
+/// Checks the size of a formula whose names are expanded.
+fn fits_formula(formula: &Formula, limits: &Limits, context: &str) -> Result<(), Error> {
+    let mut nodes = Nodes::of(limits);
+    inspect_formula(formula, &mut nodes, 0, &mut BTreeSet::new())
+        .map_err(|_| too_large(&nodes, context))
+}
+
+fn binding_value_nodes(expression: &Expr, limits: &Limits, context: &str) -> Result<usize, Error> {
+    let mut nodes = Nodes::of(limits);
+    inspect_expression(expression, &mut nodes, 0, &mut BTreeSet::new())
+        .map_err(|_| too_large(&nodes, context))?;
+    Ok(nodes.used)
+}
+
+fn too_large(nodes: &Nodes, context: &str) -> Error {
+    Error::syntax(format!(
+        "expanded {context} exceeds the parser's size limits{}",
+        nodes.more()
+    ))
 }
 
 fn check(
@@ -11620,7 +11714,7 @@ fn check_in(
     // The model with the sorts of the parameter domains resolved (#321),
     // declared before the checker that reads it.
     let resolved: Model;
-    let remaining = Cell::new(MAX_NODES * 16);
+    let remaining = Nodes::budget(&model.limits);
     let mut derived = BTreeMap::new();
     let mut checker = Checker {
         model,
@@ -11731,9 +11825,9 @@ fn check_in(
                 ..declared.clone()
             }
             .expression(&mut expression.clone(), &bound, true)?;
-            let mut nodes = binding_value_nodes(&expression, "derivation")?;
+            let mut nodes = binding_value_nodes(&expression, &model.limits, "derivation")?;
             for (_, value) in &written {
-                nodes += binding_value_nodes(value, "derivation")?;
+                nodes += binding_value_nodes(value, &model.limits, "derivation")?;
             }
             callable.insert(
                 name,
@@ -11759,7 +11853,7 @@ fn check_in(
             ..scoped.clone()
         }
         .expression(&mut expression, &none, true)?;
-        let nodes = binding_value_nodes(&expression, "derivation")?;
+        let nodes = binding_value_nodes(&expression, &model.limits, "derivation")?;
         crate::numeric::validate_binding(model, &expression)?;
         target.derivations.push((name.clone(), expression.clone()));
         derived.insert(name, BindingValue { expression, nodes });
@@ -12027,7 +12121,7 @@ fn check_in(
             }
             checker.guard(guard, &bound, true)?;
             if !guard_locals.is_empty() {
-                guard_nodes(guard)?;
+                guard_nodes(guard, &model.limits)?;
             }
             showing(guard, &mut shown);
         }
@@ -12061,7 +12155,7 @@ fn check_in(
             for condition in &mut alternative.condition {
                 checker.guard(condition, &bound, true)?;
                 if !guard_locals.is_empty() {
-                    guard_nodes(condition)?;
+                    guard_nodes(condition, &model.limits)?;
                 }
                 showing(condition, &mut shown);
             }
@@ -12181,6 +12275,7 @@ fn check_in(
         &mut target.actions,
         &locations.includes,
         &mut locations.alternatives,
+        &target.limits,
     )
     .map_err(|(error, offset)| {
         locations.current.set(offset.or(locations.current.get()));
@@ -12244,7 +12339,7 @@ fn check_in(
             };
             let mut results = BTreeMap::new();
             if let Some((name, value)) = result.filter(|_| read) {
-                results.insert(name.clone(), result_binding(value)?);
+                results.insert(name.clone(), result_binding(value, &model.limits)?);
             }
             let formula = &mut check.formulas[0];
             let written =
@@ -12280,7 +12375,7 @@ fn check_in(
             };
             let mut results = BTreeMap::new();
             if let Some((name, value)) = result.filter(|_| several) {
-                results.insert(name.clone(), result_binding(value)?);
+                results.insert(name.clone(), result_binding(value, &model.limits)?);
             }
             let written = source.then(|| formula.clone());
             checker.transition_formula(
@@ -12363,7 +12458,7 @@ fn results_in_place(
                 if read.is_empty() {
                     continue;
                 }
-                binding_value_nodes(&value, "update expression")
+                binding_value_nodes(&value, &checker.model.limits, "update expression")
                     .and_then(|_| {
                         let relation = checker.model.relation(var).expect("a checked assignment");
                         let expected = Checker::shape(&relation.shape);
@@ -12576,10 +12671,10 @@ impl Guarded<'_> {
                 )));
             }
         }
-        includes::put_assigned(written)?;
+        includes::put_assigned(written, Nodes::of(&model.limits))?;
         if !locals.is_empty() || !self.locals.is_empty() {
             for (_, value) in &written.assignments {
-                binding_value_nodes(value, "update expression")?;
+                binding_value_nodes(value, &model.limits, "update expression")?;
             }
         }
         // The relations assigned in several parts, all of them rows.
@@ -12618,7 +12713,7 @@ impl Guarded<'_> {
             }
         }
         for (var, combined) in combined {
-            binding_value_nodes(&combined.value, "update expression")?;
+            binding_value_nodes(&combined.value, &model.limits, "update expression")?;
             let mut values = Some(combined.value);
             written.assignments.retain_mut(|(other, value)| {
                 if *other != var {
@@ -12737,9 +12832,9 @@ fn own_returns<'a>(
 
 /// A result as a transition reads it (#400): its value reads the state before
 /// the step, and `x'` in it is the transition's `after(x)`.
-fn result_binding(value: &Expr) -> Result<BindingValue, Error> {
+fn result_binding(value: &Expr, limits: &Limits) -> Result<BindingValue, Error> {
     Ok(BindingValue {
-        nodes: binding_value_nodes(value, "return value")?,
+        nodes: binding_value_nodes(value, limits, "return value")?,
         expression: value.clone(),
     })
 }

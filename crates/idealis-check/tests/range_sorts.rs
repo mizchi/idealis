@@ -403,7 +403,7 @@ fn range_sorts_report_their_errors() {
         (
             "large",
             "model M {\n  entity S = 1..70000\n  scope Int = 0..3\n}\n",
-            "at most 65536 consecutive integers",
+            "at most 65536 integers",
         ),
         (
             // A key written as a number has a row to read (#433).

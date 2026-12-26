@@ -1212,8 +1212,20 @@ fn rust_driver(model: &Model, config: Option<&str>, configs: &[&str], out: &mut 
         rust_ident(&model.name),
     ));
     let trait_name = rust_ident(&model.name);
-    let parse =
-        "    let model = idealis_model::parse(MODEL).expect(\"the generated model parses\");";
+    let limits = match model.limits.changed() {
+        changed if changed.is_empty() => String::new(),
+        changed => format!(
+            "    let mut limits = idealis_model::Limits::default();\n    limits.read({changed:?}).expect(\"the limits the model was read with\");\n"
+        ),
+    };
+    let read = if limits.is_empty() {
+        "parse(MODEL)"
+    } else {
+        "parse_within(MODEL, &limits)"
+    };
+    let parse = format!(
+        "{limits}    let model = idealis_model::{read}.expect(\"the generated model parses\");"
+    );
     let check = "    idealis_check::conform::conform(&model, &mut Driver::<I>(None), budget)";
     let written = written_parameters(model);
     if configs.is_empty() {

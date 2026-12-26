@@ -176,10 +176,10 @@ fn a_large_set_without_a_first_value_is_refused() {
         expected
     };
     let hand = "hand has 21 possible tuples, more than 20, and init does not give its value: \
-                write init { hand = … }";
+                write init { hand = … }; --limit pairs=21 allows it";
     assert_eq!(refused(21, "no rare", "#hand = 2").as_deref(), Some(hand));
     let rare = "rare has 21 possible tuples, more than 20, and fact does not give its value: \
-                write fact { rare = … }";
+                write fact { rare = … }; --limit pairs=21 allows it";
     assert_eq!(refused(21, "#rare = 2", "no hand").as_deref(), Some(rare));
     assert_eq!(refused(20, "no rare", "#hand = 2"), None);
 }

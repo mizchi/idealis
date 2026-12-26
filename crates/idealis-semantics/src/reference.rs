@@ -21,7 +21,7 @@ use idealis_syntax::{
     Check, CheckKind, Compare, Expr, Formula, Int, IntCompare, Model, Mult, Quantifier, SetOp,
     Shape,
 };
-use idealis_syntax::{ValueDomain, ValueType};
+use idealis_syntax::{Limit, Limits, ValueDomain, ValueType};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::OnceLock;
@@ -89,10 +89,6 @@ fn reached_from(roots: impl Iterator<Item = Atom>, edges: &Value) -> BTreeSet<At
     reached
 }
 
-/// A domain larger than this many tuples is not enumerated: its subsets
-/// alone would exhaust any budget.
-const MAX_DOMAIN: usize = 20;
-
 struct StructuredSort<'a> {
     domain: ValueDomain<'a>,
     atoms: OnceLock<Vec<Atom>>,
@@ -100,6 +96,8 @@ struct StructuredSort<'a> {
 
 enum Candidates<'a> {
     Ready(Vec<Value>),
+    /// Every subset of the tuples: too many to keep at once.
+    Subsets(Vec<Tuple>),
     Singleton {
         sort: &'a str,
         size: usize,
@@ -111,6 +109,7 @@ impl Candidates<'_> {
     fn len(&self) -> usize {
         match self {
             Self::Ready(values) => values.len(),
+            Self::Subsets(tuples) => 1 << tuples.len(),
             Self::Singleton { size, optional, .. } => size.saturating_add(usize::from(*optional)),
         }
     }
@@ -118,12 +117,21 @@ impl Candidates<'_> {
     fn at(&self, index: usize, universe: &Universe<'_>) -> Value {
         match self {
             Self::Ready(values) => values[index].clone(),
+            Self::Subsets(tuples) => subset(tuples, index),
             Self::Singleton { optional: true, .. } if index == 0 => Value::new(),
             Self::Singleton { sort, optional, .. } => {
                 singleton(universe.atom_at(sort, index - usize::from(*optional)))
             }
         }
     }
+}
+
+/// The tuples whose bits are set in `mask`.
+fn subset(tuples: &[Tuple], mask: usize) -> Value {
+    (tuples.iter().enumerate())
+        .filter(|(index, _)| mask & (1 << index) != 0)
+        .map(|(_, tuple)| tuple.clone())
+        .collect()
 }
 
 struct Universe<'a> {
@@ -251,6 +259,18 @@ impl<'a> Universe<'a> {
         self.structured
             .get(sort)
             .is_none_or(|s| s.domain.enumerable())
+    }
+
+    /// Why the values of one of `sorts` are not listed.
+    fn excess(&self, sorts: &[&str]) -> String {
+        let refused = (sorts.iter())
+            .filter_map(|&sort| self.structured.get(sort))
+            .find(|sort| !sort.domain.enumerable());
+        let allowing = refused.map(|sort| sort.domain.allowing());
+        format!(
+            " exceeds the value materialization limit{}",
+            allowing.unwrap_or_default()
+        )
     }
 
     fn can_index(&self, sort: &str) -> bool {
@@ -570,9 +590,12 @@ impl<'a> Universe<'a> {
         })
     }
 
-    /// Whether the values of a relation are too many to enumerate.
+    /// Whether the values of a relation are too many to enumerate. A domain
+    /// of more tuples than the limit is not: its subsets alone would exhaust
+    /// any budget.
     fn too_many(&self, shape: &Shape) -> bool {
-        self.domain_size(shape) > MAX_DOMAIN || !self.shape_enumerable(shape)
+        self.domain_size(shape) > self.model.limits.get(Limit::Pairs)
+            || !self.shape_enumerable(shape)
     }
 
     fn candidates<'s>(
@@ -610,20 +633,17 @@ impl<'a> Universe<'a> {
                 optional: *mult == Mult::Lone,
             });
         }
-        if !self.shape_enumerable(shape) || self.domain_size(shape) > MAX_DOMAIN {
+        if self.too_many(shape) {
             return None;
         }
         let domain = self.domain(shape);
+        let (Shape::Unary { mult, .. } | Shape::Binary { mult, .. }) = shape;
+        if *mult == Mult::Set {
+            return Some(Candidates::Subsets(domain));
+        }
         Some(Candidates::Ready(
-            (0u32..1 << domain.len())
-                .map(|mask| {
-                    domain
-                        .iter()
-                        .enumerate()
-                        .filter(|(index, _)| mask & (1 << index) != 0)
-                        .map(|(_, tuple)| tuple.clone())
-                        .collect::<Value>()
-                })
+            (0..1 << domain.len())
+                .map(|mask| subset(&domain, mask))
                 .filter(|value| self.admits(shape, value))
                 .collect(),
         ))
@@ -1592,11 +1612,6 @@ pub fn enumerable(model: &Model) -> Result<(), String> {
 }
 
 /// The most conditions one evaluation of a formula may test (plan 0165).
-/// Quantifiers range over their whole sort in every state, so nested
-/// quantifiers over a wide integer scope would run for hours; the evaluator
-/// declines such a model and leaves it to a checker with a search budget.
-const MAX_BINDINGS: u128 = 1 << 24;
-
 /// How many atomic conditions one evaluation of `formula` tests: one per
 /// comparison, multiplied by the size of every enclosing quantifier, sum or
 /// selection, and summed over the parts of a connective.
@@ -1705,8 +1720,13 @@ fn binder_size(universe: &Universe<'_>, sort: &str, domain: Option<&Expr>) -> u1
     }
 }
 
-/// The first formula whose quantifiers expand more than [`MAX_BINDINGS`].
+/// The first formula whose quantifiers expand more than the limit.
+///
+/// Quantifiers range over their whole sort in every state, so nested
+/// quantifiers over a wide integer scope would run for hours; the evaluator
+/// declines such a model and leaves it to a checker with a search budget.
 fn large_quantifier(model: &Model, universe: &Universe<'_>) -> Option<(String, u128)> {
+    let most = model.limits.get(Limit::Tests) as u128;
     let mut formulas: Vec<(String, &Formula)> = Vec::new();
     formulas.extend(model.facts.iter().map(|f| ("fact".to_owned(), f)));
     formulas.extend(model.init.iter().map(|f| ("init".to_owned(), f)));
@@ -1735,7 +1755,7 @@ fn large_quantifier(model: &Model, universe: &Universe<'_>) -> Option<(String, u
     }
     let from_formulas = formulas.into_iter().find_map(|(name, formula)| {
         let bindings = formula_bindings(universe, formula);
-        (bindings > MAX_BINDINGS).then_some((name, bindings))
+        (bindings > most).then_some((name, bindings))
     });
     from_formulas.or_else(|| {
         model.actions.iter().find_map(|action| {
@@ -1743,7 +1763,7 @@ fn large_quantifier(model: &Model, universe: &Universe<'_>) -> Option<(String, u
             let returned = action.result.iter().map(|result| &result.value);
             assigned.chain(returned).find_map(|value| {
                 let bindings = expression_bindings(universe, value);
-                (bindings > MAX_BINDINGS).then(|| (format!("action {}", action.name), bindings))
+                (bindings > most).then(|| (format!("action {}", action.name), bindings))
             })
         })
     })
@@ -1756,12 +1776,15 @@ fn check_enumerable(
 ) -> Result<(), String> {
     if let Some((action, sort)) = universe.large_parameter(collect_initial) {
         return Err(format!(
-            "action {action}: {sort} exceeds the value materialization limit"
+            "action {action}: {sort}{}",
+            universe.excess(&[sort])
         ));
     }
     if let Some((name, bindings)) = large_quantifier(model, universe) {
         return Err(format!(
-            "{name}: quantifiers test {bindings} conditions per evaluation, more than {MAX_BINDINGS}"
+            "{name}: quantifiers test {bindings} conditions per evaluation, more than {}{}",
+            model.limits.get(Limit::Tests),
+            Limits::allowing(Limit::Tests, bindings)
         ));
     }
     let fixed = crate::initial::fixed_initial_values(model);
@@ -1781,22 +1804,20 @@ fn check_enumerable(
             && model.is_value(sig)
         {
             if !universe.can_index(sig) || collect_initial && !universe.can_enumerate(sig) {
-                return Err(format!(
-                    "{} exceeds the value materialization limit",
-                    relation.name
-                ));
+                return Err(format!("{}{}", relation.name, universe.excess(&[sig])));
             }
             continue;
         }
         if !universe.shape_enumerable(&relation.shape) {
-            return Err(format!(
-                "{} exceeds the value materialization limit",
-                relation.name
-            ));
+            let sorts: Vec<&str> = match &relation.shape {
+                Shape::Unary { sig, .. } => vec![sig],
+                Shape::Binary { from, to, .. } => vec![from, to],
+            };
+            return Err(format!("{}{}", relation.name, universe.excess(&sorts)));
         }
         let size = universe.domain_size(&relation.shape);
-        if size > MAX_DOMAIN {
-            return Err(crate::lacks_first_value(relation, size, MAX_DOMAIN));
+        if size > model.limits.get(Limit::Pairs) {
+            return Err(crate::lacks_first_value(model, relation, size));
         }
     }
     // A parameter whose domain may leave the integer scope is refused
@@ -1907,12 +1928,16 @@ fn instance_count(
     let count = universe
         .argument_count(params)
         .filter(|&count| count <= limit)
-        .ok_or_else(|| format!("action {} exceeds the {limit} instance limit", action.name))?;
+        .ok_or_else(|| {
+            format!(
+                "action {} exceeds the {limit} instance limit{}",
+                action.name,
+                Limits::more_than(Limit::Instances, limit)
+            )
+        })?;
     if count != 0 && params.iter().any(|(_, sort)| !universe.can_index(sort)) {
-        return Err(format!(
-            "action {} exceeds the value materialization limit",
-            action.name
-        ));
+        let sorts: Vec<&str> = params.iter().map(|(_, sort)| sort.as_str()).collect();
+        return Err(format!("action {}{}", action.name, universe.excess(&sorts)));
     }
     Ok(count)
 }

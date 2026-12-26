@@ -15,7 +15,7 @@
 | `rprob`     | 空でないと示されていない集合からの `choose`、宇宙の原子が上限（64）を超える、`scope Int` の外の整数を含みうる集合の `max`・`min` | `choose-may-be-empty`、`size`、`extremum` |
 
 - `explicit` は構文の上で拒否するものがなく、拒否は大きさだけです。核のすべての問いに、時相の性質も含めて答えます。
-- `reference` は時相の性質のほか、最初の値を `init`・`fact` が決めない関係の候補が20組を超えるモデルを拒否します。値を1つずつ試すためで、`examples/` と `fixtures/` にこの例はありません。
+- `reference` は時相の性質のほか、最初の値を `init`・`fact` が決めない関係の候補が20組（`--limit pairs` で24まで）を超えるモデルを拒否します。値を1つずつ試すためで、`examples/` と `fixtures/` にこの例はありません。
 - `rprob` は時相の性質と `always reachable` にも答えます。`set`・`some` の関係の最初の値が決まらないときの上限は、`reference` と同じです。
 
 ### 範囲の外の整数を含みうる引数の範囲
