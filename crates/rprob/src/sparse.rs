@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 
 /// Unary values use the ordinary atom masks. A binary bit identifies one
 /// ordered pair everywhere in the model, independent of its declared shape.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Tuples {
     ids: BTreeMap<(u64, u64), u64>,
     pairs: Vec<(u64, u64)>,

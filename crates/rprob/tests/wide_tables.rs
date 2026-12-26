@@ -412,14 +412,10 @@ fn what_needs_a_bit_for_each_pair_is_refused_by_name() {
         refusal("var road: City -> set City", "#road < 10"),
         Some(format!("road: {pairs}"))
     );
-    let whole = "road is read as a whole relation where rprob needs a bit for each pair of a \
-                 key and a value, and the pairs outnumber the 64 bits of a word";
     let table = "var road: City -> lone City";
-    assert_eq!(
-        refusal(table, "A not in A.closure(road)"),
-        Some(whole.to_owned())
-    );
-    assert_eq!(refusal(table, "A.road != A"), None);
+    for claim in ["A.road != A", "A not in A.closure(road)"] {
+        assert_eq!(refusal(table, claim), None, "{claim}");
+    }
 }
 
 /// A crowded table does not keep a small relation from its pairs.

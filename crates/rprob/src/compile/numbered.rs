@@ -166,6 +166,7 @@ impl<'m> Compiler<'m> {
         number(idealis_syntax::NAT, low.max(0), high, false);
         let with_atoms = sorts_with_atoms(model);
         let mut atoms: Option<(i64, i64)> = None;
+        let mut others = Vec::new();
         for range in &model.ranges {
             let (first, last) = model
                 .range_bounds(&range.name)
@@ -177,11 +178,18 @@ impl<'m> Compiler<'m> {
                 )));
             }
             if !with_atoms.contains(range.name.as_str()) {
-                number(&range.name, first, last, true);
+                others.push((&range.name, first, last));
             } else if first <= last {
                 atoms = Some(atoms.map_or((first, last), |(low, high)| {
                     (low.min(first), high.max(last))
                 }));
+            }
+        }
+        for (name, first, last) in others {
+            // A table to integers that are keys as well can be followed.
+            let keys = atoms.is_some_and(|(low, high)| low <= first && last <= high);
+            if !self.packed || !keys {
+                number(name, first, last, true);
             }
         }
         let (low, count) = atoms.map_or((low, 0), |(low, high)| (low, high - low + 1));
@@ -362,9 +370,12 @@ impl<'m> Compiler<'m> {
                 self.is_number(left, bound) || self.is_number(right, bound)
             }
             Expr::Name(name) if matches!(bound.get(name), Some(Binding::Integer(_))) => true,
+            // Keys have atoms.
+            Expr::Binary(SetOp::Join, _, rows) => {
+                self.rows_of(rows, bound).is_some() && self.holds_numbers(rows, bound)
+            }
             Expr::Name(_)
             | Expr::Select(..)
-            | Expr::Binary(SetOp::Join, ..)
             | Expr::Elements(_)
             | Expr::Index(..)
             | Expr::Field(..)
@@ -372,6 +383,23 @@ impl<'m> Compiler<'m> {
                 (self.sort_of(expr, bound)).is_some_and(|sort| self.numbers(sort).is_some())
             }
             _ => false,
+        }
+    }
+
+    /// Whether the values of a relation are integers that are numbers.
+    fn holds_numbers(&self, rows: &Expr, bound: &Bindings) -> bool {
+        match rows {
+            Expr::Binary(SetOp::Product, _, values) | Expr::Map(_, _, _, values) => {
+                self.is_number(values, bound)
+            }
+            Expr::Binary(SetOp::Join, _, inner)
+            | Expr::At(_, inner)
+            | Expr::Closure(inner)
+            | Expr::Binary(SetOp::WithoutKeys, inner, _) => self.holds_numbers(inner, bound),
+            Expr::If(_, left, right) | Expr::Binary(_, left, right) => {
+                self.holds_numbers(left, bound) || self.holds_numbers(right, bound)
+            }
+            _ => (self.rows_of(rows, bound)).is_some_and(|(_, to)| self.numbers(to).is_some()),
         }
     }
 

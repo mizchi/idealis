@@ -1,5 +1,6 @@
 //! Every exhaustive checker answers a model with a table of more than 64
-//! pairs, or of more numbers than one word holds (#455).
+//! pairs, or of more numbers than one word holds (#455), and follows it as a
+//! relation (#458).
 use serde_json::Value;
 
 fn answers(name: &str, source: &str) -> Vec<Value> {
@@ -73,6 +74,32 @@ fn every_checker_lowers_the_prices_of_a_shop() {
             ("Fair", "holds", None),
             ("Dear", "violated", Some(3)),
             ("Ends", "reachable", Some(3)),
+        ],
+    );
+}
+
+#[test]
+fn every_checker_follows_a_tree() {
+    agree(
+        "tree",
+        "model Tree {
+  enum Node = C1 | C2 | C3 | C4 | C5 | C6 | C7 | C8 | C9
+  var parent: Node -> lone Node
+  init { no parent }
+  behavior hang(child: Node, under: Node) {
+    guard { child != under, no child.parent, child not in under.closure(parent), #parent < 2 }
+    update { parent[child] = under }
+  }
+  invariant NoCycle { all n: Node | n not in n.closure(parent) }
+  invariant Flat { no parent.parent }
+  invariant Short { #closure(parent) < 3 }
+  reachable Deep { some C1.parent.parent, C3 in reachableFrom(C1, parent) }
+}\n",
+        &[
+            ("NoCycle", "holds", None),
+            ("Flat", "violated", Some(2)),
+            ("Short", "violated", Some(2)),
+            ("Deep", "reachable", Some(2)),
         ],
     );
 }

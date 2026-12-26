@@ -1,5 +1,6 @@
 //! Packed functions from atom keys to ordinal values. A word holds the rows
 //! of as many keys as fit, and a relation takes as many words as it needs.
+use crate::graph::Graph;
 use idealis_syntax::Mult;
 use std::sync::Arc;
 
@@ -113,34 +114,23 @@ impl Layout {
             .fold(0, |keys, (key, _)| keys | key)
     }
 
-    /// The word of the rows that a set of pairs has, or none if it holds two
-    /// values for a key. Each pair is a bit, its key, and its atom.
-    pub(crate) fn pack(&self, pairs: &[(u64, u64, u64)], set: u64) -> Option<u64> {
-        let mut found = 0;
-        let mut word = 0;
-        for &(_, key, atom) in pairs.iter().filter(|(bit, ..)| set & bit != 0) {
-            if found & key != 0 || self.keys & key == 0 {
-                return None;
-            }
-            found |= key;
-            let weight =
-                (self.rows.iter()).find_map(|&(own, weight)| (own == key).then_some(weight));
-            word += self.digit_of(atom)? * weight.unwrap_or(0);
+    /// The word of the rows of a graph, or none if a key has two values, or
+    /// lies outside its sort.
+    pub(crate) fn pack(&self, graph: &Graph) -> Option<u64> {
+        if graph.keys() & !self.keys != 0 {
+            return None;
         }
-        Some(word)
-    }
-
-    /// The pairs of the rows, given the bit of each pair by the row and the
-    /// digit.
-    pub(crate) fn pairs(&self, word: u64, bits: &[u64]) -> u64 {
-        let width = self.radix as usize - 1;
-        (self.rows.iter().zip(bits.chunks(width.max(1)))).fold(0, |pairs, ((_, weight), row)| {
-            let digit = self.digit(word, *weight) as usize;
-            pairs | digit.checked_sub(1).map_or(0, |place| row[place])
+        (self.rows.iter()).try_fold(0, |word, (key, weight)| {
+            Some(word + self.digit_of(graph.image(*key))? * weight)
         })
     }
 
-    /// Every pair of a key of this word and a value's atom, row by row.
+    /// The pairs of a key and an atom in the rows.
+    pub(crate) fn pairs(&self, word: u64) -> impl Iterator<Item = (u64, u64)> + '_ {
+        (self.values(word)).map(|(key, digit)| (key, self.atom(digit)))
+    }
+
+    /// Every pair of a key of this word and a value's atom.
     pub(crate) fn all_pairs(&self) -> impl Iterator<Item = (u64, u64)> + '_ {
         let atoms = self.atoms.iter().flat_map(|atoms| atoms.iter().copied());
         (self.rows.iter()).flat_map(move |&(key, _)| atoms.clone().map(move |atom| (key, atom)))

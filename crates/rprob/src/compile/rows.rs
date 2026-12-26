@@ -88,6 +88,21 @@ fn added_keys(rows: &Expr) -> Option<Vec<&Expr>> {
     }
 }
 
+/// `r` and `s` where rows are `r.s`: `keys.(r.s)` is `(keys.r).s`.
+pub(super) fn composed(rows: &Expr) -> Option<(Expr, Expr)> {
+    match rows {
+        Expr::At(phase, inner) => {
+            let (through, rows) = composed(inner)?;
+            let at = |expr| Expr::At(*phase, Box::new(expr));
+            Some((at(through), at(rows)))
+        }
+        Expr::Binary(SetOp::Join, through, rows) => {
+            Some((through.as_ref().clone(), rows.as_ref().clone()))
+        }
+        _ => None,
+    }
+}
+
 /// Whether a set of keys names `key` as one of its parts.
 fn names(keys: &Expr, key: &Expr) -> bool {
     keys == key
@@ -167,14 +182,13 @@ impl<'m> Compiler<'m> {
         words: Result<T, Unsupported>,
     ) -> Result<Option<T>, Unsupported> {
         match words {
-            Err(_) if self.has_atom_rows(relation) => Ok(None),
+            Err(_) if self.has_atom_rows(&relation.name) => Ok(None),
             words => words.map(Some),
         }
     }
 
-    fn has_atom_rows(&self, relation: &idealis_syntax::Relation) -> bool {
-        (self.indexed_rows.get(relation.name.as_str()))
-            .is_some_and(|words| words[0].atoms().is_some())
+    pub(super) fn has_atom_rows(&self, relation: &str) -> bool {
+        (self.indexed_rows.get(relation)).is_some_and(|words| words[0].atoms().is_some())
     }
 
     /// A comparison of two relations by their rows, or none where the sides
@@ -259,6 +273,10 @@ impl<'m> Compiler<'m> {
         after: bool,
     ) -> Result<indexed_sets::Expression, Unsupported> {
         use indexed_sets::{Expression as Set, Operation};
+        if let Some((through, rows)) = composed(rows) {
+            let keys = Expr::Binary(SetOp::Join, Box::new(keys.clone()), Box::new(through));
+            return self.coded_rows(&keys, &rows, bound, after);
+        }
         let relation = self.indexed_relation(rows).ok_or_else(indexed_expression)?;
         let mut sets = Vec::new();
         for (layout, rows) in self.words(relation, rows, bound, after, false)? {
@@ -280,7 +298,7 @@ impl<'m> Compiler<'m> {
     ) -> Result<Option<(Width, Term, u64)>, Unsupported> {
         let relation = |expr| {
             self.indexed_relation(expr)
-                .filter(|own| self.has_atom_rows(own))
+                .filter(|own| self.has_atom_rows(&own.name))
         };
         let (forward, set, rows) = match (relation(left), relation(right)) {
             (None, Some(_)) => (true, left, right),
@@ -318,38 +336,8 @@ impl<'m> Compiler<'m> {
         Ok(Some((Width::Unary, joined(terms), support)))
     }
 
-    /// A relation whose values have atoms as pairs of a key and a value.
-    pub(super) fn pairs_of_rows(
-        &self,
-        name: &str,
-        after: bool,
-    ) -> Result<(Width, Term, u64), Unsupported> {
-        let words = &self.indexed_rows[name];
-        let (Some(_), Some(pairs)) = (words[0].atoms(), &self.sparse) else {
-            return Err(indexed_expression());
-        };
-        let mut terms = Vec::with_capacity(words.len());
-        let mut support = 0;
-        for (word, layout) in words.iter().enumerate() {
-            let bits = (layout.all_pairs())
-                .map(|(key, atom)| pairs.borrow_mut().insert(key, atom))
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(|_| {
-                    Unsupported::lacking_bits(format!(
-                        "{name} is read as a whole relation where rprob needs a bit for each \
-                         pair of a key and a value, and the pairs outnumber the 64 bits of a word"
-                    ))
-                })?;
-            support |= bits.iter().fold(0, |mask, bit| mask | bit);
-            self.spend_nodes(bits.len())?;
-            let rows = Box::new(self.stored_word(name, word, after));
-            terms.push(Term::RowPairs(Arc::clone(layout), rows, bits));
-        }
-        Ok((Width::Binary, joined(terms), support))
-    }
-
     /// A word of a relation as the state or the configuration has it.
-    fn stored_word(&self, name: &str, word: usize, after: bool) -> Term {
+    pub(super) fn stored_word(&self, name: &str, word: usize, after: bool) -> Term {
         match self.slots[name].0 {
             Slot::Config(first) => Term::Config(first + word),
             Slot::State(first) if after => Term::After(first + word),
@@ -366,35 +354,21 @@ impl<'m> Compiler<'m> {
     ) -> Result<Vec<Term>, Unsupported> {
         let words = self.words(relation, expr, bound, false, true);
         let words = match words {
-            Err(error) if self.has_atom_rows(relation) => {
-                return self.packed_rows(relation, expr, bound).map_err(|_| error);
+            // Any other relation, of which each key may have one value.
+            Err(error) if self.has_atom_rows(&relation.name) => {
+                let pack = |layout| {
+                    let (edges, _) = self.edges(expr, bound, false)?;
+                    Ok(Term::PackRows(Arc::clone(layout), Box::new(edges)))
+                };
+                let layouts = self.indexed_rows[relation.name.as_str()].iter();
+                return layouts
+                    .map(pack)
+                    .collect::<Result<_, _>>()
+                    .map_err(|_: Unsupported| error);
             }
             words => words?,
         };
         Ok(words.into_iter().map(|(_, term)| term).collect())
-    }
-
-    /// `stored_rows` of an expression that gives pairs.
-    fn packed_rows(
-        &self,
-        relation: &idealis_syntax::Relation,
-        expr: &Expr,
-        bound: &Bindings,
-    ) -> Result<Vec<Term>, Unsupported> {
-        (self.indexed_rows[relation.name.as_str()].iter())
-            .map(|layout| {
-                let (_, term, support) = self.lower_term(expr, bound, false)?;
-                let sparse = self.sparse.as_ref().ok_or_else(indexed_expression)?;
-                let pairs: Vec<_> = bits::indices(support)
-                    .map(|index| {
-                        let (key, atom) = sparse.borrow().pair(index);
-                        (1 << index, key, atom)
-                    })
-                    .collect();
-                self.spend_nodes(pairs.len())?;
-                Ok(Term::PackRows(Arc::clone(layout), pairs, Box::new(term)))
-            })
-            .collect()
     }
 
     /// The digit of a value that a row takes.

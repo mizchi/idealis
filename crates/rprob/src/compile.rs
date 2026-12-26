@@ -1,7 +1,8 @@
 use crate::{
     Action, ActionGroup, BitmapLayout, Check, Compiled, Initial, InitialSearch,
-    ParameterizedAction, Toggle, Unsupported, WordTest, WordUpdate, bits, indexed, indexed_rows,
-    indexed_sets, paths,
+    ParameterizedAction, Toggle, Unsupported, WordTest, WordUpdate, bits,
+    graph::Edges,
+    indexed, indexed_rows, indexed_sets, paths,
     sequences::{self, Item},
     sparse, temporal, value_sets, values,
 };
@@ -15,6 +16,7 @@ use std::{
     sync::Arc,
 };
 
+mod graphs;
 mod numbered;
 mod rows;
 
@@ -132,10 +134,16 @@ pub(crate) enum Term {
     RowAtoms(Arc<indexed_rows::Layout>, Box<Term>, Box<Term>, bool),
     /// The digit of a value that has an atom.
     RowDigit(Arc<indexed_rows::Layout>, Box<Term>),
-    /// Rows as pairs, whose bits are listed row by row.
-    RowPairs(Arc<indexed_rows::Layout>, Box<Term>, Vec<u64>),
-    /// Rows from pairs: the bit, the key and the value of each.
-    PackRows(Arc<indexed_rows::Layout>, Vec<(u64, u64, u64)>, Box<Term>),
+    /// The numbers of the rows of a relation.
+    PackRows(Arc<indexed_rows::Layout>, Box<Edges>),
+    /// The values of some keys of a relation, or, for `false`, the keys that
+    /// have one of some values.
+    Image(Box<Edges>, Box<Term>, bool),
+    /// The atoms that a path from some atoms leads to, with those.
+    Reach(Box<Edges>, Box<Term>),
+    EdgeKeys(Box<Edges>),
+    /// A relation with a bit for each pair: the bit, the key and the value.
+    Pairs(Box<Edges>, Vec<(u64, u64, u64)>),
     /// The keys whose number is one of some integers.
     KeysOf(
         Arc<indexed_rows::Layout>,
@@ -196,10 +204,13 @@ impl Term {
                 left.reads_state() || right.reads_state()
             }
             Self::RowAtoms(_, rows, set, _) => rows.reads_state() || set.reads_state(),
-            Self::IndexedKeys(_, rows)
-            | Self::RowDigit(_, rows)
-            | Self::RowPairs(_, rows, _)
-            | Self::PackRows(_, _, rows) => rows.reads_state(),
+            Self::IndexedKeys(_, rows) | Self::RowDigit(_, rows) => rows.reads_state(),
+            Self::Image(edges, set, _) | Self::Reach(edges, set) => {
+                edges.reads_state() || set.reads_state()
+            }
+            Self::PackRows(_, edges) | Self::EdgeKeys(edges) | Self::Pairs(edges, _) => {
+                edges.reads_state()
+            }
             Self::KeysOf(_, rows, values, _) => rows.reads_state() || values.reads_state(),
             Self::Values(set) => set.reads_state(),
         }
@@ -281,8 +292,18 @@ impl Term {
             Self::RowDigit(layout, value) => layout
                 .digit_of(value.evaluate(env))
                 .expect("a row that is not stored takes one value"),
-            Self::RowPairs(layout, rows, bits) => layout.pairs(rows.evaluate(env), bits),
-            Self::PackRows(..) => unreachable!("rows from pairs require checked evaluation"),
+            Self::PackRows(..) => unreachable!("rows of a relation require checked evaluation"),
+            Self::Image(edges, set, forward) => {
+                let set = set.evaluate(env);
+                if *forward {
+                    edges.image(env, set)
+                } else {
+                    edges.preimage(env, set)
+                }
+            }
+            Self::Reach(edges, roots) => edges.evaluate(env).reach(roots.evaluate(env)),
+            Self::EdgeKeys(edges) => edges.evaluate(env).keys(),
+            Self::Pairs(edges, entries) => edges.evaluate(env).pairs(entries),
             Self::KeysOf(layout, rows, values, own) => layout
                 .values(rows.evaluate(env))
                 .filter(|&(_, code)| values.holds(env, own.decode(code), *own))
@@ -332,8 +353,16 @@ impl Term {
             Self::RowDigit(layout, value) => {
                 (layout.digit_of(value.evaluate_write(env)?)).ok_or(Escape::Declaration)
             }
-            Self::PackRows(layout, pairs, set) => {
-                (layout.pack(pairs, set.evaluate_write(env)?)).ok_or(Escape::Declaration)
+            Self::PackRows(layout, edges) => {
+                (layout.pack(&edges.evaluate(env))).ok_or(Escape::Declaration)
+            }
+            Self::Pairs(edges, entries) => {
+                let graph = edges.evaluate(env);
+                let pairs = graph.pairs(entries);
+                match pairs.count_ones() as usize == graph.len() {
+                    true => Ok(pairs),
+                    false => Err(Escape::Declaration),
+                }
             }
             Self::Variant(case, value) => {
                 case.encode(value.evaluate_write(env)?).ok_or(Escape::Scope)
@@ -584,6 +613,7 @@ pub(crate) enum Number {
     Count(Term),
     CountIntegers(Box<IntegerOperand>, Integers),
     CountIndexed(Box<indexed_sets::Expression>),
+    CountEdges(Box<Edges>),
     CountValues(Box<value_sets::Expression>),
     SequenceLength(sequences::Encoding, Box<sequences::Expression>),
     Stored(Box<Term>, Integers),
@@ -602,6 +632,7 @@ impl Number {
             Self::Count(term) => term.reads_state(),
             Self::CountIntegers(operand, _) | Self::Extreme(_, operand, _) => operand.reads_state(),
             Self::CountIndexed(set) => set.reads_state(),
+            Self::CountEdges(edges) => edges.reads_state(),
             Self::CountValues(set) => set.reads_state(),
             Self::Stored(term, _) => term.reads_state(),
             Self::SequenceLength(_, seq) => seq.reads_state(),
@@ -618,6 +649,7 @@ impl Number {
             Self::Count(term) => i64::from(term.evaluate(env).count_ones()),
             Self::CountIntegers(operand, integers) => operand.evaluate(env, *integers).len() as i64,
             Self::CountIndexed(set) => set.evaluate(env).len() as i64,
+            Self::CountEdges(edges) => edges.evaluate(env).len() as i64,
             Self::CountValues(set) => set.evaluate(env).len() as i64,
             Self::Stored(term, integers) => integers.decode(term.evaluate(env)),
             Self::Extreme(extremum, operand, integers) => {
@@ -656,6 +688,9 @@ pub(crate) enum Predicate {
     Compare(Compare, bool, Term, Term),
     SingletonIn(Term, Term, bool),
     IndexedRowsIn(Arc<indexed_rows::Layout>, Term, Term),
+    Edges(Compare, Box<Edges>, Box<Edges>),
+    /// Whether a relation has as many pairs as `Mult` allows, or none.
+    EdgeCount(Option<Mult>, Box<Edges>),
     SequenceCompare(Compare, Box<sequences::Operand>, Box<sequences::Operand>),
     Ints(IntCompare, Number, Number),
     IntegerSets(Compare, Box<IntegerOperand>, Box<IntegerOperand>, Integers),
@@ -804,6 +839,8 @@ impl Predicate {
             Self::Compare(_, _, left, right)
             | Self::SingletonIn(left, right, _)
             | Self::IndexedRowsIn(_, left, right) => left.reads_state() || right.reads_state(),
+            Self::Edges(_, left, right) => left.reads_state() || right.reads_state(),
+            Self::EdgeCount(_, edges) => edges.reads_state(),
             Self::SequenceCompare(_, left, right) => left.reads_state() || right.reads_state(),
             Self::Ints(_, left, right) => left.reads_state() || right.reads_state(),
             Self::IntegerSets(_, left, right, _) => left.reads_state() || right.reads_state(),
@@ -837,6 +874,8 @@ impl Predicate {
             Self::IndexedRowsIn(layout, left, right) => {
                 layout.contains(left.evaluate(env), right.evaluate(env))
             }
+            Self::Edges(op, left, right) => left.compare(*op, right, env),
+            Self::EdgeCount(mult, edges) => counted(*mult, edges.evaluate(env).len()),
             Self::SequenceCompare(op, left, right) => left.compare(*op, right, env),
             Self::Ints(op, left, right) => {
                 compare_integers(*op, left.evaluate(env), right.evaluate(env))
@@ -1736,6 +1775,14 @@ impl<'m> Compiler<'m> {
         }
         match expr {
             Expr::Elements(seq) => self.indexed_element_sort(seq, bound),
+            Expr::Binary(SetOp::Join, keys, rows)
+                if self.is_relation(rows, bound)
+                    && let Some((through, rows)) = rows::composed(rows) =>
+            {
+                let keys = Expr::Binary(SetOp::Join, keys.clone(), Box::new(through));
+                let read = Expr::Binary(SetOp::Join, Box::new(keys), Box::new(rows));
+                self.indexed_set_sort(&read, bound)
+            }
             Expr::Binary(SetOp::Join, keys, rows) if !self.single_key(keys, bound) => {
                 let Shape::Binary { to, .. } = &self.indexed_relation(rows)?.shape else {
                     return None;
@@ -2117,6 +2164,41 @@ impl<'m> Compiler<'m> {
         if let Some(keys) = self.keys_of_numbers(expr, bound, after)? {
             return Ok(keys);
         }
+        if let Expr::Keys(rows) = expr
+            && let Some((keys, support)) = self.keys_of_rows(rows, bound, after)?
+        {
+            return Ok((Width::Unary, keys, support));
+        }
+        let explained = |error| match expr {
+            Expr::Keys(rows) | Expr::Binary(SetOp::Join, rows, _) => {
+                self.explained(rows, bound, error)
+            }
+            _ => error,
+        };
+        let read = self.wide_term(expr, bound, after, false);
+        if let Some(read) = read.map_err(explained)? {
+            return Ok(read);
+        }
+        let follows = match expr {
+            Expr::Keys(_) | Expr::ReachableFrom(..) => true,
+            Expr::Binary(SetOp::Join, ..) => !self.is_relation(expr, bound),
+            _ => false,
+        };
+        self.or_by_rows(
+            follows,
+            || self.lower_pairs(expr, bound, after),
+            || self.wide_term(expr, bound, after, true),
+        )
+        .map_err(explained)
+    }
+
+    /// `lower_term` with a bit for each pair of a relation.
+    fn lower_pairs(
+        &self,
+        expr: &Expr,
+        bound: &Bindings,
+        after: bool,
+    ) -> Result<(Width, Term, u64), Unsupported> {
         match expr {
             Expr::None => Ok((Width::Empty, Term::Const(0), 0)),
             Expr::Literal(value) => {
@@ -2148,7 +2230,7 @@ impl<'m> Compiler<'m> {
                         return Err(indexed_expression());
                     }
                     if self.indexed_rows.contains_key(name.as_str()) {
-                        return self.pairs_of_rows(name, after);
+                        return Err(indexed_expression());
                     }
                     let read = match slot {
                         Slot::Config(index) => Term::Config(index),
@@ -2338,9 +2420,6 @@ impl<'m> Compiler<'m> {
                 ))
             }
             Expr::Keys(relation) => {
-                if let Some((keys, support)) = self.keys_of_rows(relation, bound, after)? {
-                    return Ok((Width::Unary, keys, support));
-                }
                 let (_, relation, support) = self.lower_term(relation, bound, after)?;
                 if let Some(layout) = &self.sparse {
                     let project = layout.borrow().preimage(support, u64::MAX);
@@ -2429,11 +2508,6 @@ impl<'m> Compiler<'m> {
                     },
                 };
                 Ok((Width::Unary, term, support))
-            }
-            Expr::Binary(SetOp::Join, left, right)
-                if let Some(joined) = self.join_rows(left, right, bound, after)? =>
-            {
-                Ok(joined)
             }
             Expr::Binary(op, left, right) => {
                 let read = |side: &Expr, keys: bool| {
@@ -2992,6 +3066,24 @@ impl<'m> Compiler<'m> {
         Ok((term, support))
     }
 
+    /// The records with a field, and what it holds in each.
+    fn field_atoms(&self, field: &str) -> Vec<(u64, u64)> {
+        self.records
+            .values()
+            .flat_map(|(spec, layout)| {
+                let index = spec.fields.iter().position(|(name, _)| name == field);
+                layout
+                    .values
+                    .iter()
+                    .copied()
+                    .enumerate()
+                    .filter_map(move |(rank, record)| {
+                        index.map(|index| (record, layout.field(rank, index)))
+                    })
+            })
+            .collect()
+    }
+
     fn project_field(
         &self,
         receiver: &Expr,
@@ -3012,21 +3104,7 @@ impl<'m> Compiler<'m> {
         } else {
             support
         };
-        let fields = self
-            .records
-            .values()
-            .flat_map(|(spec, layout)| {
-                let index = spec.fields.iter().position(|(name, _)| name == field);
-                layout
-                    .values
-                    .iter()
-                    .copied()
-                    .enumerate()
-                    .filter_map(move |(rank, record)| {
-                        index.map(|index| (record, layout.field(rank, index)))
-                    })
-            })
-            .collect::<Vec<_>>();
+        let fields = self.field_atoms(field);
         let mapping = match width {
             Width::Unary => fields,
             Width::Binary if let Some(sparse) = &self.sparse => {
@@ -3321,6 +3399,23 @@ impl<'m> Compiler<'m> {
         bound: &Bindings,
         after: bool,
     ) -> Result<Number, Unsupported> {
+        self.or_by_rows(
+            self.is_relation(expression, bound),
+            || self.count_pairs(expression, bound, after),
+            || {
+                let edges = self.wide_edges(expression, bound, after, true)?;
+                Ok(edges.map(|(edges, _)| Number::CountEdges(edges)))
+            },
+        )
+        .map_err(|error| self.explained(expression, bound, error))
+    }
+
+    fn count_pairs(
+        &self,
+        expression: &Expr,
+        bound: &Bindings,
+        after: bool,
+    ) -> Result<Number, Unsupported> {
         if self.is_number(expression, bound)
             && let Some(integers) = self.integers
         {
@@ -3328,6 +3423,8 @@ impl<'m> Compiler<'m> {
             Ok(Number::CountIntegers(values, integers))
         } else if let Some((keys, _)) = self.keys_of_rows(expression, bound, after)? {
             Ok(Number::Count(keys))
+        } else if let Some((edges, _)) = self.wide_edges(expression, bound, after, false)? {
+            Ok(Number::CountEdges(edges))
         } else if self.computed_value(expression) {
             Ok(Number::CountValues(
                 self.value_set(expression, bound, after)?,
@@ -3502,6 +3599,27 @@ impl<'m> Compiler<'m> {
         bound: &Bindings,
         after: bool,
     ) -> Result<Predicate, Unsupported> {
+        self.or_by_rows(
+            self.tests_relation(formula, bound),
+            || self.test(formula, bound, after),
+            || self.wide_test(formula, bound, after),
+        )
+        .map_err(|error| match formula {
+            Formula::Mult(_, term) | Formula::Empty(term) => self.explained(term, bound, error),
+            Formula::Compare(_, left, right) => {
+                let error = self.explained(left, bound, error);
+                self.explained(right, bound, error)
+            }
+            _ => error,
+        })
+    }
+
+    fn test(
+        &self,
+        formula: &Formula,
+        bound: &Bindings,
+        after: bool,
+    ) -> Result<Predicate, Unsupported> {
         self.spend()?;
         if let Some(test) = self.numbered_test(formula, bound, after)? {
             return Ok(test);
@@ -3522,6 +3640,9 @@ impl<'m> Compiler<'m> {
             }
             Formula::Compare(op, left, right) => {
                 if let Some(test) = self.compare_rows(*op, left, right, bound, after)? {
+                    return Ok(test);
+                }
+                if let Some(test) = self.compare_edges(*op, left, right, bound, after, false)? {
                     return Ok(test);
                 }
                 // The path of a sequence operation below compares elements
@@ -3661,6 +3782,8 @@ impl<'m> Compiler<'m> {
             Formula::Mult(mult, term) => {
                 if let Some((keys, _)) = self.keys_of_rows(term, bound, after)? {
                     Predicate::Mult(*mult, keys)
+                } else if let Some((edges, _)) = self.wide_edges(term, bound, after, false)? {
+                    Predicate::EdgeCount(Some(*mult), edges)
                 } else if let Some(sort) = self.indexed_set_sort(term, bound) {
                     Predicate::IndexedMultiplicity(
                         Some(*mult),
@@ -3680,6 +3803,9 @@ impl<'m> Compiler<'m> {
                 if let Some(words) = self.read_words(term, bound, after)? {
                     let empty = words.into_iter().map(|(_, rows)| Predicate::Empty(rows));
                     return Ok(Predicate::all(empty.collect()));
+                }
+                if let Some((edges, _)) = self.wide_edges(term, bound, after, false)? {
+                    return Ok(Predicate::EdgeCount(None, edges));
                 }
                 if let Some(sort) = self.indexed_set_sort(term, bound) {
                     return Ok(Predicate::IndexedMultiplicity(
@@ -4113,7 +4239,12 @@ impl<'m> Compiler<'m> {
             let words = self.stored_rows(relation, value, bound)?;
             return Ok((first..).zip(words).collect());
         }
-        Ok(vec![(first, self.assignment(name, value, bound)?)])
+        let stored = self.or_by_rows(
+            self.is_relation(value, bound),
+            || self.assignment(name, value, bound),
+            || self.wide_assignment(name, value, bound),
+        );
+        Ok(vec![(first, stored?)])
     }
 
     fn assignment(&self, name: &str, value: &Expr, bound: &Bindings) -> Result<Term, Unsupported> {

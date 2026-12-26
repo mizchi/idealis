@@ -62,6 +62,8 @@ against those pairs. The ring-copy example uses eleven atoms and four ordered
 pairs. [Ring-copy model](../../examples/model-patterns/worker-deque/ring-copy.ideal)
 When a model needs more than 64 pairs, a relation with at most one value for
 each key stores the number of that value instead of a bit for each pair.
+A closure, a composition such as `parent.parent`, or another expression that
+reads such a relation as a whole is computed key by key, so it needs no bits.
 Integers take one bit each as well. When the integers of `scope Int` leave
 too few bits, or too few pairs, the model is lowered again with numbers: a
 slot, a row, a field or an element holds the place of its integer in its sort
