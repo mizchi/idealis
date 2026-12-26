@@ -2425,6 +2425,12 @@ impl Expression {
                 );
             let initial_value = (!selector).then(|| initial.eval(ctx, arena)).transpose()?;
             let source = collection.eval(ctx, arena)?;
+            if matches!(order, FoldOrder::SequenceLeft)
+                && let Some(initial) = initial_value
+                && let Some(key) = FoldInput::for_call(body, initial, source, ctx, arena)
+            {
+                return key.evaluate(body, ctx, arena);
+            }
             let (elements, replacement) = match order {
                 FoldOrder::SetMembers => {
                     let found = arena.fold_members(source, self)?;
@@ -2484,37 +2490,47 @@ impl Expression {
                 }
                 FoldOrder::SequenceLeft => (arena.sequence(source)?, None),
             };
-            let mut result = initial_value.expect("non-selector fold evaluates its initial value");
-            let mut locals = ctx.locals.to_vec();
-            for element in elements {
-                arena.tick()?;
-                locals.push(result);
-                locals.push(element);
-                result = body
-                    .eval(
-                        EvalContext {
-                            locals: &locals,
-                            ..ctx
-                        },
-                        arena,
-                    )
-                    .map_err(|error| match replacement {
-                        Some(message)
-                            if error.code != "budget"
-                                && error.code != "evaluation-budget"
-                                && !error.message.starts_with("Unsupported TLA input") =>
-                        {
-                            CoreError::protocol(message)
-                        }
-                        _ => error,
-                    })?;
-                locals.truncate(ctx.locals.len());
-            }
-            if let Some(message) = replacement {
-                arena.require_comparable_members(result, message)?;
-            }
-            result
+            let result = initial_value.expect("non-selector fold evaluates its initial value");
+            body.fold_elements(result, elements, replacement, ctx, arena)?
         })
+    }
+    fn fold_elements<'p>(
+        &'p self,
+        mut result: Scalar,
+        elements: Vec<Scalar>,
+        replacement: Option<&'static str>,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<Scalar, CoreError> {
+        let mut locals = ctx.locals.to_vec();
+        for element in elements {
+            arena.tick()?;
+            locals.push(result);
+            locals.push(element);
+            result = self
+                .eval(
+                    EvalContext {
+                        locals: &locals,
+                        ..ctx
+                    },
+                    arena,
+                )
+                .map_err(|error| match replacement {
+                    Some(message)
+                        if error.code != "budget"
+                            && error.code != "evaluation-budget"
+                            && !error.message.starts_with("Unsupported TLA input") =>
+                    {
+                        CoreError::protocol(message)
+                    }
+                    _ => error,
+                })?;
+            locals.truncate(ctx.locals.len());
+        }
+        if let Some(message) = replacement {
+            arena.require_comparable_members(result, message)?;
+        }
+        Ok(result)
     }
     fn eval_aggregate<'p>(
         &'p self,
@@ -3174,6 +3190,128 @@ impl Expression {
             );
             Scalar::Bool(set.contains(value, arena)?)
         })
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct FoldInput {
+    definition: usize,
+    initial: Scalar,
+    source: Scalar,
+    captured: Option<Scalar>,
+    depth: u16,
+}
+#[derive(Default)]
+pub(crate) struct SavedFolds {
+    values: HashMap<FoldInput, FoldOutput>,
+}
+#[derive(Clone, Copy)]
+struct FoldOutput {
+    value: Scalar,
+    work: usize,
+    epoch: u64,
+    stamp: Option<ClosedValue<Scalar>>,
+}
+impl FoldInput {
+    fn for_call(
+        body: &Expression,
+        initial: Scalar,
+        source: Scalar,
+        ctx: EvalContext<'_, '_>,
+        arena: &Arena<'_>,
+    ) -> Option<Self> {
+        if !ctx.reuse
+            || ctx.recursive
+            || ctx.prime
+            || ctx.old.is_some()
+            || ctx.forwarded != 0
+            || ctx.frame.is_some_and(|f| !f.is_empty())
+            || arena.metadata.is_none()
+            || !arena.allows_local_skip(0)
+        {
+            return None;
+        }
+        let Expression::Call {
+            definition,
+            arguments,
+            captures,
+        } = body
+        else {
+            return None;
+        };
+        let [
+            Expression::Bound { slot: left },
+            Expression::Bound { slot: right },
+        ] = arguments.as_slice()
+        else {
+            return None;
+        };
+        if *left != ctx.locals.len()
+            || *right != ctx.locals.len() + 1
+            || arena.definitions.get(*definition)?.recursive
+        {
+            return None;
+        }
+        let captured = match captures.as_slice() {
+            [] => None,
+            [Expression::Bound { slot }] => Some(*ctx.locals.get(*slot)?),
+            _ => return None,
+        };
+        Some(Self {
+            definition: *definition,
+            initial,
+            source,
+            captured,
+            depth: ctx.evaluation_depth,
+        })
+    }
+    #[inline(never)]
+    fn evaluate<'p>(
+        self,
+        body: &'p Expression,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<Scalar, CoreError> {
+        let epoch = arena.memo_epoch;
+        let stamp = arena.stamp();
+        if let Some(hit) = arena.saved_folds.values.get(&self).copied()
+            && hit.epoch == epoch
+            && hit.stamp == stamp
+            && arena.allows_local_skip(hit.work)
+        {
+            arena.consume(hit.work)?;
+            return Ok(hit.value);
+        }
+        let elements = arena.sequence(self.source)?;
+        if elements.is_empty() {
+            return Ok(self.initial);
+        }
+        let old = std::mem::take(&mut arena.state_reads);
+        let prime = std::mem::take(&mut arena.reads_next);
+        let before = arena.work - arena.registered_work;
+        let output = body.fold_elements(self.initial, elements, None, ctx, arena);
+        let stable = arena.state_reads == 0
+            && !arena.reads_next
+            && epoch == arena.memo_epoch
+            && stamp == arena.stamp();
+        arena.state_reads |= old;
+        arena.reads_next |= prime;
+        let value = output?;
+        if stable
+            && arena.saved_folds.values.len() < 32768
+            && let Ok(work) = usize::try_from(arena.work - arena.registered_work - before)
+        {
+            arena.saved_folds.values.insert(
+                self,
+                FoldOutput {
+                    value,
+                    work,
+                    epoch,
+                    stamp,
+                },
+            );
+        }
+        Ok(value)
     }
 }
 

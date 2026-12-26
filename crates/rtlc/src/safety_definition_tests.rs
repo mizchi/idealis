@@ -29,6 +29,76 @@ fn program() -> Value {
     })
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn repeated_left_fold_pays_for_the_whole_call_across_a_worker_block() {
+    use crate::ir::{Expression, Scalar};
+    use crate::safety_expressions::EvalContext;
+    use crate::safety_values::Arena;
+    use crate::safety_work::{WORK_BLOCK, WorkBudget};
+    use std::sync::Arc;
+
+    let mut input = program();
+    let items = [3, 2, 4, 1];
+    input["initial"][0]["steps"][0]["value"] = json!({"op":"tuple","values":items.map(integer)});
+    input["definitions"][0]["parameterCount"] = json!(2);
+    input["definitions"][0]["body"] =
+        json!({"op":"add","left":{"op":"parameter","slot":0},"right":{"op":"parameter","slot":1}});
+    let args = vec![
+        json!({"op":"bound","slot":0}),
+        json!({"op":"bound","slot":1}),
+    ];
+    let fold = json!({
+        "op":"fold","order":"sequence-left","accumulator":0,"initial":integer(0),
+        "collection":{"op":"read","slot":0,"next":false},"body":call(0, args, vec![])
+    });
+    input["invariants"][0]["expression"] = json!({"op":"eq","left":fold,"right":integer(10)});
+    let model: SafetyProgram = serde_json::from_value(input).unwrap();
+    let fold: Expression = serde_json::from_value(fold).unwrap();
+    let metadata = crate::safety_definitions::validate_program(&model).unwrap();
+    let mut parent = Arena::new(1000);
+    parent.definitions = model.definitions.as_deref().unwrap();
+    parent.metadata = Some(Arc::new(metadata));
+    let values = [parent.tuple(items.map(Scalar::Int).into()).unwrap()];
+    let cost = {
+        let budget = WorkBudget::new(WORK_BLOCK);
+        let mut ordinary = parent.fork(&budget);
+        let mut ctx = EvalContext::new(&values, &[]);
+        ctx.reuse = false;
+        repeated_successors::take();
+        assert_eq!(fold.eval(ctx, &mut ordinary).unwrap(), Scalar::Int(10));
+        assert_eq!(repeated_successors::take(), items.len());
+        ordinary.work
+    };
+    assert!(cost > 1 && cost < WORK_BLOCK);
+    let additions = [cost - 1, cost, cost + 1].map(|available| {
+        let budget = WorkBudget::new(2 * WORK_BLOCK + available - 1);
+        let mut other = parent.fork(&budget);
+        other.tick().unwrap();
+        let mut worker = parent.fork(&budget);
+        let ctx = EvalContext::new(&values, &[]);
+        assert_eq!(fold.eval(ctx, &mut worker).unwrap(), Scalar::Int(10));
+        assert_eq!(repeated_successors::take(), items.len());
+        assert_eq!(worker.work, cost);
+        worker.consume((WORK_BLOCK - cost - 1) as usize).unwrap();
+        let result = fold.eval(ctx, &mut worker).map_err(|error| error.code);
+        if available < cost {
+            assert_eq!(result, Err("budget"));
+        } else {
+            assert_eq!(result, Ok(Scalar::Int(10)));
+        }
+        assert_eq!(worker.work, WORK_BLOCK - 1 + cost.min(available));
+        if available > cost {
+            worker.tick().unwrap();
+        }
+        assert_eq!(worker.tick().unwrap_err().code, "budget");
+        other.consume((WORK_BLOCK - 1) as usize).unwrap();
+        assert_eq!(other.tick().unwrap_err().code, "budget");
+        repeated_successors::take()
+    });
+    assert_eq!(additions, [0; 3]);
+}
+
 fn check(input: Value) -> Result<SafetyResult, crate::CoreError> {
     let program: SafetyProgram = serde_json::from_value(input).unwrap();
     program.check(SafetyBounds {

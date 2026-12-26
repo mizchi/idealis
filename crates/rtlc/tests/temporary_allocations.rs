@@ -398,3 +398,189 @@ fn ordering_refuses_incomparable_nested_values_and_accepts_the_rest() {
     };
     assert!(work > 0);
 }
+
+fn reduce_read(definition: usize, captured: bool) -> Expression {
+    let accumulator = Expression::Bound { slot: 1 };
+    let element = Expression::Bound { slot: 2 };
+    let offset = Expression::Bound { slot: 0 };
+    let captures = if captured { vec![offset] } else { vec![] };
+    Expression::Fold {
+        accumulator: 1,
+        initial: Box::new(int(0)),
+        collection: Box::new(read()),
+        order: rtlc::ir::FoldOrder::SequenceLeft,
+        body: Box::new(Expression::Call {
+            definition,
+            arguments: vec![accumulator, element],
+            captures,
+        }),
+    }
+}
+
+fn sum_program(n: usize, captured: bool) -> SafetyProgram {
+    let sum = reduce_read(0, captured);
+    let offset = Expression::Bound { slot: 0 };
+    let add = |x, y| Expression::Add {
+        left: Box::new(x),
+        right: Box::new(y),
+    };
+    let answer = if captured {
+        add(
+            add(add(int(10), offset.clone()), offset.clone()),
+            add(offset.clone(), offset),
+        )
+    } else {
+        int(10)
+    };
+    let assertion = Expression::Forall {
+        bounds: vec![range(0, n)],
+        body: Box::new(equal(sum, answer)),
+    };
+    let mut p = program(tuple(vec![int(3), int(2), int(4), int(1)]), assertion);
+    let sum = add(
+        Expression::Parameter { slot: 0 },
+        Expression::Parameter { slot: 1 },
+    );
+    let body = if captured {
+        add(sum, Expression::Capture { slot: 0 })
+    } else {
+        sum
+    };
+    p.definitions = Some(vec![rtlc::ir::Definition {
+        id: 0,
+        parameter_count: 2,
+        capture_count: usize::from(captured),
+        local_scope: 0,
+        recursive: false,
+        body_kind: rtlc::ir::BodyKind::Expression,
+        body: rtlc::ir::DefinitionBody::Expression(body),
+    }]);
+    p
+}
+#[test]
+fn same_sequence_does_not_allocate_call_frames_for_every_reduction() {
+    let once = measured(&sum_program(1, false));
+    let many = measured(&sum_program(ITERATIONS, false));
+    assert!(many.1 > once.1);
+    assert!(
+        many.0 <= once.0 + 8,
+        "repeated reductions {once:?} {many:?}"
+    );
+}
+#[test]
+fn changed_outer_value_reaches_each_reduction() {
+    let many = measured(&sum_program(ITERATIONS, true));
+    assert!(many.1 > ITERATIONS as u64);
+}
+
+#[test]
+fn distinct_reducers_keep_their_own_results_for_the_same_sequence() {
+    let mut p = sum_program(ITERATIONS, false);
+    let definitions = p.definitions.as_mut().unwrap();
+    let mut last = definitions[0].clone();
+    last.id = 1;
+    last.body = rtlc::ir::DefinitionBody::Expression(Expression::Parameter { slot: 1 });
+    definitions.push(last);
+    p.invariants.push(Predicate {
+        name: "Last".into(),
+        expression: repeated(equal(reduce_read(1, false), int(1))),
+    });
+
+    let result = p.check(bounds()).unwrap();
+    assert_eq!(result.status, "complete");
+    assert_eq!((result.states, result.generated), (1, 2));
+}
+
+fn reductions(
+    seed: Expression,
+    first: Expression,
+    offset: Expression,
+    slots: [usize; 2],
+) -> SafetyProgram {
+    use rtlc::ir::{BodyKind, Definition, DefinitionBody, FoldOrder};
+
+    let total = Expression::Fold {
+        accumulator: 1,
+        initial: Box::new(seed),
+        collection: Box::new(tuple(vec![first, int(3)])),
+        order: FoldOrder::SequenceLeft,
+        body: Box::new(Expression::Call {
+            definition: 0,
+            arguments: slots.map(|slot| Expression::Bound { slot }).into(),
+            captures: vec![],
+        }),
+    };
+    let check = Expression::Forall {
+        bounds: vec![range(0, 3)],
+        body: Box::new(equal(total, int(3))),
+    };
+    let mut p = program(int(0), check);
+    p.next[0].steps = vec![Step::Assign {
+        slot: 0,
+        value: int(1),
+    }];
+    let add = |left, right| Expression::Add {
+        left: Box::new(left),
+        right: Box::new(right),
+    };
+    let sum = add(
+        Expression::Parameter { slot: 0 },
+        Expression::Parameter { slot: 1 },
+    );
+    p.definitions = Some(vec![Definition {
+        id: 0,
+        parameter_count: 2,
+        capture_count: 0,
+        local_scope: 0,
+        recursive: false,
+        body_kind: BodyKind::Expression,
+        body: DefinitionBody::Expression(add(sum, offset)),
+    }]);
+    p
+}
+
+#[test]
+fn changing_the_seed_source_or_state_preserves_the_first_bad_transition() {
+    use rtlc::Value;
+
+    for (axis, seed, first, offset) in [
+        ("seed", read(), int(0), int(0)),
+        ("source", int(0), read(), int(0)),
+        ("state", int(0), int(0), read()),
+    ] {
+        let p = reductions(seed, first, offset, [1, 2]);
+        let result = p.check(bounds()).unwrap();
+        assert_eq!(result.status, "invariant-violation", "{axis}");
+        assert_eq!((result.states, result.generated, result.depth), (2, 2, 1));
+        let violation = result.violation.unwrap();
+        assert_eq!(violation.name, "Inv");
+        assert_eq!(violation.trace.len(), 2);
+        assert_eq!(violation.trace[0].values, [Value::Int("0".into())]);
+        assert_eq!(violation.trace[1].action.as_deref(), Some("Next"));
+        assert_eq!(violation.trace[1].values, [Value::Int("1".into())]);
+    }
+}
+
+#[test]
+fn repeated_reductions_reach_the_same_work_limit_as_reversed_addends() {
+    let direct = reductions(int(0), int(0), int(0), [1, 2]);
+    let reversed = reductions(int(0), int(0), int(0), [2, 1]);
+    let full = reversed.check(bounds()).unwrap();
+    assert_eq!(full.status, "complete");
+    assert_eq!((full.states, full.generated, full.depth), (2, 3, 1));
+    assert!((2..=512).contains(&full.work));
+    for max_work in 1..=full.work {
+        let limits = SafetyBounds {
+            max_work,
+            ..bounds()
+        };
+        let expected = reversed.check(limits).unwrap();
+        if max_work < full.work {
+            assert_eq!(expected.status, "bounded");
+            assert_eq!(expected.reason.as_deref(), Some("work"));
+        } else {
+            assert_eq!(expected, full);
+        }
+        assert_eq!(direct.check(limits).unwrap(), expected, "work {max_work}");
+    }
+}
