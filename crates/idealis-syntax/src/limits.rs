@@ -102,7 +102,8 @@ pub const LIMITS: [Allowed; 11] = [
         Limit::Tests,
         "tests",
         1 << 24,
-        1 << 40,
+        // Fits the 32-bit sizes of WebAssembly.
+        4_000_000_000,
         "the conditions that one evaluation of a formula tests",
     ),
     allowed(
