@@ -179,8 +179,8 @@ fn a_witness_has_the_steps_and_the_value() {
     );
 }
 
-/// Each limit leaves the question without an answer, unless a configuration
-/// judged before it has a counterexample.
+/// Each limit leaves the question without an answer, unless a value judged
+/// before it has a counterexample.
 #[test]
 fn a_limit_leaves_no_answer() {
     let source = |last: &str, other: &str| {
@@ -192,6 +192,7 @@ fn a_limit_leaves_no_answer() {
   behavior next() {{ update {{ n = if {{ n < {last} }} then n + 1 else 0 }} }}
   {other}
   always reachable Comes(a: Nat, b: Nat, c: Nat) {{ n = a or n = b or n = c }}
+  always reachable Many(a: Nat, b: Nat, c: Nat, d: Nat) {{ n = a }}
   always reachable Zero {{ n = 0 }}
   scope Int = 0..{last}
 }}"
@@ -202,8 +203,10 @@ fn a_limit_leaves_no_answer() {
         states: 1_000,
         arguments,
     };
-    // Ten states and a thousand values.
-    for (arguments, outcome) in [(10_000, Outcome::Holds), (9_999, Outcome::Unknown)] {
+    // A value is settled at the first state where the condition holds, since
+    // every state leads to it. State n is the first for the values of which
+    // the least is n, so the reads come to 1 + 8 + 27 + … + 1000.
+    for (arguments, outcome) in [(3_025, Outcome::Holds), (3_024, Outcome::Unknown)] {
         let found = rprob::witness_with_budget(&small, "Comes", few(arguments)).unwrap();
         assert_eq!(found.outcome, outcome);
         assert_eq!(found.complete, outcome == Outcome::Holds);
@@ -230,12 +233,102 @@ fn a_limit_leaves_no_answer() {
     let found = rprob::always_reachable(&small, "Zero", 5).unwrap();
     assert_eq!(found.verdicts[0].outcome, Outcome::Unknown);
     assert_eq!(found.stop, Some(StopReason::Budget));
-    // 3,600 states and 216,000 values are more than 100,000,000 pairs.
+    // 3,600 states and 216,000 values are 777,600,000 pairs, of which few
+    // are read.
     let other = "behavior other() { update { m = if { m < 59 } then m + 1 else 0 } }";
     let large = parse(&source("59", other));
     let found = rprob::always_reachable(&large, "Comes", 10_000).unwrap();
+    assert_eq!(found.verdicts[0].outcome, Outcome::Holds);
+    assert!(found.unjudged.is_empty() && found.stop.is_none());
+    // 12,960,000 values are too many to start with.
+    let found = rprob::always_reachable(&large, "Many", 10_000).unwrap();
     assert_eq!(found.verdicts[0].outcome, Outcome::Unknown);
-    assert!(found.unjudged.contains("Comes") && found.stop.is_none());
+    assert!(found.unjudged.contains("Many") && found.stop.is_none());
     let found = rprob::always_reachable(&large, "Zero", 10_000).unwrap();
     assert_eq!(found.verdicts[0].outcome, Outcome::Holds);
+}
+
+/// What was judged before the limit is reported, as incomplete.
+#[test]
+fn a_limit_keeps_the_values_found_before_it() {
+    let model = parse(
+        "model Ring {
+  var n: one Nat
+  init { n = 0 }
+  behavior next() { update { n = if { n < 9 } then n + 1 else 0 } }
+  always reachable Never(a: Nat, b: Nat, c: Nat) { n = a, n != a }
+  scope Int = 0..9
+}",
+    );
+    let zero = |name: &str| (name.to_owned(), Data::Int(0));
+    // Each of the thousand values is read in all ten states, 64 at a time.
+    for (arguments, outcome) in [
+        (10_000, Outcome::Violated { depth: 0 }),
+        (9_999, Outcome::Violated { depth: 0 }),
+        // One read for each value is the least that can be enough.
+        (1_000, Outcome::Violated { depth: 0 }),
+        (999, Outcome::Unknown),
+    ] {
+        let budget = SearchBudget {
+            states: 1_000,
+            arguments,
+        };
+        let found = rprob::witness_with_budget(&model, "Never", budget).unwrap();
+        assert_eq!(found.outcome, outcome, "{arguments}");
+        assert_eq!(found.complete, arguments == 10_000, "{arguments}");
+        assert_eq!(
+            found.stop,
+            (arguments < 10_000).then_some(StopReason::ArgumentBudget),
+            "{arguments}"
+        );
+        assert_eq!(found.witness.is_some(), outcome != Outcome::Unknown);
+        if outcome != Outcome::Unknown {
+            assert_eq!(found.args, ["a", "b", "c"].map(zero));
+        }
+    }
+}
+
+/// Where a state cannot be reached again, the steps between are followed once
+/// for each 64 values, and count as much as reading the condition once.
+#[test]
+fn a_step_without_a_way_back_is_followed_once() {
+    let source = |back: &str| {
+        format!(
+            "model Climb {{
+  var n: one Nat
+  init {{ n = 0 }}
+  behavior up() {{ guard {{ n < 9 }} update {{ n = n + 1 }} }}
+  {back}
+  always reachable Above(a: Nat) {{ n >= a }}
+  always reachable Below(a: Nat) {{ n <= a }}
+  scope Int = 0..9
+}}"
+        )
+    };
+    let one_way = parse(&source(""));
+    let both_ways = parse(&source(
+        "behavior down() { guard { n > 0 } update { n = n - 1 } }",
+    ));
+    let judged = |model, name, arguments| {
+        let budget = SearchBudget {
+            states: 1_000,
+            arguments,
+        };
+        let found = rprob::witness_with_budget(model, name, budget).unwrap();
+        (found.outcome, found.complete)
+    };
+    let holds = (Outcome::Holds, true);
+    let unknown = (Outcome::Unknown, false);
+    // The last state is read for all ten values, and the nine steps lead
+    // there.
+    assert_eq!(judged(&one_way, "Above", 19), holds);
+    assert_eq!(judged(&one_way, "Above", 18), unknown);
+    // Value a is read down from 9 to a.
+    let least = Outcome::Violated { depth: 1 };
+    assert_eq!(judged(&one_way, "Below", 9 + 55), (least, true));
+    assert_eq!(judged(&one_way, "Below", 9 + 54), unknown);
+    // Up from 0 to a, and no step is followed.
+    assert_eq!(judged(&both_ways, "Above", 55), holds);
+    assert_eq!(judged(&both_ways, "Above", 54), unknown);
+    assert_eq!(judged(&both_ways, "Below", 20), holds);
 }

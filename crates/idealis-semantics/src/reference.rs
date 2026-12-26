@@ -1479,9 +1479,10 @@ pub struct Report {
     pub errors: BTreeMap<String, String>,
     /// What each violated `always reachable` check (#441) was found to lack.
     pub trapped: BTreeMap<String, Trapped>,
-    /// The `always reachable` checks without an answer because they ask about
-    /// more pairs of a state and a value of their parameters (#443) than
-    /// `SearchBudget::arguments`. Their outcome is `Unknown`.
+    /// The `always reachable` checks that ask about more pairs of a state and
+    /// a value of their parameters (#443) than `SearchBudget::arguments`.
+    /// Their outcome is `Unknown`, or `Violated` by what was judged before
+    /// that, which `trapped` then has only a part of (#451).
     pub unjudged: BTreeSet<String>,
 }
 
@@ -3602,7 +3603,7 @@ fn explore_within<'model>(
         })
         .collect();
     let unjudged: BTreeSet<String> = (asked.iter())
-        .filter(|asked| asked.pairs_left.is_none() && asked.nearest.is_none())
+        .filter(|asked| asked.pairs_left.is_none())
         .map(|asked| asked.check.name.clone())
         .collect();
     let names = atom_names(model);

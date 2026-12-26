@@ -99,8 +99,13 @@ fn within_steps(
 
 /// How far a violated `always reachable` property (#441) reaches beyond the
 /// first state its trace ends in, and which values of its parameters (#443)
-/// it is about.
-fn trapped_states(model: &idealis_model::Model, question: &Question, found: &Trapped) -> String {
+/// it is about. There may be more of them when only a `part` was judged.
+fn trapped_states(
+    model: &idealis_model::Model,
+    question: &Question,
+    found: &Trapped,
+    part: bool,
+) -> String {
     let nearest = found.nearest();
     let states = nearest.states;
     let have = |count: usize| if count == 1 { "has" } else { "have" };
@@ -131,8 +136,9 @@ fn trapped_states(model: &idealis_model::Model, question: &Question, found: &Tra
         names => format!("({})", names.join(", ")),
     };
     format!(
-        "with {}, {lacks}; {} of the {} values of {names} {} such a state",
+        "with {}, {lacks}; {}{} of the {} values of {names} {} such a state",
         values.join(", "),
+        if part { "at least " } else { "" },
         found.values,
         found.asked,
         have(found.values)
@@ -146,11 +152,12 @@ fn with_trapped(
     model: &idealis_model::Model,
     question: &Question,
     found: Option<&Trapped>,
+    part: bool,
 ) -> Answer {
     let Some(found) = found else {
         return answer;
     };
-    answer.detail = Some(trapped_states(model, question, found));
+    answer.detail = Some(trapped_states(model, question, found, part));
     if found.nearest().args.is_empty() {
         return answer;
     }
@@ -211,11 +218,13 @@ fn finite_answer(
         Outcome::Unknown => (Verdict::Unknown, None),
     };
     // Too many values to judge stop the answers of their own question alone.
-    let too_many = (report.unjudged.contains(&question.name))
-        .then_some(idealis_model::reference::StopReason::ArgumentBudget);
+    let part = report.unjudged.contains(&question.name);
+    let too_many = part.then_some(idealis_model::reference::StopReason::ArgumentBudget);
     let mut diagnostics = if verdict == Verdict::Unknown {
         let stop = report.stop.as_ref().or(too_many.as_ref());
         crate::reference_diagnostics(report.scope, stop)
+    } else if part && verdict == Verdict::Violated {
+        vec![Diagnostic::budget("arguments")]
     } else {
         Vec::new()
     };
@@ -236,7 +245,7 @@ fn finite_answer(
         ..answer(checker, question, Coverage::Complete, verdict)
     };
     let trapped = report.trapped.get(&question.name);
-    with_trapped(answer, model, question, trapped)
+    with_trapped(answer, model, question, trapped, part)
 }
 
 /// The built-in questions about declarations and the scope, which a broken
@@ -690,7 +699,7 @@ impl Explicit {
             ..answer(self.name(), question, Coverage::Complete, verdict)
         };
         (
-            with_trapped(answer, model, question, trapped.as_ref()),
+            with_trapped(answer, model, question, trapped.as_ref(), false),
             clean,
         )
     }

@@ -1159,9 +1159,13 @@ fn too_many_values_stop_only_their_own_question() {
          reachable Nine { n = 9 }\n  scope Int = 0..9\n}\n",
     );
     let file = path.to_str().unwrap();
-    // Ten states and a hundred values.
-    for checker in WITNESS {
-        for (limit, verdict) in [("1000", "holds"), ("999", "unknown")] {
+    // Ten states and a hundred values. The reference checker reads each pair,
+    // and rprob each value up to the first state where it is settled: the
+    // squares up to 100.
+    for (checker, most) in WITNESS.into_iter().zip([1000, 385]) {
+        for (limit, verdict) in [(most, "holds"), (most - 1, "unknown")] {
+            let limit = limit.to_string();
+            let limit = limit.as_str();
             let args = [&["Comes", "--max-arguments", limit], checker].concat();
             let (_, report, stderr) = witness(&path, &args);
             assert_eq!(report["verdict"], verdict, "{limit}: {report} {stderr}");
@@ -1411,6 +1415,61 @@ fn a_value_of_a_large_record_is_asked_about() {
     }
     let found = agreed(&path, "Reaches", &[]);
     assert_eq!(found["args"], json!({"s": {"x": 0, "y": 1}}), "{found}");
+    std::fs::remove_file(path).unwrap();
+}
+
+/// What was found before the limit is an answer, which says that there may be
+/// more (#451).
+#[test]
+fn a_violation_found_before_the_limit_is_reported_with_it() {
+    let path = write(
+        "partial",
+        "ideal",
+        "model Lamps {
+  enum Lamp = Red | Green | Blue
+  rel lit: one Lamp
+  var n: one Nat
+  init { n = 0 }
+  behavior next() { update { n = if { n < 9 } then n + 1 else 0 } }
+  always reachable Never(a: Nat, b: Nat) { n = a, lit != lit }
+  always reachable Wide(a: Nat, b: Nat, c: Nat, d: Nat, e: Nat) { n = a, lit != lit }
+  scope Int = 0..9
+}
+",
+    );
+    // A hundred values in ten states, for each lamp.
+    for checker in WITNESS {
+        for (limit, complete) in [("3000", true), ("2999", false)] {
+            let args = [&["Never", "--max-arguments", limit], checker].concat();
+            let (_, report, stderr) = witness(&path, &args);
+            assert_eq!(report["verdict"], "violated", "{limit}: {report} {stderr}");
+            assert_eq!(report["args"], json!({"a": 0, "b": 0}), "{report}");
+            assert_eq!(report["complete"], complete, "{limit}: {report}");
+            let budget = json!([{"kind": "budget", "resource": "arguments"}]);
+            let expected = if complete { Value::Null } else { budget };
+            assert_eq!(report["diagnostics"], expected, "{limit}: {report}");
+        }
+    }
+    // A hundred thousand values are two million pairs in two of the three.
+    for (checker, found, diagnostics) in [
+        (
+            "reference",
+            "; at least 100000 of the 100000 values of (a, b, c, d, e) have such a state",
+            json!([{"kind": "budget", "resource": "arguments"}]),
+        ),
+        (
+            "rprob",
+            "; 100000 of the 100000 values of (a, b, c, d, e) have such a state",
+            Value::Null,
+        ),
+    ] {
+        let answer = answer(&path, "Wide", checker, &[]);
+        assert_eq!(answer["verdict"], "violated", "{answer}");
+        assert_eq!(answer["depth"], 0, "{answer}");
+        let detail = answer["detail"].as_str().unwrap();
+        assert!(detail.ends_with(found), "{detail}");
+        assert_eq!(answer["diagnostics"], diagnostics, "{checker}");
+    }
     std::fs::remove_file(path).unwrap();
 }
 

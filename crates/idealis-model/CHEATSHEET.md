@@ -701,7 +701,8 @@ always reachable Opens(d: Door) { d in open }
 - 引数の型は、個体・`enum`・範囲の型・`Int`・`Nat`・`Bool`・それらだけのレコード。式の集合は書けない。`(d in locked)` の代わりに `(d: Door)` と書き、`unless { d not in locked }` で除く。
 - `unless` の条件でも引数を読める。`always reachable Opens(d: Door) { d in open } unless { d in jammed }` は、故障した扉だけを除く。
 - 引数の型に値が1つもない構成では `holds`。
-- 参照評価器は、状態と値の組が 2,000,000（`witness` では `--max-arguments`）を超えると、この性質だけ `unknown`（`arguments`）にする。explicit は値が 4,096 を超える性質を対応外にする。rprob は組が 100,000,000、値が 2,000,000 まで答えるので、大きいモデルでは `--checker rprob` を使う（#449）。どれも、同じモデルのほかの性質には答える。
+- 参照評価器は、状態と値の組が 2,000,000（`witness` では `--max-arguments`）を超えると、この性質だけ `unknown`（`arguments`）にする。explicit は値が 4,096 を超える性質を対応外にする。rprob は値が 2,000,000 までで、多くの値をすべての状態で読まずに決めるので、大きいモデルでは `--checker rprob` を使う（#449、#451）。どれも、同じモデルのほかの性質には答える。
+- 上限に達する前に道のない値が見つかっていれば、`violated` と答える（#451）。`detail` は `at least 896 of the 1331 values of (a, b, c) have such a state` と書き、`diagnostics` に `arguments` の上限が付く。残りの値にも道がないことや、もっと近い状態で道がないことがありうる。
 
 [構成で判定が変わるクエスト](../../fixtures/always-reachable/quest.ideal) · [負けのあるクエスト](../../fixtures/always-reachable/defeat.ideal) · [扉ごとに問う気密室](../../fixtures/always-reachable/airlock.ideal)
 

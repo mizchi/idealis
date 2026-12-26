@@ -847,10 +847,14 @@ Its `verdict` is about that value alone, so it is `holds` for a value with a
 path from every reachable state. `--checker rprob` works with and without
 `--args`.
 
-rprob goes furthest on large models. It judges up to 100,000,000 pairs of a
-state and a value, where the reference checker stops at 2,000,000 pairs and the
-explicit one refuses more than 4,096 values. Past its limit rprob answers
-`unknown` with the `arguments` budget.
+rprob goes furthest on large models. The reference checker stops at 2,000,000
+pairs of a state and a value, and the explicit one refuses more than 4,096
+values. rprob takes up to 2,000,000 values, and settles most of them without
+reading the condition in every state; it stops after 300,000,000 reads and
+steps between states. With a value found by then, a checker that stops answers
+`violated`, adds the `arguments` budget to `diagnostics` and writes
+`at least N of the M values` in `detail`: other values may lack a path too, and
+from a nearer state. Without one it answers `unknown`.
 
 ## Check whether a data type has values
 
