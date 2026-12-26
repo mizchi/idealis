@@ -50,8 +50,8 @@ Storing a sequence beyond the bound reports `Scope`. An indexed record can
 project a field directly from its ordinal. The restart budget example reads a
 queue and retry count without building a table of checkpoints. A model can
 derive a temporary set of indexed values with `elements`, use membership
-and set algebra, and pass the result to `removeAll`. A functional relation can store indexed values when the packed rows fit
-into one state word. Overwrite and key deletion operate on individual rows. [Restart budget](../../examples/model-patterns/crash-recovery/restart-budget.ideal) · [Queue refill](../../examples/model-patterns/crash-recovery/refill-queue.ideal) · [Retry rotation](../../examples/model-patterns/crash-recovery/rotate-queue.ideal) · [Batch journal](../../examples/model-patterns/crash-recovery/deduplicate-batch.ideal)
+and set algebra, and pass the result to `removeAll`. A functional relation can store indexed values, packed into as many state
+words as its rows need. Overwrite and key deletion operate on individual rows. [Restart budget](../../examples/model-patterns/crash-recovery/restart-budget.ideal) · [Queue refill](../../examples/model-patterns/crash-recovery/refill-queue.ideal) · [Retry rotation](../../examples/model-patterns/crash-recovery/rotate-queue.ideal) · [Batch journal](../../examples/model-patterns/crash-recovery/deduplicate-batch.ideal)
 
 Benchmarks were tested with Hyperfine 2.0.0, including its `--metrics` flag. Use a fresh output directory for each run.
 
@@ -60,6 +60,8 @@ with up to eight atoms. In larger models, each possible ordered pair is
 assigned a shared bit, and products, joins and row replacements are compiled
 against those pairs. The ring-copy example uses eleven atoms and four ordered
 pairs. [Ring-copy model](../../examples/model-patterns/worker-deque/ring-copy.ideal)
+When a model needs more than 64 pairs, a relation with at most one value for
+each key stores the number of that value instead of a bit for each pair.
 Integers take one bit each as well. When the integers of `scope Int` leave
 too few bits, or too few pairs, the model is lowered again with numbers: a
 slot, a row, a field or an element holds the place of its integer in its sort

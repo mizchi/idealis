@@ -46,6 +46,28 @@ impl Unsupported {
             lacks_bits: true,
         }
     }
+
+    /// The refusal with the name of the relation it is about.
+    fn of(self, relation: &str) -> Self {
+        Self {
+            reason: format!("{relation}: {}", self.reason),
+            ..self
+        }
+    }
+
+    /// The more telling one of the refusals of two ways to store a model.
+    /// What a way cannot express says more than that it lacks bits, and the
+    /// relation that needs them says more than their number.
+    fn or(self, later: Self) -> Self {
+        let general = [compile::CROWDED_ATOMS, compile::CROWDED_PAIRS];
+        let lacks_only_bits = |error: &Self| general.contains(&error.reason.as_str());
+        match (self.lacks_bits, later.lacks_bits) {
+            (false, _) => self,
+            (true, false) => later,
+            (true, true) if lacks_only_bits(&later) => self,
+            (true, true) => later,
+        }
+    }
 }
 
 impl fmt::Display for Unsupported {

@@ -127,7 +127,7 @@ pub(crate) struct Layout<'a> {
     pub(crate) cases: values::Cases<'a>,
     pub(crate) sequences: BTreeMap<&'a str, Arc<sequences::Layout>>,
     pub(crate) indexed: BTreeMap<&'a str, Arc<indexed::Layout>>,
-    pub(crate) indexed_rows: BTreeMap<&'a str, Arc<indexed_rows::Layout>>,
+    pub(crate) indexed_rows: BTreeMap<&'a str, Vec<Arc<indexed_rows::Layout>>>,
 }
 
 impl Layout<'_> {
@@ -235,25 +235,30 @@ impl Layout<'_> {
         let atoms = self.atoms(model)?;
         let atom = |mask: u64| atoms[mask.trailing_zeros() as usize].clone();
         let relations = |is_var, words: &[u64]| {
+            let mut words = words.iter().copied();
+            let mut next = move || words.next().expect("a word for each slot");
             model
                 .relations
                 .iter()
                 .filter(|r| r.var == is_var)
-                .zip(words)
-                .map(|(relation, &word)| {
+                .map(|relation| {
                     if let Shape::Binary { to, .. } = &relation.shape
-                        && let Some(rows) = self.indexed_rows.get(relation.name.as_str())
+                        && let Some(layouts) = self.indexed_rows.get(relation.name.as_str())
                     {
-                        let layout = &self.indexed[to.as_str()];
-                        let mut tuples: Vec<_> = rows
-                            .values(word)
-                            .map(|(key, value)| {
-                                vec![atom(key), layout.decode((value - 1) as usize, &atoms)]
-                            })
-                            .collect();
+                        let mut tuples = Vec::new();
+                        for rows in layouts {
+                            tuples.extend(rows.values(next()).map(|(key, digit)| {
+                                let code = match rows.atoms() {
+                                    Some(atoms) => atoms[digit as usize - 1],
+                                    None => digit,
+                                };
+                                vec![atom(key), self.value(to, code, &atoms)]
+                            }));
+                        }
                         tuples.sort();
                         return (relation.name.clone(), tuples);
                     }
+                    let word = next();
                     if let Shape::Unary { sig, .. } = &relation.shape
                         && let Some(layout) = self.indexed.get(sig.as_str())
                     {

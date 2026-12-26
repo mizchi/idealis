@@ -596,14 +596,14 @@ impl<'m> Compiler<'m> {
         let Some(own) = self.numbers(to) else {
             return Ok(None);
         };
-        let layout = &self.indexed_rows[relation.name.as_str()];
-        let rows = self.indexed_rows_term(relation, rows, bound, after, false)?;
-        let values = self.numbered_operand(values, bound, after)?;
-        Ok(Some((
-            Width::Unary,
-            Term::KeysOf(Arc::clone(layout), Box::new(rows), Box::new(values), own),
-            layout.key_mask(),
-        )))
+        let mut terms = Vec::new();
+        let mut keys = 0;
+        for (layout, rows) in self.words(relation, rows, bound, after, false)? {
+            let values = Box::new(self.numbered_operand(values, bound, after)?);
+            keys = layout.all_keys();
+            terms.push(Term::KeysOf(layout, Box::new(rows), values, own));
+        }
+        Ok(Some((Width::Unary, rows::joined(terms), keys)))
     }
 
     /// A number, for what the other forms of a scalar do not read.
@@ -714,13 +714,7 @@ impl<'m> Compiler<'m> {
                 Set::Select(choices)
             }
             Expr::Binary(SetOp::Join, keys, rows) if let Some(own) = numbers => {
-                let relation = self.indexed_relation(rows).ok_or_else(indexed_expression)?;
-                let rows = indexed_sets::Expression::Rows(
-                    Arc::clone(&self.indexed_rows[relation.name.as_str()]),
-                    self.indexed_rows_term(relation, rows, bound, after, false)?,
-                    self.lower_keys(keys, bound, after, false)?.1,
-                );
-                Set::Rows(Box::new(rows), own)
+                Set::Rows(Box::new(self.coded_rows(keys, rows, bound, after)?), own)
             }
             Expr::Elements(seq) | Expr::Index(seq, _) => {
                 let own = numbers.unwrap_or(own);

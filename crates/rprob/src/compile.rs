@@ -16,6 +16,7 @@ use std::{
 };
 
 mod numbered;
+mod rows;
 
 /// The two ways in which a model needs more bits than a word has.
 pub(crate) const CROWDED_ATOMS: &str = "more than 64 atoms in the universe";
@@ -37,69 +38,6 @@ const EXTREMUM_OTHER: &str = "extremum other";
 
 fn indexed_expression() -> Unsupported {
     Unsupported::new("indexed values require scalar slots and supported scalar expressions")
-}
-
-fn rows_expression(relation: &idealis_syntax::Relation) -> Unsupported {
-    Unsupported::new(format!(
-        "the values of {} are numbered, which supports rows built with \
-         ->, +, ++, -, &, withoutKeys, map and if",
-        relation.name
-    ))
-}
-
-fn key_outside(relation: &idealis_syntax::Relation) -> Unsupported {
-    Unsupported::new(format!(
-        "a key of {} may lie outside its sort, which is supported only in an assignment",
-        relation.name
-    ))
-}
-
-fn indexed_rows(
-    layout: &Arc<indexed_rows::Layout>,
-    op: indexed_rows::Operation,
-    left: Term,
-    right: Term,
-) -> Term {
-    if let (Term::Const(left), Term::Const(right)) = (&left, &right)
-        && let Some(rows) = layout.store(op, *left, *right)
-    {
-        return Term::Const(rows);
-    }
-    Term::IndexedRows(Arc::clone(layout), op, Box::new(left), Box::new(right))
-}
-
-/// The keys of rows that an expression lists, or none if it has others.
-fn added_keys(rows: &Expr) -> Option<Vec<&Expr>> {
-    fn parts<'e>(keys: &'e Expr, found: &mut Vec<&'e Expr>) {
-        match keys {
-            Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) => {
-                parts(left, found);
-                parts(right, found);
-            }
-            key => found.push(key),
-        }
-    }
-    match rows {
-        Expr::None => Some(Vec::new()),
-        Expr::Binary(SetOp::Product, keys, _) => {
-            let mut found = Vec::new();
-            parts(keys, &mut found);
-            Some(found)
-        }
-        Expr::Binary(SetOp::Union, left, right) | Expr::If(_, left, right) => {
-            let mut keys = added_keys(left)?;
-            keys.extend(added_keys(right)?);
-            Some(keys)
-        }
-        _ => None,
-    }
-}
-
-/// Whether a set of keys names `key` as one of its parts.
-fn names(keys: &Expr, key: &Expr) -> bool {
-    keys == key
-        || matches!(keys, Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right)
-            if names(left, key) || names(right, key))
 }
 
 #[derive(Clone, Copy)]
@@ -189,6 +127,15 @@ pub(crate) enum Term {
     ),
     IndexedRow(Arc<indexed_rows::Layout>, Box<Term>, Box<Term>),
     IndexedKeys(Arc<indexed_rows::Layout>, Box<Term>),
+    /// The atoms in the rows of some keys, or, for `false`, the keys whose
+    /// row has one of some atoms.
+    RowAtoms(Arc<indexed_rows::Layout>, Box<Term>, Box<Term>, bool),
+    /// The digit of a value that has an atom.
+    RowDigit(Arc<indexed_rows::Layout>, Box<Term>),
+    /// Rows as pairs, whose bits are listed row by row.
+    RowPairs(Arc<indexed_rows::Layout>, Box<Term>, Vec<u64>),
+    /// Rows from pairs: the bit, the key and the value of each.
+    PackRows(Arc<indexed_rows::Layout>, Vec<(u64, u64, u64)>, Box<Term>),
     /// The keys whose number is one of some integers.
     KeysOf(
         Arc<indexed_rows::Layout>,
@@ -248,7 +195,11 @@ impl Term {
             Self::IndexedRows(_, _, left, right) | Self::IndexedRow(_, left, right) => {
                 left.reads_state() || right.reads_state()
             }
-            Self::IndexedKeys(_, rows) => rows.reads_state(),
+            Self::RowAtoms(_, rows, set, _) => rows.reads_state() || set.reads_state(),
+            Self::IndexedKeys(_, rows)
+            | Self::RowDigit(_, rows)
+            | Self::RowPairs(_, rows, _)
+            | Self::PackRows(_, _, rows) => rows.reads_state(),
             Self::KeysOf(_, rows, values, _) => rows.reads_state() || values.reads_state(),
             Self::Values(set) => set.reads_state(),
         }
@@ -319,6 +270,19 @@ impl Term {
                 layout.row(rows.evaluate(env), key.evaluate(env))
             }
             Self::IndexedKeys(layout, rows) => layout.keys(rows.evaluate(env)),
+            Self::RowAtoms(layout, rows, set, forward) => {
+                let (rows, set) = (rows.evaluate(env), set.evaluate(env));
+                if *forward {
+                    layout.image(rows, set)
+                } else {
+                    layout.preimage(rows, set)
+                }
+            }
+            Self::RowDigit(layout, value) => layout
+                .digit_of(value.evaluate(env))
+                .expect("a row that is not stored takes one value"),
+            Self::RowPairs(layout, rows, bits) => layout.pairs(rows.evaluate(env), bits),
+            Self::PackRows(..) => unreachable!("rows from pairs require checked evaluation"),
             Self::KeysOf(layout, rows, values, own) => layout
                 .values(rows.evaluate(env))
                 .filter(|&(_, code)| values.holds(env, own.decode(code), *own))
@@ -364,6 +328,12 @@ impl Term {
                 }
                 let (left, right) = Escape::both(left, right)?;
                 (layout.store(*op, left, right)).ok_or(Escape::Declaration)
+            }
+            Self::RowDigit(layout, value) => {
+                (layout.digit_of(value.evaluate_write(env)?)).ok_or(Escape::Declaration)
+            }
+            Self::PackRows(layout, pairs, set) => {
+                (layout.pack(pairs, set.evaluate_write(env)?)).ok_or(Escape::Declaration)
             }
             Self::Variant(case, value) => {
                 case.encode(value.evaluate_write(env)?).ok_or(Escape::Scope)
@@ -685,7 +655,7 @@ pub(crate) enum Predicate {
     },
     Compare(Compare, bool, Term, Term),
     SingletonIn(Term, Term, bool),
-    IndexedRowsIn(Arc<indexed_rows::Layout>, Term, Term, bool),
+    IndexedRowsIn(Arc<indexed_rows::Layout>, Term, Term),
     SequenceCompare(Compare, Box<sequences::Operand>, Box<sequences::Operand>),
     Ints(IntCompare, Number, Number),
     IntegerSets(Compare, Box<IntegerOperand>, Box<IntegerOperand>, Integers),
@@ -809,6 +779,18 @@ impl Predicate {
                 }
                 _ => {}
             },
+            // The atoms of the row of one key.
+            Term::RowAtoms(layout, rows, key, true) => {
+                let (Term::Const(key), Some(digit)) = (key.as_ref(), layout.digit_of(value)) else {
+                    return;
+                };
+                match rows.as_ref() {
+                    _ if !key.is_power_of_two() => {}
+                    Term::Before(index) => bind(Slot::State(*index), Some(*key), digit),
+                    Term::Config(index) => bind(Slot::Config(*index), Some(*key), digit),
+                    _ => {}
+                }
+            }
             _ => {}
         }
     }
@@ -821,7 +803,7 @@ impl Predicate {
             }
             Self::Compare(_, _, left, right)
             | Self::SingletonIn(left, right, _)
-            | Self::IndexedRowsIn(_, left, right, _) => left.reads_state() || right.reads_state(),
+            | Self::IndexedRowsIn(_, left, right) => left.reads_state() || right.reads_state(),
             Self::SequenceCompare(_, left, right) => left.reads_state() || right.reads_state(),
             Self::Ints(_, left, right) => left.reads_state() || right.reads_state(),
             Self::IntegerSets(_, left, right, _) => left.reads_state() || right.reads_state(),
@@ -852,8 +834,8 @@ impl Predicate {
                 let left = left.evaluate(env);
                 (left == 0 || left == right.evaluate(env)) != *negated
             }
-            Self::IndexedRowsIn(layout, left, right, negated) => {
-                layout.contains(left.evaluate(env), right.evaluate(env)) != *negated
+            Self::IndexedRowsIn(layout, left, right) => {
+                layout.contains(left.evaluate(env), right.evaluate(env))
             }
             Self::SequenceCompare(op, left, right) => left.compare(*op, right, env),
             Self::Ints(op, left, right) => {
@@ -1220,6 +1202,9 @@ struct Compiler<'m> {
     /// Whether integers are numbers, since the scope's outnumber the atoms
     /// (#450). A range sort that needs atoms still has them.
     numbered: bool,
+    /// Whether relations with one atom for each key have numbers as rows,
+    /// since the pairs outnumber the bits of a word (#455).
+    packed: bool,
     /// The integers that have an atom: all of the scope unless `numbered`.
     integers: Option<Integers>,
     numeric_slots: BTreeSet<&'m str>,
@@ -1228,7 +1213,8 @@ struct Compiler<'m> {
     cases: values::Cases<'m>,
     sequences: BTreeMap<&'m str, Arc<sequences::Layout>>,
     indexed: BTreeMap<&'m str, Arc<indexed::Layout>>,
-    indexed_rows: BTreeMap<&'m str, Arc<indexed_rows::Layout>>,
+    /// The words of each relation whose rows are numbers.
+    indexed_rows: BTreeMap<&'m str, Vec<Arc<indexed_rows::Layout>>>,
     value_slots: BTreeSet<&'m str>,
     value_rows: BTreeMap<&'m str, u64>,
     // Values that facts (config pins among them) fix for `rel`s; they
@@ -1237,7 +1223,8 @@ struct Compiler<'m> {
 }
 
 impl<'m> Compiler<'m> {
-    fn new(model: &'m Model, budget: InitialBudget, numbered: bool) -> Result<Self, Unsupported> {
+    fn new(model: &'m Model, budget: InitialBudget, storage: Storage) -> Result<Self, Unsupported> {
+        let Storage { numbered, packed } = storage;
         // A parameter ranges over the scope's integers here, with its domain
         // as a guard (#321); a member outside the scope would be dropped.
         if let Some(reason) = idealis_semantics::parameter_domain_outside_scope(model) {
@@ -1253,6 +1240,7 @@ impl<'m> Compiler<'m> {
             atom_count: 0,
             sparse: None,
             numbered,
+            packed,
             integers: None,
             numeric_slots: BTreeSet::new(),
             numeric_rows: BTreeMap::new(),
@@ -1689,192 +1677,6 @@ impl<'m> Compiler<'m> {
         }
     }
 
-    /// Whether no key of the rows on one side of `+` has a row on the other,
-    /// as their form shows.
-    fn rows_apart(
-        &self,
-        left: &Expr,
-        right: &Expr,
-        bound: &Bindings,
-        after: bool,
-    ) -> Result<bool, Unsupported> {
-        for (rows, others) in [(right, left), (left, right)] {
-            if let Some(keys) = added_keys(rows) {
-                let mut apart = true;
-                for key in keys {
-                    apart = apart && self.lacks_key(others, key, bound, after)?;
-                }
-                if apart {
-                    return Ok(true);
-                }
-            }
-        }
-        Ok(false)
-    }
-
-    /// Whether the form of a relation shows that `key` has no row in it.
-    fn lacks_key(
-        &self,
-        relation: &Expr,
-        key: &Expr,
-        bound: &Bindings,
-        after: bool,
-    ) -> Result<bool, Unsupported> {
-        self.spend()?;
-        let support = |keys: &Expr| {
-            self.lower_term(keys, bound, after)
-                .map(|(_, _, support)| support)
-        };
-        Ok(match relation {
-            Expr::None => true,
-            Expr::Binary(SetOp::WithoutKeys, base, removed) => {
-                names(removed, key)
-                    || matches!(self.lower_term(removed, bound, after)?.1,
-                        Term::Const(removed) if support(key)? & !removed == 0)
-                    || self.lacks_key(base, key, bound, after)?
-            }
-            Expr::Binary(SetOp::Product, keys, _) | Expr::Map(_, _, keys, _) => {
-                support(keys)? & support(key)? == 0
-            }
-            Expr::Binary(SetOp::Union | SetOp::Override, left, right)
-            | Expr::If(_, left, right) => {
-                self.lacks_key(left, key, bound, after)?
-                    && self.lacks_key(right, key, bound, after)?
-            }
-            Expr::Binary(SetOp::Difference | SetOp::Intersection, left, _) => {
-                self.lacks_key(left, key, bound, after)?
-            }
-            _ => false,
-        })
-    }
-
-    /// The rows of a relation to numbered values, one digit for each key.
-    /// `write` allows rows that no digits hold, which break the declaration
-    /// of the relation that an assignment stores them in.
-    fn indexed_rows_term(
-        &self,
-        relation: &idealis_syntax::Relation,
-        expr: &Expr,
-        bound: &Bindings,
-        after: bool,
-        write: bool,
-    ) -> Result<Term, Unsupported> {
-        use indexed_rows::Operation;
-        let layout = &self.indexed_rows[relation.name.as_str()];
-        let Shape::Binary { from, to, .. } = &relation.shape else {
-            return Err(indexed_expression());
-        };
-        self.spend()?;
-        Ok(match expr {
-            Expr::None => Term::Const(0),
-            Expr::Name(name)
-                if self.indexed_rows.contains_key(name.as_str())
-                    && matches!(&self.model.relation(name).expect("known relation").shape,
-                    Shape::Binary { from: keys, to: values, .. } if keys == from && values == to) =>
-            {
-                match self.slots[name.as_str()].0 {
-                    Slot::Config(index) => Term::Config(index),
-                    Slot::State(index) if after => Term::After(index),
-                    Slot::State(index) => Term::Before(index),
-                }
-            }
-            Expr::At(phase, inner) => {
-                return self.indexed_rows_term(
-                    relation,
-                    inner,
-                    bound,
-                    *phase == Phase::After,
-                    write,
-                );
-            }
-            Expr::If(condition, yes, no) => Term::If(
-                Box::new(self.predicate(condition, bound, after)?),
-                Box::new(self.indexed_rows_term(relation, yes, bound, after, write)?),
-                Box::new(self.indexed_rows_term(relation, no, bound, after, write)?),
-            ),
-            Expr::Map(name, sort, domain, body) => {
-                self.enumerable_domain(name, sort, Some(domain))?;
-                let every = matches!(domain.as_ref(), Expr::Name(whole) if whole == sort);
-                let mut nested = bound.clone();
-                let mut rows = Term::Const(0);
-                for &atom in self.sort(sort)? {
-                    if atom & !layout.key_mask() != 0 && !write {
-                        return Err(key_outside(relation));
-                    }
-                    nested.insert(name.clone(), Binding::Constant(atom));
-                    let value = self.indexed_term(to, body, &nested, after, write)?;
-                    let mut row =
-                        indexed_rows(layout, Operation::Product, Term::Const(atom), value);
-                    if !every {
-                        let key = Expr::Name(name.clone());
-                        let member = Formula::Compare(Compare::In, key, domain.as_ref().clone());
-                        row = Term::If(
-                            Box::new(self.predicate(&member, &nested, after)?),
-                            Box::new(row),
-                            Box::new(Term::Const(0)),
-                        );
-                    }
-                    rows = indexed_rows(layout, Operation::Union, rows, row);
-                }
-                rows
-            }
-            Expr::Binary(op, left, right) => {
-                let (op, left, right) = match op {
-                    SetOp::Product => {
-                        let (_, keys, support) = self.lower_keys(left, bound, after, write)?;
-                        let outside = support & !layout.key_mask() != 0
-                            || self.lacks_atom(left, bound) && !matches!(keys, Term::Const(1..));
-                        if outside && !write {
-                            return Err(key_outside(relation));
-                        }
-                        (
-                            Operation::Product,
-                            keys,
-                            self.indexed_term(to, right, bound, after, write)?,
-                        )
-                    }
-                    SetOp::Union => {
-                        if !write && !self.rows_apart(left, right, bound, after)? {
-                            return Err(Unsupported::new(format!(
-                                "the rows of {} that + joins may give one key two values, \
-                                 which is supported only in an assignment",
-                                relation.name
-                            )));
-                        }
-                        (
-                            Operation::Union,
-                            self.indexed_rows_term(relation, left, bound, after, write)?,
-                            self.indexed_rows_term(relation, right, bound, after, write)?,
-                        )
-                    }
-                    SetOp::WithoutKeys => (
-                        Operation::WithoutKeys,
-                        self.indexed_rows_term(relation, left, bound, after, false)?,
-                        self.lower_keys(right, bound, after, false)?.1,
-                    ),
-                    SetOp::Override | SetOp::Difference | SetOp::Intersection => (
-                        match op {
-                            SetOp::Override => Operation::Override,
-                            SetOp::Difference => Operation::Difference,
-                            _ => Operation::Intersection,
-                        },
-                        self.indexed_rows_term(relation, left, bound, after, false)?,
-                        self.indexed_rows_term(
-                            relation,
-                            right,
-                            bound,
-                            after,
-                            write && *op == SetOp::Override,
-                        )?,
-                    ),
-                    _ => return Err(rows_expression(relation)),
-                };
-                indexed_rows(layout, op, left, right)
-            }
-            _ => return Err(rows_expression(relation)),
-        })
-    }
-
     fn indexed_sort(&self, expr: &Expr, bound: &Bindings) -> Option<&'m str> {
         if self.indexed.is_empty() {
             return None;
@@ -1938,7 +1740,7 @@ impl<'m> Compiler<'m> {
                 let Shape::Binary { to, .. } = &self.indexed_relation(rows)?.shape else {
                     return None;
                 };
-                Some(to)
+                self.indexed.contains_key(to.as_str()).then_some(to)
             }
             Expr::At(_, inner) => self.indexed_set_sort(inner, bound),
             Expr::If(_, a, b) => self
@@ -1973,12 +1775,7 @@ impl<'m> Compiler<'m> {
             Expr::Binary(SetOp::Join, keys, rows)
                 if self.indexed_set_sort(expr, bound) == Some(sort) =>
             {
-                let relation = self.indexed_relation(rows).ok_or_else(indexed_expression)?;
-                Set::Rows(
-                    Arc::clone(&self.indexed_rows[relation.name.as_str()]),
-                    self.indexed_rows_term(relation, rows, bound, after, false)?,
-                    self.lower_keys(keys, bound, after, false)?.1,
-                )
+                self.coded_rows(keys, rows, bound, after)?
             }
             Expr::Binary(op, a, b) if let Some(op) = indexed_sets::Operation::from_op(*op) => {
                 Set::Set(
@@ -2057,11 +1854,7 @@ impl<'m> Compiler<'m> {
             Expr::Binary(SetOp::Join, keys, rows)
                 if self.indexed_sort(expr, bound) == Some(sort) =>
             {
-                let relation_type = self.indexed_relation(rows).ok_or_else(indexed_expression)?;
-                let layout = Arc::clone(&self.indexed_rows[relation_type.name.as_str()]);
-                let relation = self.indexed_rows_term(relation_type, rows, bound, after, false)?;
-                let (_, key, _) = self.lower_keys(keys, bound, after, false)?;
-                return Ok(Term::IndexedRow(layout, Box::new(relation), Box::new(key)));
+                return self.coded_row(keys, rows, bound, after);
             }
             Expr::Field(receiver, field) if self.indexed_sort(expr, bound) == Some(sort) => {
                 return self
@@ -2197,30 +1990,6 @@ impl<'m> Compiler<'m> {
                 }
             }
             Shape::Binary { from, to, mult } => {
-                if let Some(layout) = self.indexed.get(to.as_str()) {
-                    let rows = indexed_rows::Layout::with_refinement(
-                        self.sort(from)?,
-                        layout.count,
-                        *mult,
-                        self.refined.get(to.as_str()).cloned(),
-                    )
-                    .ok_or_else(|| {
-                        Unsupported::new(match self.numbers(to) {
-                            Some(_) => format!("{from} -> {to}: the numbers of all rows together exceed one state word"),
-                            None => "indexed relation rows exceed one state word".to_owned(),
-                        })
-                    })?;
-                    return Ok(bits::Domain {
-                        mult: *mult,
-                        rows: Some(bits::Rows::Indexed(Arc::new(rows))),
-                        refinement: None,
-                        row_width: 0,
-                        tuples: Vec::new(),
-                        integer_mask: None,
-                        ordinal_count: None,
-                        range: false,
-                    });
-                }
                 let numeric = matches!(to.as_str(), "Int" | "Nat");
                 let value_sort = to;
                 let keys = self.model.range(from).is_some();
@@ -2375,10 +2144,11 @@ impl<'m> Compiler<'m> {
                     };
                 }
                 if let Some(&(slot, width, support)) = self.slots.get(name.as_str()) {
-                    if self.indexed_sort(expr, bound).is_some()
-                        || self.indexed_rows.contains_key(name.as_str())
-                    {
+                    if self.indexed_sort(expr, bound).is_some() {
                         return Err(indexed_expression());
+                    }
+                    if self.indexed_rows.contains_key(name.as_str()) {
+                        return self.pairs_of_rows(name, after);
                     }
                     let read = match slot {
                         Slot::Config(index) => Term::Config(index),
@@ -2568,15 +2338,8 @@ impl<'m> Compiler<'m> {
                 ))
             }
             Expr::Keys(relation) => {
-                if let Some(relation_type) = self.indexed_relation(relation) {
-                    let layout = &self.indexed_rows[relation_type.name.as_str()];
-                    let term =
-                        self.indexed_rows_term(relation_type, relation, bound, after, false)?;
-                    return Ok((
-                        Width::Unary,
-                        Term::IndexedKeys(Arc::clone(layout), Box::new(term)),
-                        layout.key_mask(),
-                    ));
+                if let Some((keys, support)) = self.keys_of_rows(relation, bound, after)? {
+                    return Ok((Width::Unary, keys, support));
                 }
                 let (_, relation, support) = self.lower_term(relation, bound, after)?;
                 if let Some(layout) = &self.sparse {
@@ -2666,6 +2429,11 @@ impl<'m> Compiler<'m> {
                     },
                 };
                 Ok((Width::Unary, term, support))
+            }
+            Expr::Binary(SetOp::Join, left, right)
+                if let Some(joined) = self.join_rows(left, right, bound, after)? =>
+            {
+                Ok(joined)
             }
             Expr::Binary(op, left, right) => {
                 let read = |side: &Expr, keys: bool| {
@@ -3558,13 +3326,8 @@ impl<'m> Compiler<'m> {
         {
             let values = self.integer_operand(expression, bound, after)?;
             Ok(Number::CountIntegers(values, integers))
-        } else if let Some(relation) = self.indexed_relation(expression) {
-            let layout = &self.indexed_rows[relation.name.as_str()];
-            let term = self.indexed_rows_term(relation, expression, bound, after, false)?;
-            Ok(Number::Count(Term::IndexedKeys(
-                Arc::clone(layout),
-                Box::new(term),
-            )))
+        } else if let Some((keys, _)) = self.keys_of_rows(expression, bound, after)? {
+            Ok(Number::Count(keys))
         } else if self.computed_value(expression) {
             Ok(Number::CountValues(
                 self.value_set(expression, bound, after)?,
@@ -3758,23 +3521,8 @@ impl<'m> Compiler<'m> {
                 }
             }
             Formula::Compare(op, left, right) => {
-                if let Some(relation) = self
-                    .indexed_relation(left)
-                    .or_else(|| self.indexed_relation(right))
-                {
-                    let left = self.indexed_rows_term(relation, left, bound, after, false)?;
-                    let right = self.indexed_rows_term(relation, right, bound, after, false)?;
-                    return Ok(match op {
-                        Compare::Equal | Compare::NotEqual => {
-                            Predicate::compare(*op, true, left, right)
-                        }
-                        Compare::In | Compare::NotIn => Predicate::IndexedRowsIn(
-                            Arc::clone(&self.indexed_rows[relation.name.as_str()]),
-                            left,
-                            right,
-                            *op == Compare::NotIn,
-                        ),
-                    });
+                if let Some(test) = self.compare_rows(*op, left, right, bound, after)? {
+                    return Ok(test);
                 }
                 // The path of a sequence operation below compares elements
                 // too, but reads only stored values on the other side.
@@ -3911,10 +3659,8 @@ impl<'m> Compiler<'m> {
                 self.cases[tag.as_str()].mask,
             ),
             Formula::Mult(mult, term) => {
-                if let Some(relation) = self.indexed_relation(term) {
-                    let layout = &self.indexed_rows[relation.name.as_str()];
-                    let term = self.indexed_rows_term(relation, term, bound, after, false)?;
-                    Predicate::Mult(*mult, Term::IndexedKeys(Arc::clone(layout), Box::new(term)))
+                if let Some((keys, _)) = self.keys_of_rows(term, bound, after)? {
+                    Predicate::Mult(*mult, keys)
                 } else if let Some(sort) = self.indexed_set_sort(term, bound) {
                     Predicate::IndexedMultiplicity(
                         Some(*mult),
@@ -3931,10 +3677,9 @@ impl<'m> Compiler<'m> {
                 }
             }
             Formula::Empty(term) => {
-                if let Some(relation) = self.indexed_relation(term) {
-                    return Ok(Predicate::Empty(
-                        self.indexed_rows_term(relation, term, bound, after, false)?,
-                    ));
+                if let Some(words) = self.read_words(term, bound, after)? {
+                    let empty = words.into_iter().map(|(_, rows)| Predicate::Empty(rows));
+                    return Ok(Predicate::all(empty.collect()));
                 }
                 if let Some(sort) = self.indexed_set_sort(term, bound) {
                     return Ok(Predicate::IndexedMultiplicity(
@@ -4352,14 +4097,26 @@ impl<'m> Compiler<'m> {
         }
     }
 
-    fn assignment(&self, name: &str, value: &Expr, bound: &Bindings) -> Result<Term, Unsupported> {
-        if self.indexed_rows.contains_key(name) {
-            let relation = self
-                .model
-                .relation(name)
-                .expect("declared indexed relation");
-            return self.indexed_rows_term(relation, value, bound, false, true);
+    /// What an assignment stores, by the slot of a state or a configuration.
+    fn assignments(
+        &self,
+        name: &str,
+        value: &Expr,
+        bound: &Bindings,
+    ) -> Result<Vec<(usize, Term)>, Unsupported> {
+        let Some(&(Slot::State(first) | Slot::Config(first), ..)) = self.slots.get(name) else {
+            return Err(Unsupported::new(format!("unknown state variable {name}")));
+        };
+        if self.indexed_rows.contains_key(name)
+            && let Some(relation) = self.model.relation(name)
+        {
+            let words = self.stored_rows(relation, value, bound)?;
+            return Ok((first..).zip(words).collect());
         }
+        Ok(vec![(first, self.assignment(name, value, bound)?)])
+    }
+
+    fn assignment(&self, name: &str, value: &Expr, bound: &Bindings) -> Result<Term, Unsupported> {
         if !self.indexed.is_empty()
             && let Some(relation) = self.model.relation(name)
             && let Shape::Unary { sig, .. } = &relation.shape
@@ -4435,44 +4192,44 @@ impl<'m> Compiler<'m> {
             if enumerable && budget == InitialBudget::Comparable {
                 continue;
             }
-            match self.assignment(name, value, &bound) {
-                Ok(value) => definitions.push(crate::Definition {
-                    slot,
-                    guard: Predicate::Constant(true),
-                    value,
-                }),
+            match self.assignments(name, value, &bound) {
+                Ok(values) => {
+                    definitions.extend(values.into_iter().map(|(slot, value)| crate::Definition {
+                        slot,
+                        guard: Predicate::Constant(true),
+                        value,
+                    }));
+                }
                 Err(_) if enumerable => {}
                 Err(error) => return Err(error),
             }
         }
-        let computed = idealis_semantics::initial_definitions(self.model, variables)
-            .into_iter()
-            .filter_map(|definition| {
-                let slot = slot(definition.name)?;
-                // The reference evaluator enumerates up to 20 tuples when
-                // the two compare the candidates they count.
-                (budget == InitialBudget::Narrowed
-                    || domains[slot].is_indexed()
-                    || domains[slot].tuples.len() > bits::MAX_TUPLES
-                    || test(&definition.constraints).is_err())
-                .then_some((slot, definition))
-            })
-            .map(|(slot, definition)| {
-                remaining.retain(|part| {
-                    !(definition.constraints.iter()).any(|made| std::ptr::eq(*part, *made))
-                });
-                // A guard that an earlier definition makes true needs no test.
-                let guards: Vec<_> = (definition.guards.iter().copied())
-                    .filter(|guard| remaining.iter().any(|part| std::ptr::eq(*part, *guard)))
-                    .collect();
-                Ok(crate::Definition {
-                    slot,
-                    guard: test(&guards)?,
-                    value: self.assignment(definition.name, &definition.value, &bound)?,
-                })
-            })
-            .collect::<Result<Vec<_>, Unsupported>>()?;
-        definitions.extend(computed);
+        for definition in idealis_semantics::initial_definitions(self.model, variables) {
+            let Some(slot) = slot(definition.name) else {
+                continue;
+            };
+            // The reference evaluator enumerates up to 20 tuples when the
+            // two compare the candidates they count.
+            let enumerated = budget == InitialBudget::Comparable
+                && !domains[slot].is_indexed()
+                && domains[slot].tuples.len() <= bits::MAX_TUPLES
+                && test(&definition.constraints).is_ok();
+            if enumerated {
+                continue;
+            }
+            remaining.retain(|part| {
+                !(definition.constraints.iter()).any(|made| std::ptr::eq(*part, *made))
+            });
+            // A guard that an earlier definition makes true needs no test.
+            let guards: Vec<_> = (definition.guards.iter().copied())
+                .filter(|guard| remaining.iter().any(|part| std::ptr::eq(*part, *guard)))
+                .collect();
+            let mut guard = test(&guards)?;
+            for (slot, value) in self.assignments(definition.name, &definition.value, &bound)? {
+                definitions.push(crate::Definition { slot, guard, value });
+                guard = Predicate::Constant(true);
+            }
+        }
         Ok((crate::Definitions(definitions), test(&remaining)?))
     }
 
@@ -4527,16 +4284,12 @@ impl<'m> Compiler<'m> {
         transitions: &[(usize, &Formula)],
         guard: Predicate,
     ) -> Result<Action, Unsupported> {
-        let assignments = action
-            .assignments
-            .iter()
-            .map(|(name, value)| {
-                let Some(&(Slot::State(index), _, _)) = self.slots.get(name.as_str()) else {
-                    return Err(Unsupported::new(format!("unknown state variable {name}")));
-                };
-                Ok((index, self.assignment(name, value, bound)?))
-            })
-            .collect::<Result<_, Unsupported>>()?;
+        let mut assignments = Vec::new();
+        for (name, value) in &action.assignments {
+            assignments.extend(self.assignments(name, value, bound)?);
+        }
+        // A word that no row of an update touches.
+        assignments.retain(|(slot, term)| !matches!(term, Term::Before(own) if own == slot));
         Ok(Action {
             state_guard: guard.reads_state(),
             guard,
@@ -4803,16 +4556,17 @@ impl Fixed {
 /// Refuses a set with too many values to try each, unless the constraints
 /// give it one (#453).
 fn require_first_values(
-    model: &Model,
+    compiler: &Compiler<'_>,
     variables: bool,
     domains: &[bits::Domain],
     fixed: &[Fixed],
     definitions: &crate::Definitions,
 ) -> Result<(), Unsupported> {
-    let relations = (model.relations.iter()).filter(|relation| relation.var == variables);
-    for (slot, (relation, (domain, fixed))) in relations.zip(domains.iter().zip(fixed)).enumerate()
-    {
-        if !domain.is_enumerable() && fixed.word.is_none() && !definitions.defines(slot) {
+    let relations = (compiler.model.relations.iter()).filter(|relation| relation.var == variables);
+    for relation in relations {
+        let (Slot::State(slot) | Slot::Config(slot), ..) = compiler.slots[relation.name.as_str()];
+        let domain = &domains[slot];
+        if !domain.is_enumerable() && fixed[slot].word.is_none() && !definitions.defines(slot) {
             return Err(Unsupported::new(idealis_semantics::lacks_first_value(
                 relation,
                 domain.tuples.len(),
@@ -4888,25 +4642,37 @@ fn lower_impl<'a, const TRACE: bool>(
     initial_budget: InitialBudget,
     force_argument_search: bool,
 ) -> Result<(Compiled, Option<crate::witness::Layout<'a>>), Unsupported> {
-    let lower = |numbered| {
+    let lower = |storage| {
         lower_with::<TRACE>(
             model,
             question,
             initial_budget,
             force_argument_search,
-            numbered,
+            storage,
         )
     };
-    match lower(false) {
-        Err(crowded)
-            if initial_budget == InitialBudget::Narrowed
-                && model.scope.ints.is_some()
-                && crowded.lacks_bits =>
-        {
-            lower(true).map_err(|error| if error.lacks_bits { crowded } else { error })
+    let mut refusal = match lower(Storage::default()) {
+        Err(crowded) if initial_budget == InitialBudget::Narrowed && crowded.lacks_bits => crowded,
+        lowered => return lowered,
+    };
+    for (numbered, packed) in [(true, false), (false, true), (true, true)] {
+        if numbered && model.scope.ints.is_none() {
+            continue;
         }
-        lowered => lowered,
+        match lower(Storage { numbered, packed }) {
+            Err(error) => refusal = refusal.or(error),
+            lowered => return lowered,
+        }
     }
+    Err(refusal)
+}
+
+/// How a model is stored when the bits of a word do not have an atom for each
+/// integer, or for each pair. The least of it that is enough is used.
+#[derive(Clone, Copy, Default)]
+struct Storage {
+    numbered: bool,
+    packed: bool,
 }
 
 fn lower_with<'a, const TRACE: bool>(
@@ -4914,18 +4680,29 @@ fn lower_with<'a, const TRACE: bool>(
     question: Option<&idealis_syntax::TemporalCheck>,
     initial_budget: InitialBudget,
     force_argument_search: bool,
-    numbered: bool,
+    storage: Storage,
 ) -> Result<(Compiled, Option<crate::witness::Layout<'a>>), Unsupported> {
-    let mut compiler = Compiler::new(model, initial_budget, numbered)?;
+    let mut compiler = Compiler::new(model, initial_budget, storage)?;
     let mut config = Vec::new();
     let mut state = Vec::new();
     for relation in &model.relations {
-        let domain = compiler.domain(&relation.shape)?;
-        if let Some(bits::Rows::Indexed(rows)) = &domain.rows {
-            compiler
-                .indexed_rows
-                .insert(&relation.name, Arc::clone(rows));
+        let slots = if relation.var {
+            &mut state
+        } else {
+            &mut config
+        };
+        let slot = match relation.var {
+            true => Slot::State(slots.len()),
+            false => Slot::Config(slots.len()),
+        };
+        if let Some(words) = compiler.row_words(&relation.shape)? {
+            slots.extend(words.iter().cloned().map(bits::Domain::rows));
+            (compiler.slots).insert(&relation.name, (slot, Width::Binary, 0));
+            compiler.indexed_rows.insert(&relation.name, words);
+            continue;
         }
+        let domain =
+            (compiler.domain(&relation.shape)).map_err(|error| error.of(&relation.name))?;
         if let Shape::Unary { sig, .. } = &relation.shape
             && (model.record(sig).is_some()
                 || model.variant(sig).is_some()
@@ -4937,7 +4714,6 @@ fn lower_with<'a, const TRACE: bool>(
             && (model.record(to).is_some()
                 || model.variant(to).is_some()
                 || model.sequence(to).is_some())
-            && !domain.is_indexed()
         {
             let columns = compiler
                 .raw_sort(to)?
@@ -4971,15 +4747,7 @@ fn lower_with<'a, const TRACE: bool>(
             Width::Unary
         };
         let support = domain.tuples.iter().fold(0, |mask, tuple| mask | tuple);
-        let slot = if relation.var {
-            let index = state.len();
-            state.push(domain);
-            Slot::State(index)
-        } else {
-            let index = config.len();
-            config.push(domain);
-            Slot::Config(index)
-        };
+        slots.push(domain);
         compiler
             .slots
             .insert(&relation.name, (slot, width, support));
@@ -5074,7 +4842,7 @@ fn lower_with<'a, const TRACE: bool>(
             fixed[index].bind(key, value);
         }
     });
-    require_first_values(model, true, &state, &fixed, &state_definitions)?;
+    require_first_values(&compiler, true, &state, &fixed, &state_definitions)?;
     let initial = initial_search(
         &fixed,
         &state,
@@ -5134,7 +4902,7 @@ fn lower_with<'a, const TRACE: bool>(
             fixed[index].bind(key, value);
         }
     });
-    require_first_values(model, false, &config, &fixed, &config_definitions)?;
+    require_first_values(&compiler, false, &config, &fixed, &config_definitions)?;
     let config_candidates = (config.iter().zip(&fixed).enumerate())
         .map(|(slot, (domain, fixed))| {
             if config_definitions.defines(slot) {
@@ -5163,7 +4931,8 @@ fn lower_with<'a, const TRACE: bool>(
         global_transitions,
         temporal,
         goal,
-        checked_storage: model.has_values(),
+        // A row of a number may take a value that the number does not hold.
+        checked_storage: model.has_values() || !compiler.indexed_rows.is_empty(),
     };
     let layout = TRACE.then(|| crate::witness::Layout {
         integers: compiler

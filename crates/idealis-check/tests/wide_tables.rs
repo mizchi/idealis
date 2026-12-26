@@ -1,0 +1,99 @@
+//! Every exhaustive checker answers a model with a table of more than 64
+//! pairs, or of more numbers than one word holds (#455).
+use serde_json::Value;
+
+fn answers(name: &str, source: &str) -> Vec<Value> {
+    let directory = std::env::temp_dir().join(format!("wide-tables-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let path = directory.join(format!("{name}.ideal"));
+    std::fs::write(&path, source).unwrap();
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_idealis-check"))
+        .args([path.to_str().unwrap(), "--checker", "all"])
+        .output()
+        .unwrap();
+    let report: Value = serde_json::from_slice(&output.stdout)
+        .unwrap_or_else(|_| panic!("{}", String::from_utf8_lossy(&output.stderr)));
+    std::fs::remove_file(path).unwrap();
+    report.as_array().unwrap().clone()
+}
+
+fn agree(name: &str, source: &str, expected: &[(&str, &str, Option<u64>)]) {
+    let report = answers(name, source);
+    for &(question, verdict, depth) in expected {
+        let asked = (report.iter()).find(|entry| entry["question"] == question);
+        let found = asked.unwrap()["answers"].as_array().unwrap();
+        for checker in ["reference", "explicit", "rprob"] {
+            let answer = found.iter().find(|answer| answer["checker"] == checker);
+            let answer = answer.unwrap_or_else(|| panic!("{checker} has no answer to {question}"));
+            assert_eq!(answer["verdict"], verdict, "{checker}, {question}");
+            assert_eq!(answer["depth"].as_u64(), depth, "{checker}, {question}");
+        }
+    }
+}
+
+#[test]
+fn every_checker_puts_pieces_on_a_board() {
+    agree(
+        "board",
+        "model Board {
+  enum Piece = P1 | P2 | P3 | P4 | P5 | P6 | P7 | P8
+  enum Cell = C1 | C2 | C3 | C4 | C5 | C6 | C7 | C8 | C9
+  var at: Piece -> lone Cell
+  init { no at }
+  behavior put(p: Piece, c: Cell) { guard { no p.at, no at.c, #at < 2 } update { at[p] = c } }
+  behavior move(p: Piece) { guard { p.at = C1, no at.C9 } update { at[p] = C9 } }
+  invariant Apart { all c: Cell | lone at.c }
+  invariant Corner { no at.C9 or no at.C1 }
+  reachable Last { P8.at = C9, P1.at = C8 }
+}\n",
+        &[
+            ("Apart", "holds", None),
+            ("Corner", "violated", Some(2)),
+            ("Last", "reachable", Some(2)),
+        ],
+    );
+}
+
+#[test]
+fn every_checker_lowers_the_prices_of_a_shop() {
+    agree(
+        "shop",
+        "model Shop {
+  entity Slot = 1..12
+  var price: Slot -> one Nat
+  var sales: one Nat
+  init { all s: Slot | s.price = 100, sales = 0 }
+  behavior sale(s: Slot) { guard { s.price >= 50, sales < 3 } update { price[s] = s.price / 2, sales = sales + 1 } }
+  invariant Fair { all s: Slot | s.price >= 25 }
+  invariant Dear { sum(s: Slot | s.price) > 1050 }
+  reachable Ends { 1.price = 50, 12.price = 25 }
+  scope Int = 0..100
+}\n",
+        &[
+            ("Fair", "holds", None),
+            ("Dear", "violated", Some(3)),
+            ("Ends", "reachable", Some(3)),
+        ],
+    );
+}
+
+#[test]
+fn every_checker_fights_with_records_of_two_integers() {
+    agree(
+        "party",
+        "model Party {
+  enum Unit = Knight | Mage | Archer | Healer | Bard | Thief
+  data Stats = { hp: Nat, attack: Nat }
+  var stats: Unit -> one Stats
+  init { all u: Unit | u.stats = Stats { hp: 40, attack: 15 } }
+  behavior hit(by: Unit, to: Unit) {
+    guard { by in {Knight, Thief}, to in {Mage, Bard}, to.stats.hp > 0 }
+    update { stats[to] = to.stats with { hp: max({0, to.stats.hp - by.stats.attack}) } }
+  }
+  invariant Same { all u: Unit | u.stats.attack = 15 }
+  reachable Down { Bard.stats.hp = 0 }
+  scope Int = 0..40
+}\n",
+        &[("Same", "holds", None), ("Down", "reachable", Some(3))],
+    );
+}

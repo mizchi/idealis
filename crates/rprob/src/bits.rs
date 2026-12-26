@@ -86,6 +86,20 @@ pub(crate) enum Rows {
 }
 
 impl Domain {
+    /// A word of the rows of a relation.
+    pub(crate) fn rows(rows: Arc<indexed_rows::Layout>) -> Self {
+        Self {
+            mult: rows.mult(),
+            rows: Some(Rows::Indexed(rows)),
+            row_width: 0,
+            tuples: Vec::new(),
+            integer_mask: None,
+            ordinal_count: None,
+            refinement: None,
+            range: false,
+        }
+    }
+
     pub(crate) fn is_indexed(&self) -> bool {
         self.ordinal_count.is_some() || matches!(self.rows, Some(Rows::Indexed(_)))
     }

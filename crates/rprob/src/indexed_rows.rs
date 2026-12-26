@@ -1,4 +1,5 @@
-//! Packed functions from atom keys to ordinal values.
+//! Packed functions from atom keys to ordinal values. A word holds the rows
+//! of as many keys as fit, and a relation takes as many words as it needs.
 use idealis_syntax::Mult;
 use std::sync::Arc;
 
@@ -10,38 +11,139 @@ pub(crate) struct Layout {
     count: usize,
     required: bool,
     allowed: Option<Arc<[u64]>>,
+    /// The atoms that the digits from 1 stand for, where the values have
+    /// atoms (#455).
+    atoms: Option<Arc<[u64]>>,
+    /// The keys of all words of the relation.
+    keys: u64,
 }
 
 impl Layout {
-    pub(crate) fn with_refinement(
+    /// The words of a relation from `keys` to a sort of `values` values.
+    /// `allowed` has the digits that keep the declaration, in order.
+    pub(crate) fn words(
         keys: &[u64],
         values: usize,
         mult: Mult,
         allowed: Option<Arc<[u64]>>,
-    ) -> Option<Self> {
+        atoms: Option<Arc<[u64]>>,
+    ) -> Option<Vec<Self>> {
         let radix = u64::try_from(values).ok()?.checked_add(1)?;
-        let limit = radix.checked_pow(keys.len() as u32)?;
         let required = mult == Mult::One;
         let choices = allowed.as_ref().map_or(values, |codes| codes.len());
-        let count = (choices + usize::from(!required)).checked_pow(keys.len() as u32)?;
-        let rows = keys
+        let fits = |rows: &usize| radix.checked_pow(*rows as u32).is_some();
+        let rows = (1..=keys.len().max(1)).rev().find(fits)?;
+        let all = keys.iter().fold(0, |mask, key| mask | key);
+        // A relation without keys has a word as well.
+        let words = keys.chunks(rows).chain(keys.is_empty().then_some(keys));
+        words
+            .map(|keys| {
+                let rows = (keys.iter().enumerate())
+                    .map(|(index, &key)| (key, radix.pow(index as u32)))
+                    .collect();
+                Some(Self {
+                    rows,
+                    radix,
+                    limit: radix.pow(keys.len() as u32),
+                    count: (choices + usize::from(!required)).checked_pow(keys.len() as u32)?,
+                    required,
+                    allowed: allowed.clone(),
+                    atoms: atoms.clone(),
+                    keys: all,
+                })
+            })
+            .collect()
+    }
+
+    pub(crate) fn mult(&self) -> Mult {
+        if self.required { Mult::One } else { Mult::Lone }
+    }
+
+    /// The keys that have a row in this word.
+    pub(crate) fn key_mask(&self) -> u64 {
+        self.rows.iter().fold(0, |mask, (key, _)| mask | key)
+    }
+
+    /// The keys that have a row in this word or another.
+    pub(crate) fn all_keys(&self) -> u64 {
+        self.keys
+    }
+
+    /// The atoms of the values, or none where they have codes of their own.
+    pub(crate) fn atoms(&self) -> Option<&Arc<[u64]>> {
+        self.atoms.as_ref()
+    }
+
+    /// The digit of a set of at most one atom, and none for another set.
+    pub(crate) fn digit_of(&self, atoms: u64) -> Option<u64> {
+        if atoms == 0 {
+            return Some(0);
+        }
+        let place = self
+            .atoms
+            .as_ref()?
             .iter()
-            .copied()
-            .enumerate()
-            .map(|(index, key)| (key, radix.pow(index as u32)))
-            .collect();
-        Some(Self {
-            rows,
-            radix,
-            limit,
-            count,
-            required,
-            allowed,
+            .position(|&atom| atom == atoms)?;
+        Some(place as u64 + 1)
+    }
+
+    fn atom(&self, digit: u64) -> u64 {
+        let atoms = self.atoms.as_ref().expect("values with atoms");
+        (digit as usize)
+            .checked_sub(1)
+            .map_or(0, |place| atoms[place])
+    }
+
+    /// The atoms in the rows of some keys.
+    pub(crate) fn image(&self, word: u64, keys: u64) -> u64 {
+        if keys.is_power_of_two() {
+            return self.atom(self.row(word, keys));
+        }
+        (self.rows.iter())
+            .filter(|(key, _)| keys & key != 0)
+            .fold(0, |atoms, (_, weight)| {
+                atoms | self.atom(self.digit(word, *weight))
+            })
+    }
+
+    /// The keys whose row has one of some atoms.
+    pub(crate) fn preimage(&self, word: u64, atoms: u64) -> u64 {
+        self.values(word)
+            .filter(|&(_, digit)| self.atom(digit) & atoms != 0)
+            .fold(0, |keys, (key, _)| keys | key)
+    }
+
+    /// The word of the rows that a set of pairs has, or none if it holds two
+    /// values for a key. Each pair is a bit, its key, and its atom.
+    pub(crate) fn pack(&self, pairs: &[(u64, u64, u64)], set: u64) -> Option<u64> {
+        let mut found = 0;
+        let mut word = 0;
+        for &(_, key, atom) in pairs.iter().filter(|(bit, ..)| set & bit != 0) {
+            if found & key != 0 || self.keys & key == 0 {
+                return None;
+            }
+            found |= key;
+            let weight =
+                (self.rows.iter()).find_map(|&(own, weight)| (own == key).then_some(weight));
+            word += self.digit_of(atom)? * weight.unwrap_or(0);
+        }
+        Some(word)
+    }
+
+    /// The pairs of the rows, given the bit of each pair by the row and the
+    /// digit.
+    pub(crate) fn pairs(&self, word: u64, bits: &[u64]) -> u64 {
+        let width = self.radix as usize - 1;
+        (self.rows.iter().zip(bits.chunks(width.max(1)))).fold(0, |pairs, ((_, weight), row)| {
+            let digit = self.digit(word, *weight) as usize;
+            pairs | digit.checked_sub(1).map_or(0, |place| row[place])
         })
     }
 
-    pub(crate) fn key_mask(&self) -> u64 {
-        self.rows.iter().fold(0, |mask, (key, _)| mask | key)
+    /// Every pair of a key of this word and a value's atom, row by row.
+    pub(crate) fn all_pairs(&self) -> impl Iterator<Item = (u64, u64)> + '_ {
+        let atoms = self.atoms.iter().flat_map(|atoms| atoms.iter().copied());
+        (self.rows.iter()).flat_map(move |&(key, _)| atoms.clone().map(move |atom| (key, atom)))
     }
 
     fn digit(&self, word: u64, weight: u64) -> u64 {
@@ -138,6 +240,7 @@ impl Layout {
             rows: open,
             count,
             allowed: self.allowed.clone(),
+            atoms: self.atoms.clone(),
             ..*self
         };
         Some((open, word))
@@ -163,7 +266,7 @@ impl Layout {
     /// declaration: a key has two values, or lies outside its sort (#427).
     pub(crate) fn store(&self, op: Operation, left: u64, right: u64) -> Option<u64> {
         match op {
-            Operation::Product if right != 0 && left & !self.key_mask() != 0 => None,
+            Operation::Product if right != 0 && left & !self.keys != 0 => None,
             Operation::Union => self.union(left, right),
             _ => Some(self.evaluate(op, left, right)),
         }
