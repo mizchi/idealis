@@ -9,6 +9,7 @@
 - [x] `analyze_modules` で実行用設定なしのモジュール束に既存 linker と任意の level 検査を適用する。単独解析で proof・nested module は拒否する。直接 EXTENDS Sequences の Len 等と同名のトップレベル宣言には、衝突元と定義位置を示す。
 
 - [x] `analyze_modules` は宣言の順序も調べ、宣言より前で使った名前を TLC v1.7.4 と同じく拒否する。定義・変数・定数・`INSTANCE`・LET の中・省略した置換と、`INSTANCE` で入る標準演算子を対象とし、使った位置と宣言の行を示す。演算子が自身を呼ぶには `RECURSIVE` が要る。[回帰試験](tests/declaration_order.rs)は SANY の判定つきの[123 件](../../fixtures/declaration-order/README.md)と照合する。`compile` 系の関数はこの検査を行わず、前方参照を解決して変換する。
+- [x] `analyze_modules` は、宣言も取り込みも無い演算子を TLC v1.7.4 と同じく拒否する。`+` や `Nat` などの算術には `Naturals` か `Integers` が要り、内部でそれを使うだけの `FiniteSets`・`Sequences`・`TLC` では足りない。`:>` と `@@` には `TLC` が要り、`++` などの記号と、`_` や数字で始まる名前は自分で定義する。[回帰試験](tests/standard_names.rs)は SANY の判定つきの[489 件](../../fixtures/standard-names/README.md)の受理・拒否と照合し、位置を示す診断は行・列も SANY と比べる。`compile` 系の関数はこの検査を行わず、`FiniteSets` か `Sequences` だけでも算術を変換する。
 
 - [x] 共有IRの統合でも既存v1のSYMMETRY設定を保持する。明示v2のSYMMETRYはlowering前に理由を示して拒否する。
 
@@ -51,7 +52,7 @@
 - [x] PROPERTY内の時間論理forall/exists。domainは定数の有限集合に限定し、通常のstate量化と区別する。
 - [x] flat moduleのゼロ引数定義Symm == Permutations(Nodes)とTLC import、CONSTANTへ直接与えた2〜64個の異なるuntyped model value集合をoptionalなsymmetry.modelValuesへlowerする。宣言のequivarianceを自動証明せず、実行時の状態形状と組合せはrtlcが制限する。
 - [ ] 束縛変数・引数・LET の定義と同じ名前を、その後でモジュールの定義に使う入力。TLC は受理するが、位置によらず名前の重複として拒否する。
-- [ ] 標準モジュールが公開する名前の厳密な区別。`EXTENDS FiniteSets` や `EXTENDS Sequences` だけでも `+` などを受理する。TLC は `Naturals` か `Integers` を要求する。
+- [ ] `INSTANCE Naturals` のように標準モジュールを `INSTANCE` で取り込む入力と、取り込んだ標準演算子を同名の定数へ暗黙に渡す `INSTANCE`、`IsFiniteSet`・`Print`・`PrintT`・`ToString`・`Permutations` を一般の式で使う入力。TLC は受理するが拒否する。
 - [ ] 一般のSYMMETRY設定、複数群・任意の置換・typed model value・module bundle/INSTANCEとの併用。VIEWの設定とlowering。
 - [ ] ALIASによる反例表示、POSTCONDITION、POSSIBLE、PERIODIC、RL_REWARD。
 - [x] CONSTANTのoperator置換（<-）と同arityのoperator宣言への置換。module別の定義への値・operator・引数付きテーブル設定。

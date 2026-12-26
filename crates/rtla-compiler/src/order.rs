@@ -1,14 +1,16 @@
-//! SANY's declaration order: a name is in scope only after its declaration.
+//! SANY's scopes: a name is visible only after its declaration or import.
 //!
 //! The linker resolves the names of a module or LET all at once, so it also
-//! finds a declaration that comes too late. This pass reads the same sources in
-//! order and reports such a use. Like the linker, it starts at the root and
-//! reads only what that imports: there the linker has resolved every name,
-//! refused cyclic imports and limited the depth.
+//! finds a declaration that comes too late. If a name does not start with a
+//! letter, the linker also lets it pass without any declaration or import. This
+//! pass reads the same sources in order and reports both. Like the linker, it
+//! starts at the root and reads only what that imports: there the linker has
+//! resolved every other name, refused cyclic imports and limited the depth.
 
 use crate::levels::children;
 use crate::link::STANDARD;
 use crate::rewrite::STANDARD_OPERATORS;
+use crate::symbols::builtin;
 use crate::{Result, unsupported};
 use rtla::ast::{
     Bound, Declaration, Definition, DefinitionKind, Expression, ExpressionKind as E, Instance,
@@ -16,6 +18,14 @@ use rtla::ast::{
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
+
+/// Operators that TLC exports and that this frontend does not compile.
+const UNCOMPILED: (&[&str], &[&str]) = (&[":>", "@@"], &["TLC"]);
+
+fn standard_operators()
+-> impl Iterator<Item = &'static (&'static [&'static str], &'static [&'static str])> {
+    STANDARD_OPERATORS.iter().chain([&UNCOMPILED])
+}
 
 /// What a module gives to those that import it.
 #[derive(Default)]
@@ -67,6 +77,14 @@ fn names(pattern: &Pattern) -> &[String] {
     }
 }
 
+/// The part of a name to look up: `I!Op` needs only I; `!!` is an operator.
+fn head(name: &str) -> &str {
+    match name.split_once('!') {
+        Some((instance, _)) if !instance.is_empty() => instance,
+        _ => name,
+    }
+}
+
 impl<'a> Order<'a> {
     fn interface(&mut self, name: &'a str) -> Rc<Interface<'a>> {
         if let Some(interface) = self.interfaces.get(name) {
@@ -74,9 +92,8 @@ impl<'a> Order<'a> {
         }
         let mut result = Interface::default();
         if STANDARD.contains(&name) {
-            for (operators, _) in STANDARD_OPERATORS
-                .iter()
-                .filter(|(_, modules)| modules.contains(&name))
+            for (operators, _) in
+                standard_operators().filter(|(_, modules)| modules.contains(&name))
             {
                 result.names.extend(*operators);
             }
@@ -133,37 +150,50 @@ impl<'a> Order<'a> {
         }
     }
 
-    /// The declaration of a name that is not in scope yet.
-    fn too_late(&self, name: &str) -> Option<Location> {
-        // `I!Op` needs only I; `!!` is an operator of its own.
-        let name = match name.split_once('!') {
-            Some((instance, _)) if !instance.is_empty() => instance,
-            _ => name,
-        };
-        if self.visible.contains_key(name) {
-            return None;
-        }
-        self.declared
-            .iter()
-            .rev()
-            .find_map(|scope| scope.get(name).copied())
+    fn is_visible(&self, name: &str) -> bool {
+        self.visible.contains_key(head(name))
     }
 
-    fn refuse(&self, problem: String, at: Location, declared: Location) -> Result<()> {
+    /// Why a name that is declared somewhere is not in scope here.
+    fn too_early(&self, name: &str, at: Location) -> Option<String> {
+        if self.is_visible(name) {
+            return None;
+        }
+        let declared = self
+            .declared
+            .iter()
+            .rev()
+            .find_map(|scope| scope.get(head(name)))?;
         let relation = if declared.start > at.start {
             "declared later"
         } else {
             "used in its own declaration"
         };
+        Some(format!("{relation}, at line {}", declared.line))
+    }
+
+    /// Why nothing defines a name. The linker has looked for each name that
+    /// starts with a letter, except those of the standard modules.
+    fn undefined(&self, name: &str) -> Option<String> {
+        if self.is_visible(name) || builtin(name) {
+            return None;
+        }
+        if let Some((_, modules)) = standard_operators().find(|(names, _)| names.contains(&name)) {
+            return Some(format!("defined in {}, which is not imported", modules[0]));
+        }
+        (!name.starts_with(char::is_alphabetic)).then(|| "not defined".into())
+    }
+
+    fn refuse(&self, problem: String, at: Location, reason: String) -> Result<()> {
         unsupported(format!(
-            "{problem}. Module {}, line {}, column {}: {relation}, at line {}",
-            self.module, at.line, at.column, declared.line
+            "{problem}. Module {}, line {}, column {}: {reason}",
+            self.module, at.line, at.column
         ))
     }
 
     fn reference(&self, name: &str, at: Location) -> Result<()> {
-        match self.too_late(name) {
-            Some(declared) => self.refuse(format!("Unknown operator: `{name}'"), at, declared),
+        match self.too_early(name, at).or_else(|| self.undefined(name)) {
+            Some(reason) => self.refuse(format!("Unknown operator: `{name}'"), at, reason),
             None => Ok(()),
         }
     }
@@ -262,7 +292,7 @@ impl<'a> Order<'a> {
         // A parameter without a substitution takes the name in scope here.
         for name in &self.interface(&instance.module).parameters {
             if !instance.substitutions.iter().any(|by| by.name == **name)
-                && let Some(declared) = self.too_late(name)
+                && let Some(reason) = self.too_early(name, instance.location)
             {
                 return self.refuse(
                     format!(
@@ -270,7 +300,7 @@ impl<'a> Order<'a> {
                         instance.module
                     ),
                     instance.location,
-                    declared,
+                    reason,
                 );
             }
         }

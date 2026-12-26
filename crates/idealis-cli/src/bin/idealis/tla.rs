@@ -30,6 +30,12 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<u8> {
                     .message
                     .strip_prefix("unresolved module identifier ")
                     .or_else(|| error.message.strip_prefix("unresolved module operator "))
+                    .or_else(|| {
+                        error
+                            .message
+                            .strip_prefix("operator ")?
+                            .strip_suffix(" is not imported in its defining module")
+                    })
                 {
                     // SANY v1.7.4 reports semantic diagnostics on stdout and exits 0.
                     println!("Semantic errors:\nUnknown operator: `{name}'.");

@@ -124,6 +124,21 @@ fn a_name_used_before_its_declaration_is_never_a_checked_model() {
     assert!(text.contains("Unknown operator: `Act'."), "{text}");
 }
 
+/// FiniteSets uses Naturals without exporting it, so TLC v1.7.4 sees no `-`.
+#[test]
+fn arithmetic_without_naturals_is_never_a_checked_model() {
+    let text = run(&["tlc", "SetsOnly"], 150, "Unknown operator: `-'.");
+    assert!(
+        text.contains("line 5, column 16: defined in Naturals")
+            && !text.contains("No error has been found"),
+        "{text}"
+    );
+    let text = run(&["tla", "SetsOnly"], 0, "Semantic errors:");
+    assert!(text.contains("Unknown operator: `-'."), "{text}");
+    let text = run(&["tla", "Bare"], 0, "Semantic errors:");
+    assert!(text.contains("Unknown operator: `+'."), "{text}");
+}
+
 #[test]
 fn incomplete_successor_identifies_action_missing_variable_and_source() {
     let text = run(&["tlc", "Missing"], 255, "action A");

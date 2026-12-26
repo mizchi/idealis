@@ -6,13 +6,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) type Names = BTreeMap<String, Expression>;
 
-/// Operators, and the standard modules that bring each of them into scope.
+/// Operators, and the standard modules that export each of them.
 pub(crate) const STANDARD_OPERATORS: &[(&[&str], &[&str])] = &[
     (
         &[
             "+", "-", "*", "\\div", "%", "^", "<", "<=", "\\leq", ">", ">=", "\\geq", "..", "Nat",
         ],
-        &["Naturals", "Integers", "Sequences", "FiniteSets"],
+        &["Naturals", "Integers"],
     ),
     (&["Int", "-."], &["Integers"]),
     (
@@ -323,7 +323,15 @@ impl Rewriter {
         let permitted = STANDARD_OPERATORS
             .iter()
             .find(|(operators, _)| operators.contains(&operator))
-            .is_none_or(|(_, modules)| modules.iter().any(|name| self.imports.contains(*name)));
+            .is_none_or(|(_, modules)| {
+                let imported = |name: &&str| self.imports.contains(*name);
+                // The compile functions also take the arithmetic that Sequences
+                // and FiniteSets use without exporting it. An analysis does not:
+                // `order` refuses it.
+                modules.iter().any(imported)
+                    || modules.contains(&"Naturals")
+                        && ["Sequences", "FiniteSets"].iter().any(imported)
+            });
         if !permitted {
             return unsupported(format!(
                 "operator {operator} is not imported in its defining module"
