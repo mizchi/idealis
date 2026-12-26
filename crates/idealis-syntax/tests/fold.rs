@@ -171,3 +171,76 @@ fn fold_is_still_a_name_where_no_binding_follows() {
 }\n";
     idealis_syntax::parse(source).unwrap();
 }
+
+/// A model of a line where the creatures that leave put work on a pile.
+fn leaving(steps: &str) -> String {
+    format!(
+        "model Line {{
+  enum Name = A | B | C | D
+  sequence Field = Name, max = 4
+  sequence Pile = Name, max = 8
+  data Table = {{ field: Field, waiting: Pile }}
+  var field: one Field
+  var pile: one Pile
+  init {{ field = Field[], pile = Pile[] }}
+  derive left(t: Table) = Table {{
+    field: removeAll(t.field, A),
+    waiting: fold(d: t.field, w = t.waiting | append(w, d))
+  }}
+  derive settled(f: Field) = fold(b: f, t = Table {{ field: f, waiting: Pile[] }} | left(t))
+  behavior step() {{ update {{ {steps} }} }}
+}}
+"
+    )
+}
+
+/// The lengths of the fields of an accumulator are bounded apart: `field`
+/// grows no longer as `waiting` does. As one length, each step would square
+/// it, and nothing would bound the steps of the fold inside.
+#[test]
+fn each_field_of_an_accumulator_has_a_length_of_its_own() {
+    let source = leaving("let t = settled(field) field = t.field pile = t.waiting");
+    idealis_syntax::parse(&source).unwrap();
+    // `waiting` holds 4 items for each of the 4 steps.
+    let over = |steps: &str| {
+        let work = format!("pile = fold(w: {steps}, p = Pile[] | append(p, w))");
+        idealis_syntax::parse(&leaving(&work))
+    };
+    over("settled(field).waiting").unwrap();
+    over("settled(settled(field).field).waiting").unwrap();
+    let error = over("settled(append(append(field, A), B)).waiting").unwrap_err();
+    assert_eq!(
+        error.message,
+        "fold may visit more than 32 elements; --limit fold=36 allows it"
+    );
+}
+
+/// The range, the length and the rows of a fold are read at every level, so
+/// folds inside folds took twice as long for each level.
+#[test]
+fn folds_inside_folds_are_checked_once_each() {
+    let nested = (0..12).fold("field".to_owned(), |inner, level| {
+        format!("fold(x{level}: {inner}, a{level} = Field[] | append(a{level}, x{level}))")
+    });
+    idealis_syntax::parse(&leaving(&format!("field = {nested}"))).unwrap();
+}
+
+#[test]
+fn a_refused_fold_names_the_place_it_is_in() {
+    let long = (0..17).fold("settled(field).waiting".to_owned(), |line, _| {
+        format!("append({line}, A)")
+    });
+    let source = leaving(&format!(
+        "pile = fold(w: {long}, p = Pile[] | append(p, w))"
+    ));
+    let refused = idealis_syntax::parse_located_checked(&source)
+        .err()
+        .unwrap();
+    assert!(refused.error.message.contains("--limit fold=33 allows it"));
+    let offset = refused.offset.unwrap();
+    assert!(
+        source[offset..].starts_with("behavior step"),
+        "{}",
+        &source[offset..]
+    );
+}

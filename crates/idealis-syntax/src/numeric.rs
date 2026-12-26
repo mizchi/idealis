@@ -1,9 +1,13 @@
 //! Arithmetic is exact for admitted models. The finite enumeration scope
 //! bounds inputs to operations; intermediate expressions have their own limit.
-use crate::{Arith, Error, Expr, Fold, Formula, Int, Limit, Limits, Model, Mult, SetOp, Shape};
+use crate::{
+    Action, Arith, Error, Expr, Fold, Formula, Int, Limit, Limits, Model, Mult, SetOp, Shape,
+    ValueType,
+};
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
+use std::rc::Rc;
 
 pub(crate) fn validate_predicate(model: &Model, formula: &Formula) -> Result<(), Error> {
     Arithmetic::new(model, i64::MIN..=i64::MAX).formula(formula)
@@ -69,9 +73,19 @@ pub fn fold_steps(model: &Model, fold: &Fold) -> Option<usize> {
 }
 
 pub fn validate(model: &Model, limits: RangeInclusive<i64>) -> Result<(), Error> {
+    validate_named(model, limits).map_err(|(_, error)| error)
+}
+
+/// `validate`, with the name of the declaration that an error is in, unless
+/// it is in a fact, in `init` or in the scope.
+pub(crate) fn validate_named(
+    model: &Model,
+    limits: RangeInclusive<i64>,
+) -> Result<(), (Option<&str>, Error)> {
     let check = Arithmetic::new(model, limits);
     if let Some((lo, hi)) = model.scope.ints {
-        check.require((i128::from(lo), i128::from(hi)), "integer scope")?;
+        (check.require((i128::from(lo), i128::from(hi)), "integer scope"))
+            .map_err(|error| (None, error))?;
     }
     check.model_expressions()
 }
@@ -93,20 +107,20 @@ pub(crate) fn validate_divisors(model: &Model) -> Result<(), (String, Error)> {
         ));
         return Err((name, error));
     }
-    walked.map_err(|error| (String::new(), error))
+    walked.map_err(|(name, error)| (name.unwrap_or_default().to_owned(), error))
 }
 
 type Range = (i128, i128);
 
 /// What the accumulator of a fold may hold after any of its steps.
-#[derive(PartialEq)]
+#[derive(Clone, PartialEq)]
 struct Held {
     /// The integers in the keys of a relation (#440).
     keys: Option<Range>,
     /// The integers in one value, or in the values of a relation or a set.
     values: Option<Range>,
-    /// The length of the longest sequence.
-    length: i128,
+    /// The lengths of the sequences in it.
+    length: Long,
     /// The rows of a relation or a set.
     rows: i128,
 }
@@ -115,6 +129,66 @@ struct Held {
 fn stored_length(model: &Model) -> i128 {
     let longest = model.sequences.iter().map(|sequence| sequence.max).max();
     longest.unwrap_or(0) as i128
+}
+
+/// At most how long the sequences are that a value is or holds. Those of a
+/// set or a relation are the longest in any of its rows.
+#[derive(Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
+struct Long {
+    /// The length of the value, where it is a sequence.
+    length: i128,
+    /// The value of a field, the payload of a case, and under `ITEM` any
+    /// item of a sequence. Each has lengths of its own: a step of a fold may
+    /// make one field longer for each item in another one.
+    parts: BTreeMap<String, Long>,
+    /// Every length in a part that `parts` does not name.
+    rest: i128,
+}
+
+/// The items of a sequence, which no field or case is named.
+const ITEM: &str = "[]";
+
+impl Long {
+    /// A value of which no more is known than the longest sequence in it.
+    fn any(length: i128) -> Self {
+        Self {
+            length,
+            parts: BTreeMap::new(),
+            rest: length,
+        }
+    }
+
+    fn part(&self, name: &str) -> Self {
+        (self.parts.get(name).cloned()).unwrap_or_else(|| Self::any(self.rest))
+    }
+
+    /// The longer of the two in each place.
+    fn or(self, other: Self) -> Self {
+        if self == other {
+            return self;
+        }
+        let names: BTreeSet<_> = self.parts.keys().chain(other.parts.keys()).collect();
+        let parts = (names.into_iter())
+            .map(|name| (name.clone(), self.part(name).or(other.part(name))))
+            .collect();
+        Self {
+            length: self.length.max(other.length),
+            parts,
+            rest: self.rest.max(other.rest),
+        }
+    }
+
+    /// The parts of a value, by their names; it has no others.
+    fn of(parts: impl IntoIterator<Item = (String, Self)>) -> Self {
+        let parts = parts
+            .into_iter()
+            .filter(|(_, part)| *part != Self::default());
+        Self {
+            length: 0,
+            parts: parts.collect(),
+            rest: 0,
+        }
+    }
 }
 
 /// The smallest range that holds both.
@@ -132,6 +206,27 @@ fn times(a: i128, b: i128) -> i128 {
     a.saturating_mul(b).min(MANY)
 }
 
+/// What one variable around a fold may hold: the range in `bound`, the
+/// length in `lengths`, and the keys and the rows in `carried`.
+type Around = (
+    Option<Option<Range>>,
+    Option<Long>,
+    Option<(Option<Range>, i128)>,
+);
+
+/// A fold, by its address, with what each variable that it names may hold.
+type Asked = (*const Fold, Vec<Around>);
+
+/// The answers of `Arithmetic::steps`. The range, the length and the rows of
+/// one fold are asked for one after another, and again by every step of a
+/// fold around it, so without these the work doubles at each level.
+#[derive(Default)]
+struct Folds {
+    /// The names written in each fold.
+    names: BTreeMap<*const Fold, Option<Rc<Vec<String>>>>,
+    answers: BTreeMap<Asked, Rc<(Held, Held)>>,
+}
+
 /// The first const that divides without a positive value, with its value.
 type BadDivisor = RefCell<Option<(String, Option<i64>)>>;
 
@@ -143,9 +238,9 @@ struct Arithmetic<'a> {
     /// the fields and payloads of values). `None` is a variable that
     /// ranges over the scope and hides an outer one of the same name.
     bound: Vec<(String, Option<Range>)>,
-    /// The same variables, with the length of the longest sequence each may
-    /// hold. Only a fold's accumulator outgrows a stored sequence (#386).
-    lengths: Vec<(String, i128)>,
+    /// The same variables, with the lengths of the sequences each may hold.
+    /// Only a fold's accumulator outgrows a stored sequence (#386).
+    lengths: Vec<(String, Long)>,
     /// The relations and sets that the folds around the expression carry
     /// (#440), with the integers in their keys and the most rows of each.
     /// The integers in their values are in `bound`.
@@ -153,6 +248,7 @@ struct Arithmetic<'a> {
     /// Where `validate_divisors` collects its finding; the other walks run
     /// before a config pins the consts and do not look.
     divisors: Option<&'a BadDivisor>,
+    folds: Rc<RefCell<Folds>>,
 }
 
 impl<'a> Arithmetic<'a> {
@@ -164,38 +260,54 @@ impl<'a> Arithmetic<'a> {
             lengths: Vec::new(),
             carried: Vec::new(),
             divisors: None,
+            folds: Rc::default(),
         }
     }
 
-    fn model_expressions(&self) -> Result<(), Error> {
-        for formula in self
-            .model
-            .facts
-            .iter()
-            .chain(&self.model.init)
-            .chain(self.model.checks.iter().flat_map(crate::Check::formulas))
-            .chain(self.model.temporal.iter().flat_map(|check| {
-                std::iter::once(&check.formula)
-                    .chain(&check.trigger)
-                    .chain(check.until.as_ref().map(|until| &until.hold))
-            }))
-            .chain((self.model.transitions.iter()).flat_map(|check| &check.formulas))
+    /// Every expression of the model. An error comes with the name of the
+    /// property or behavior it is in.
+    fn model_expressions(&self) -> Result<(), (Option<&'a str>, Error)> {
+        let model = self.model;
+        let unnamed = model.facts.iter().chain(&model.init);
+        let checks = (model.checks.iter())
+            .flat_map(|check| check.formulas().map(move |formula| (&check.name, formula)));
+        let temporal = model.temporal.iter().flat_map(|check| {
+            std::iter::once(&check.formula)
+                .chain(&check.trigger)
+                .chain(check.until.as_ref().map(|until| &until.hold))
+                .map(move |formula| (&check.name, formula))
+        });
+        let transitions = (model.transitions.iter()).flat_map(|check| {
+            check
+                .formulas
+                .iter()
+                .map(move |formula| (&check.name, formula))
+        });
+        let named = checks.chain(temporal).chain(transitions);
+        for (name, formula) in (unnamed.map(|formula| (None, formula)))
+            .chain(named.map(|(name, formula)| (Some(name.as_str()), formula)))
         {
-            self.formula(formula)?;
+            self.formula(formula).map_err(|error| (name, error))?;
         }
-        for action in &self.model.actions {
-            for domain in action.domains.values() {
-                self.expression(domain)?;
-            }
-            for guard in &action.guards {
-                self.formula(guard)?;
-            }
-            for (_, value) in &action.assignments {
-                self.expression(value)?;
-            }
-            if let Some(result) = &action.result {
-                self.expression(&result.value)?;
-            }
+        for action in &model.actions {
+            self.action(action)
+                .map_err(|error| (Some(action.name.as_str()), error))?;
+        }
+        Ok(())
+    }
+
+    fn action(&self, action: &Action) -> Result<(), Error> {
+        for domain in action.domains.values() {
+            self.expression(domain)?;
+        }
+        for guard in &action.guards {
+            self.formula(guard)?;
+        }
+        for (_, value) in &action.assignments {
+            self.expression(value)?;
+        }
+        if let Some(result) = &action.result {
+            self.expression(&result.value)?;
         }
         Ok(())
     }
@@ -204,6 +316,18 @@ impl<'a> Arithmetic<'a> {
     /// variable drawn from an explicit domain such as `{9223372036854775807}`,
     /// whose elements the reference evaluator binds as written.
     fn binder(&self, name: &str, sort: &str, domain: Option<&Expr>) -> Result<Self, Error> {
+        let length = domain.map_or_else(|| self.stored_lengths(sort), |set| self.lengths_in(set));
+        self.bind(name, sort, domain, length)
+    }
+
+    /// `binder` where the sequences in the variable have the lengths `length`.
+    fn bind(
+        &self,
+        name: &str,
+        sort: &str,
+        domain: Option<&Expr>,
+        length: Long,
+    ) -> Result<Self, Error> {
         let range = match domain {
             // A record of atoms holds no integer (#385).
             Some(domain)
@@ -216,10 +340,7 @@ impl<'a> Arithmetic<'a> {
         let mut bound = self.bound.clone();
         bound.push((name.to_owned(), range));
         let mut lengths = self.lengths.clone();
-        lengths.push((
-            name.to_owned(),
-            domain.map_or(stored_length(self.model), |domain| self.longest(domain)),
-        ));
+        lengths.push((name.to_owned(), length));
         Ok(Self {
             model: self.model,
             limits: self.limits.clone(),
@@ -227,6 +348,7 @@ impl<'a> Arithmetic<'a> {
             lengths,
             carried: self.carried.clone(),
             divisors: self.divisors,
+            folds: Rc::clone(&self.folds),
         })
     }
 
@@ -276,7 +398,7 @@ impl<'a> Arithmetic<'a> {
                 Some(payload) => self.element_bounds(payload)?,
                 None => None,
             },
-            Expr::Fold(fold) => self.fold(fold)?.1.values,
+            Expr::Fold(fold) => self.steps(fold)?.1.values,
             Expr::Keys(relation) if self.carries(relation) => {
                 self.columns(relation, (true, false))?.0
             }
@@ -287,20 +409,77 @@ impl<'a> Arithmetic<'a> {
         })
     }
 
+    /// What a fold and the variables around it are known by in `folds`. The
+    /// expressions that one `Arithmetic` reads stay where they are. `None`
+    /// is a fold that nests too deeply to list its names.
+    fn asked(&self, fold: &Fold) -> Option<Asked> {
+        let names = (self.folds.borrow_mut().names)
+            .entry(fold)
+            .or_insert_with(|| {
+                let names = crate::syntax::names_of(fold)?;
+                Some(Rc::new(names.into_iter().collect()))
+            })
+            .clone()?;
+        let around = names.iter().map(|name| {
+            (
+                (self.bound.iter().rev())
+                    .find(|(bound, _)| bound == name)
+                    .map(|(_, range)| *range),
+                (self.lengths.iter().rev())
+                    .find(|(bound, _)| bound == name)
+                    .map(|(_, length)| length.clone()),
+                (self.carried.iter().rev())
+                    .find(|(bound, ..)| bound == name)
+                    .map(|(_, keys, rows)| (*keys, *rows)),
+            )
+        });
+        Some((fold, around.collect()))
+    }
+
+    /// The check of a fold's body, without `acc`.
+    fn visiting(&self, fold: &Fold) -> Result<Self, Error> {
+        let item = match fold.ends(self.model) {
+            Some(_) => Long::default(),
+            None => self.lengths_in(&fold.domain).part(ITEM),
+        };
+        self.bind(&fold.element, &fold.element_sort, Some(&fold.domain), item)
+    }
+
     /// The check of a fold's body, with `acc` as the steps before the last
-    /// give it, and what any step gives it (#386).
-    fn fold(&self, fold: &Fold) -> Result<(Self, Held), Error> {
-        let outer = self.binder(&fold.element, &fold.element_sort, Some(&fold.domain))?;
+    /// give it (#386).
+    fn body(&self, fold: &Fold) -> Result<Self, Error> {
+        let outer = self.visiting(fold)?;
+        Ok(outer.holding(fold, &self.steps(fold)?.0))
+    }
+
+    /// What `acc` may hold before the last step of a fold, and after any
+    /// step (#386).
+    fn steps(&self, fold: &Fold) -> Result<Rc<(Held, Held)>, Error> {
+        let asked = self.asked(fold);
+        if let Some(asked) = &asked
+            && let Some(answer) = self.folds.borrow().answers.get(asked)
+        {
+            return Ok(Rc::clone(answer));
+        }
+        let outer = self.visiting(fold)?;
+        let steps = self.fold_steps(fold)?;
+        let most = self.model.limits.get(Limit::Fold);
+        if steps > most as i128 {
+            return Err(Error::kind(format!(
+                "fold may visit more than {most} elements{}",
+                Limits::allowing(Limit::Fold, steps as u128)
+            )));
+        }
         let mut held = self.held(fold, &fold.init)?;
-        let mut step = outer.holding(fold, &held);
+        let mut before = held.clone();
         // The last step reads what the steps before it may give.
-        for _ in 0..self.fold_steps(fold)? {
-            step = outer.holding(fold, &held);
-            let next = step.held(fold, &fold.body)?;
+        for _ in 0..steps {
+            before = held.clone();
+            let next = outer.holding(fold, &held).held(fold, &fold.body)?;
             let next = Held {
                 keys: hull(held.keys, next.keys),
                 values: hull(held.values, next.values),
-                length: held.length.max(next.length),
+                length: held.length.clone().or(next.length),
                 rows: held.rows.max(next.rows),
             };
             if next == held {
@@ -308,7 +487,11 @@ impl<'a> Arithmetic<'a> {
             }
             held = next;
         }
-        Ok((step, held))
+        let answer = Rc::new((before, held));
+        if let Some(asked) = asked {
+            (self.folds.borrow_mut().answers).insert(asked, Rc::clone(&answer));
+        }
+        Ok(answer)
     }
 
     /// The check of a fold's body where its accumulator holds `held`.
@@ -321,9 +504,10 @@ impl<'a> Arithmetic<'a> {
             lengths: self.lengths.clone(),
             carried: self.carried.clone(),
             divisors: self.divisors,
+            folds: Rc::clone(&self.folds),
         };
         step.bound.push((name.clone(), held.values));
-        step.lengths.push((name.clone(), held.length));
+        step.lengths.push((name.clone(), held.length.clone()));
         if fold.carries_rows().is_some() {
             step.carried.push((name.clone(), held.keys, held.rows));
         }
@@ -335,7 +519,7 @@ impl<'a> Arithmetic<'a> {
         // Only a sort with integers in it has a range, and a model without
         // them has no scope to read one from.
         let integers = |sort: &str| sort.is_empty() || !self.integer_sorts(sort).is_empty();
-        let length = self.longest(value);
+        let length = self.lengths_in(value);
         let Some(shape) = fold.carries_rows() else {
             let values = if integers(&fold.accumulator_sort) {
                 self.element_bounds(value)?
@@ -486,7 +670,7 @@ impl<'a> Arithmetic<'a> {
                 (hull(from, to), hull(from, to))
             }
             Expr::Fold(fold) if fold.carries_rows().is_some() => {
-                let (_, held) = self.fold(fold)?;
+                let held = &self.steps(fold)?.1;
                 (held.keys, held.values)
             }
             set => (None, read(wanted.1, set)?),
@@ -618,7 +802,7 @@ impl<'a> Arithmetic<'a> {
             Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
             Expr::Range(low, high) => self.range_size(low, high).map_or(MAX, |size| size.min(MAX)),
             // A fold that is refused is refused where it is checked.
-            Expr::Fold(fold) => self.fold(fold).map_or(MANY, |(_, held)| held.rows),
+            Expr::Fold(fold) => self.steps(fold).map_or(MANY, |steps| steps.1.rows),
             Expr::Closure(_) => self.population().pow(2).min(MAX),
             Expr::Literal(_)
             | Expr::Count(_)
@@ -693,54 +877,122 @@ impl<'a> Arithmetic<'a> {
     }
 
     fn length_bound(&self, expr: &Expr) -> i128 {
-        match self.projected(expr) {
-            Expr::Sequence(_, items) => items.len() as i128,
-            Expr::Append(seq, _) => 1 + self.length_bound(seq),
-            Expr::Tail(seq) => (self.length_bound(seq) - 1).max(0),
-            Expr::Take(seq, _) | Expr::RemoveAt(seq, _) | Expr::RemoveAll(seq, _) => {
-                self.length_bound(seq)
+        self.lengths_in(expr).length
+    }
+
+    /// The lengths of the sequences in the stored values of a sort.
+    fn stored_lengths(&self, sort: &str) -> Long {
+        match self.model.value_type(sort) {
+            None => Long::default(),
+            Some(ValueType::Sequence(sequence)) => Long {
+                length: sequence.max as i128,
+                ..Long::of([(ITEM.to_owned(), self.stored_lengths(&sequence.element))])
+            },
+            Some(ValueType::Record(record)) => Long::of(
+                (record.fields.iter())
+                    .map(|(field, sort)| (field.clone(), self.stored_lengths(sort))),
+            ),
+            Some(ValueType::Variant(variant)) => {
+                Long::of(variant.cases.iter().filter_map(|case| {
+                    let payload = case.payload.as_ref()?;
+                    Some((case.tag.clone(), self.stored_lengths(payload)))
+                }))
             }
-            Expr::If(_, yes, no) => self.length_bound(yes).max(self.length_bound(no)),
-            other => self.longest(other),
         }
     }
 
-    /// At most how long a sequence is that the value of `expr` is or holds.
-    fn longest(&self, expr: &Expr) -> i128 {
-        let each = |parts: &[Expr]| parts.iter().map(|part| self.longest(part)).max();
+    /// The lengths of the sequences that the value of `expr` is or holds.
+    fn lengths_in(&self, expr: &Expr) -> Long {
+        let unknown = || Long::any(stored_length(self.model));
         match self.projected(expr) {
-            Expr::Name(name) => self
-                .lengths
-                .iter()
-                .rev()
-                .find_map(|(bound, length)| (bound == name).then_some(*length))
-                .unwrap_or(stored_length(self.model)),
-            Expr::Sequence(_, items) => each(items).unwrap_or(0).max(items.len() as i128),
-            Expr::Append(seq, item) => (1 + self.longest(seq)).max(self.longest(item)),
+            Expr::Name(name) => {
+                if let Some((_, length)) =
+                    (self.lengths.iter().rev()).find(|(bound, _)| bound == name)
+                {
+                    return length.clone();
+                }
+                match self.model.relation(name).map(|relation| &relation.shape) {
+                    Some(Shape::Unary { sig, .. }) => self.stored_lengths(sig),
+                    Some(Shape::Binary { from, to, .. }) => {
+                        self.stored_lengths(from).or(self.stored_lengths(to))
+                    }
+                    None => unknown(),
+                }
+            }
+            Expr::None
+            | Expr::Literal(_)
+            | Expr::Count(_)
+            | Expr::Arith(..)
+            | Expr::Sum(..)
+            | Expr::Length(_)
+            | Expr::Range(..)
+            | Expr::Variant(_, None) => Long::default(),
+            Expr::Sequence(_, items) => Long {
+                length: items.len() as i128,
+                ..Long::of([(ITEM.to_owned(), self.any_of(items))])
+            },
+            Expr::Append(seq, item) => {
+                let mut long = self.lengths_in(seq);
+                long.length += 1;
+                long.or(Long::of([(ITEM.to_owned(), self.lengths_in(item))]))
+            }
+            Expr::Tail(seq) => {
+                let mut long = self.lengths_in(seq);
+                long.length = (long.length - 1).max(0);
+                long
+            }
+            // A count that is refused is refused where it is checked.
+            Expr::Take(seq, count) => {
+                let mut long = self.lengths_in(seq);
+                let most = self
+                    .bounds(count)
+                    .map_or(i128::MAX, |(_, most)| most.max(0));
+                long.length = long.length.min(most);
+                long
+            }
+            Expr::Index(seq, _) | Expr::Elements(seq) => self.lengths_in(seq).part(ITEM),
             // A fold that is refused is refused where it is checked.
-            Expr::Fold(fold) => self
-                .fold(fold)
-                .map_or(stored_length(self.model), |(_, held)| held.length),
-            Expr::Record(_, fields) => each(fields).unwrap_or(0),
-            Expr::Variant(_, Some(inner))
-            | Expr::Field(inner, _)
-            | Expr::Tail(inner)
-            | Expr::Take(inner, _)
+            Expr::Fold(fold) => {
+                (self.steps(fold)).map_or_else(|_| unknown(), |s| s.1.length.clone())
+            }
+            Expr::Record(name, fields) => match self.model.record(name) {
+                Some(record) => Long::of(
+                    (record.fields.iter().zip(fields))
+                        .map(|((field, _), value)| (field.clone(), self.lengths_in(value))),
+                ),
+                None => unknown(),
+            },
+            Expr::Variant(case, Some(payload)) => {
+                Long::of([(case.clone(), self.lengths_in(payload))])
+            }
+            Expr::Field(inner, part) | Expr::Payload(inner, part) => {
+                self.lengths_in(inner).part(part)
+            }
+            Expr::SetLiteral(items) => self.any_of(items),
+            Expr::At(_, inner)
+            | Expr::Keys(inner)
+            | Expr::Closure(inner)
+            | Expr::Extremum(_, inner)
             | Expr::RemoveAt(inner, _)
             | Expr::RemoveAll(inner, _)
-            | Expr::Index(inner, _)
-            | Expr::Elements(inner)
             | Expr::Choose(_, _, inner)
-            | Expr::Select(_, _, Some(inner), _) => self.longest(inner),
-            Expr::If(_, left, right)
-            | Expr::Binary(_, left, right)
-            | Expr::Map(_, _, left, right) => self.longest(left).max(self.longest(right)),
-            _ => self
-                .lengths
-                .iter()
-                .map(|(_, length)| *length)
-                .fold(stored_length(self.model), i128::max),
+            | Expr::Select(_, _, Some(inner), _) => self.lengths_in(inner),
+            Expr::If(_, left, right) | Expr::Binary(_, left, right) => {
+                self.lengths_in(left).or(self.lengths_in(right))
+            }
+            Expr::Map(name, sort, keys, body) => {
+                let each = self.binder(name, sort, Some(keys));
+                let values = each.map_or_else(|_| unknown(), |each| each.lengths_in(body));
+                self.lengths_in(keys).or(values)
+            }
+            Expr::Select(_, sort, None, _) => self.stored_lengths(sort),
+            _ => unknown(),
         }
+    }
+
+    fn any_of(&self, items: &[Expr]) -> Long {
+        let lengths = items.iter().map(|item| self.lengths_in(item));
+        lengths.reduce(Long::or).unwrap_or_default()
     }
 
     fn bounds(&self, expression: &Expr) -> Result<Range, Error> {
@@ -795,7 +1047,7 @@ impl<'a> Arithmetic<'a> {
                 };
                 ((bindings * lo).min(0), (bindings * hi).max(0))
             }
-            Expr::Fold(fold) => self.fold(fold)?.1.values.unwrap_or((0, 0)),
+            Expr::Fold(fold) => self.steps(fold)?.1.values.unwrap_or((0, 0)),
             Expr::Binary(SetOp::Join, _, relation) if self.carries(relation) => {
                 (self.columns(relation, (false, true))?.1).unwrap_or((0, 0))
             }
@@ -864,15 +1116,7 @@ impl<'a> Arithmetic<'a> {
             Expr::Fold(fold) => {
                 self.expression(&fold.domain)?;
                 self.expression(&fold.init)?;
-                let (steps, most) = (self.fold_steps(fold)?, self.model.limits.get(Limit::Fold));
-                if steps > most as i128 {
-                    return Err(Error::kind(format!(
-                        "fold may visit more than {most} elements{}",
-                        Limits::allowing(Limit::Fold, steps as u128)
-                    )));
-                }
-                let (step, _) = self.fold(fold)?;
-                step.expression(&fold.body)?;
+                self.body(fold)?.expression(&fold.body)?;
             }
             Expr::Arith(_, left, right) => {
                 self.expression(left)?;

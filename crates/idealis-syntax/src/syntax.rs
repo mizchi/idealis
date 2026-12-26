@@ -10268,9 +10268,12 @@ pub(crate) fn parse(
     if configs.is_empty() && !alternatives.is_empty() {
         // Their conditions and returns were no part of the model before.
         // Each config checks the model with them, in its own scope.
-        crate::numeric::validate(&model, i64::MIN..=i64::MAX).map_err(|error| ParseDiagnostic {
-            error,
-            offset: None,
+        crate::numeric::validate_named(&model, i64::MIN..=i64::MAX).map_err(|(name, error)| {
+            let named = name.and_then(|name| parser.locations.named.get(name));
+            ParseDiagnostic {
+                error,
+                offset: named.copied(),
+            }
         })?;
         crate::numeric::validate_divisors(&model).map_err(|(name, error)| ParseDiagnostic {
             offset: parser.locations.named.get(&name).copied(),
@@ -11222,6 +11225,16 @@ pub(crate) fn may_read_names(formula: &Formula, candidates: &BTreeSet<&str>) -> 
         || names.iter().any(|name| candidates.contains(name.as_str()))
 }
 
+/// Every name written in a fold, its own variables included; `None` when it
+/// nests too deeply to list them.
+pub(crate) fn names_of(fold: &Fold) -> Option<BTreeSet<String>> {
+    let (mut names, mut nodes) = (BTreeSet::new(), Nodes::unlimited());
+    for expression in [&fold.domain, &fold.init, &fold.body] {
+        inspect_expression(expression, &mut nodes, 0, &mut names).ok()?;
+    }
+    Some(names)
+}
+
 /// Type-checks a syntax tree built without the parser, such as one read
 /// from the JSON IR (plan 0108), with the parser's limits on its size.
 /// Bool is added when the tree mentions it, as the parser does.
@@ -11370,7 +11383,11 @@ fn check(
         inspect_tree(model)
             .map_err(|_| Error::syntax("expanded derivations exceed the parser's size limits"))?;
     }
-    crate::numeric::validate(model, i64::MIN..=i64::MAX)
+    crate::numeric::validate_named(model, i64::MIN..=i64::MAX).map_err(|(name, error)| {
+        let named = name.and_then(|name| locations.named.get(name));
+        locations.current.set(named.copied());
+        error
+    })
 }
 
 /// Gives each member that several enums declare an internal name per enum,
