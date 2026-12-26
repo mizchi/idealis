@@ -111,6 +111,8 @@ pub(crate) struct Arena<'a> {
     types: HashMap<Expression, Option<Arc<MembershipSet>>>,
     registered: RegisteredMembership,
     membership: MembershipCache,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) repeat_sets: crate::safety_expressions::RepeatSets,
     pub work: u64,
     /// `work` may reach this. A fork raises it by borrowing from its budget.
     maximum: u64,
@@ -215,6 +217,8 @@ impl<'scope> Arena<'scope> {
             types: HashMap::new(),
             registered: HashMap::new(),
             membership: HashMap::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            repeat_sets: Default::default(),
             work: 0,
             maximum,
             reads_next: false,
@@ -998,6 +1002,10 @@ impl<'scope> Arena<'scope> {
                 .map(|index| (index, None, (left[index], right[index])))),
             _ => Err(CoreError::protocol("Expected a collection")),
         }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn record_finite_pairs(&self) -> bool {
+        self.base.is_some() && !self.holds_model_value()
     }
     pub(crate) fn finite_membership_set(
         &mut self,

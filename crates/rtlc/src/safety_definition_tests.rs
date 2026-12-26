@@ -2783,6 +2783,273 @@ fn cardinality_at_least_zero(fold: Value) -> Value {
     json!({"op":"ge","left":{"op":"cardinality","argument":fold},"right":integer(0)})
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod argument_sets {
+    use crate::ir::{Binding, Domain, Expression, Scalar};
+    use crate::safety_expressions::{CallFrame, EvalContext};
+    use crate::safety_values::Arena;
+    use crate::safety_work::WorkBudget;
+    use std::cell::Cell;
+
+    thread_local! {
+        static BUILT: Cell<usize> = const { Cell::new(0) };
+    }
+
+    pub(crate) fn count() {
+        BUILT.set(BUILT.get() + 1);
+    }
+
+    fn singleton(element: Expression) -> Expression {
+        mapped(element, Expression::Bound { slot: 0 })
+    }
+
+    fn mapped(element: Expression, body: Expression) -> Expression {
+        Expression::FunctionIn {
+            left: Box::new(Expression::Parameter { slot: 0 }),
+            right: Box::new(Expression::MapSet {
+                bounds: vec![Binding {
+                    slot: 0,
+                    tuple_size: None,
+                    domain: Domain::Set {
+                        values: vec![element],
+                    },
+                }],
+                body: Box::new(body),
+            }),
+        }
+    }
+
+    fn check<'p>(
+        expression: &'p Expression,
+        argument: &'p Expression,
+        pass: &'p [Expression],
+        current: Scalar,
+        arena: &mut Arena<'p>,
+    ) -> Result<Scalar, &'static str> {
+        let values = [current];
+        let mut ctx = EvalContext::new(&values, &[]);
+        let origin = CallFrame::new(std::slice::from_ref(argument), &[], ctx);
+        ctx.frame = Some(&origin);
+        let inner;
+        if !pass.is_empty() {
+            inner = CallFrame::new(pass, &[], ctx);
+            ctx.frame = Some(&inner);
+        }
+        expression.eval(ctx, arena).map_err(|err| err.code)
+    }
+
+    #[test]
+    fn repeated_arguments_avoid_rebuilding_sets_and_keep_forwarding_charges() {
+        let expression = singleton(Expression::Parameter { slot: 0 });
+        let one = Expression::Literal {
+            value: Scalar::Int(1),
+        };
+        let truth = Expression::Literal {
+            value: Scalar::Bool(true),
+        };
+        let pass = [Expression::Parameter { slot: 0 }];
+        let parent = Arena::new(1024);
+        let budget = WorkBudget::new(1024);
+        let mut child = parent.fork(&budget);
+        BUILT.set(0);
+        for (arg, forwarded, total) in [
+            (&one, false, 4),
+            (&one, false, 7),
+            (&one, false, 10),
+            (&truth, false, 14),
+            (&one, false, 17),
+            (&one, true, 22),
+            (&one, true, 27),
+        ] {
+            let route: &[Expression] = if forwarded { &pass } else { &[] };
+            assert_eq!(
+                check(&expression, arg, route, Scalar::Int(0), &mut child),
+                Ok(Scalar::Bool(true))
+            );
+            assert_eq!(child.work, total);
+        }
+        assert!((1..7).contains(&BUILT.get()));
+        child.consume(997).unwrap();
+        assert_eq!(child.tick().unwrap_err().code, "budget");
+        assert_eq!(budget.borrow(1), 0);
+    }
+
+    #[test]
+    fn separate_comprehensions_keep_their_own_results_for_the_same_argument() {
+        let identity = singleton(Expression::Parameter { slot: 0 });
+        let constant = mapped(
+            Expression::Parameter { slot: 0 },
+            Expression::Literal {
+                value: Scalar::Int(0),
+            },
+        );
+        let one = Expression::Literal {
+            value: Scalar::Int(1),
+        };
+        let parent = Arena::new(1024);
+        let budget = WorkBudget::new(1024);
+        let mut child = parent.fork(&budget);
+        for total in [8, 14, 20] {
+            BUILT.set(0);
+            for (set, expected) in [(&identity, true), (&constant, false)] {
+                assert_eq!(
+                    check(set, &one, &[], Scalar::Int(0), &mut child),
+                    Ok(Scalar::Bool(expected))
+                );
+            }
+            assert_eq!(child.work, total);
+        }
+        assert_eq!(BUILT.get(), 0);
+        child.consume(1004).unwrap();
+        assert_eq!(child.tick().unwrap_err().code, "budget");
+        assert_eq!(budget.borrow(1), 0);
+    }
+
+    #[test]
+    fn the_same_argument_does_not_freeze_the_current_state() {
+        let expression = singleton(Expression::Read {
+            slot: 0,
+            next: false,
+        });
+        let one = Expression::Literal {
+            value: Scalar::Int(1),
+        };
+        let parent = Arena::new(1024);
+        let budget = WorkBudget::new(1024);
+        let mut child = parent.fork(&budget);
+        for n in [1, 1, 1, 2, 1] {
+            assert_eq!(
+                check(&expression, &one, &[], Scalar::Int(n), &mut child),
+                Ok(Scalar::Bool(n == 1))
+            );
+        }
+        assert_eq!(child.work, 12);
+    }
+
+    #[test]
+    fn reusing_a_set_preserves_the_evaluation_depth_limit() {
+        let expression = singleton(Expression::Parameter { slot: 0 });
+        let arguments = [Expression::Literal {
+            value: Scalar::Int(1),
+        }];
+        let parent = Arena::new(1024);
+        let budget = WorkBudget::new(1024);
+        let mut child = parent.fork(&budget);
+        let mut evaluate = |depth| {
+            let mut ctx = EvalContext::new(&[], &[]);
+            ctx.evaluation_depth = depth;
+            let frame = CallFrame::new(&arguments, &[], ctx);
+            ctx.frame = Some(&frame);
+            expression.eval(ctx, &mut child).map_err(|err| err.message)
+        };
+        assert_eq!(evaluate(250), Ok(Scalar::Bool(true)));
+        assert_eq!(evaluate(250), Ok(Scalar::Bool(true)));
+        BUILT.set(0);
+        assert_eq!(evaluate(250), Ok(Scalar::Bool(true)));
+        assert_eq!(BUILT.get(), 0);
+        assert_eq!(
+            evaluate(251),
+            Err("Safety evaluation nesting exceeds 256".into())
+        );
+        assert_eq!(evaluate(250), Ok(Scalar::Bool(true)));
+    }
+
+    #[test]
+    fn union_with_nested_calls_keeps_work_at_each_depth() {
+        use super::{call, definition, integer, program};
+        use serde_json::json;
+        use std::sync::Arc;
+
+        let mut input = program();
+        let mut closed = definition(1, json!({"op":"set","values":[integer(1)]}));
+        closed["parameterCount"] = json!(0);
+        input["definitions"].as_array_mut().unwrap().push(closed);
+        let model: crate::SafetyProgram = serde_json::from_value(input).unwrap();
+        let nested = call(0, vec![call(1, vec![], vec![])], vec![]);
+        let expression = Expression::FunctionIn {
+            left: Box::new(Expression::Parameter { slot: 0 }),
+            right: Box::new(Expression::Union {
+                argument: Box::new(Expression::MapSet {
+                    bounds: vec![Binding {
+                        slot: 0,
+                        tuple_size: None,
+                        domain: Domain::Set {
+                            values: vec![Expression::Parameter { slot: 0 }],
+                        },
+                    }],
+                    body: Box::new(serde_json::from_value(nested).unwrap()),
+                }),
+            }),
+        };
+        let args = [Expression::Literal {
+            value: Scalar::Int(1),
+        }];
+        let mut parent = Arena::new(1024);
+        parent.definitions = model.definitions.as_deref().unwrap();
+        parent.metadata = Some(Arc::new(
+            crate::safety_definitions::validate_program(&model).unwrap(),
+        ));
+        let run = |limit, reuse: bool| {
+            let budget = WorkBudget::new(limit);
+            let mut worker = parent.fork(&budget);
+            BUILT.set(0);
+            let mut trace = vec![];
+            for depth in [3, 3, 3, 3, 15, 15, 15, 15, 3, 3, 3] {
+                if !reuse {
+                    worker.repeat_sets = Default::default();
+                }
+                let mut ctx = EvalContext::new(&[], &[]);
+                ctx.evaluation_depth = depth;
+                let frame = CallFrame::new(&args, &[], ctx);
+                ctx.frame = Some(&frame);
+                let value = expression.eval(ctx, &mut worker).map_err(|err| err.code);
+                trace.push((value, worker.work));
+                if value.is_err() {
+                    break;
+                }
+            }
+            (trace, BUILT.get())
+        };
+        let (reference, built) = run(1024, false);
+        assert_eq!(reference.len(), 11);
+        assert!(reference.iter().all(|(v, _)| *v == Ok(Scalar::Bool(true))));
+        let (cached, fewer) = run(1024, true);
+        assert_eq!(cached, reference);
+        assert!(fewer < built);
+        for limit in 1..=reference.last().unwrap().1 {
+            assert_eq!(run(limit, true).0, run(limit, false).0, "limit {limit}");
+        }
+    }
+
+    #[test]
+    fn a_repeated_argument_still_needs_the_full_set_cost() {
+        let expression = singleton(Expression::Parameter { slot: 0 });
+        let one = Expression::Literal {
+            value: Scalar::Int(1),
+        };
+        for limit in [7, 8, 9, 10, 11, 256, 257, 258, 4095, 4096, 4097] {
+            let parent = Arena::new(limit);
+            let budget = WorkBudget::new(limit);
+            let mut child = parent.fork(&budget);
+            for total in [4, 7, 10] {
+                let value = check(&expression, &one, &[], Scalar::Int(0), &mut child);
+                assert_eq!(
+                    value,
+                    if limit < total {
+                        Err("budget")
+                    } else {
+                        Ok(Scalar::Bool(true))
+                    }
+                );
+                assert_eq!(child.work, limit.min(total));
+            }
+            child.consume(limit.saturating_sub(10) as usize).unwrap();
+            assert_eq!(child.tick().unwrap_err().code, "budget");
+            assert_eq!(budget.borrow(1), 0);
+        }
+    }
+}
+
 fn forwarded_element(first: usize, slot: usize) -> Value {
     call(first, vec![json!({"op":"bound","slot":slot})], vec![])
 }

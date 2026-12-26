@@ -2364,6 +2364,8 @@ impl Expression {
         else {
             return Err(CoreError::protocol("Expected a comprehension"));
         };
+        #[cfg(all(test, not(target_arch = "wasm32")))]
+        crate::safety_definition_tests::argument_sets::count();
         Ok({
             let mut values = vec![];
             let mut entries = vec![];
@@ -3218,6 +3220,260 @@ impl Hash for MembershipSet {
         state.write_u64(self.hash);
     }
 }
+#[cfg(not(target_arch = "wasm32"))]
+fn single_argument<'p>(ctx: EvalContext<'_, 'p>) -> Option<(Scalar, u16)> {
+    let mut frame = ctx.frame;
+    let mut slot = 0;
+    let mut distance = 0;
+    loop {
+        let (holder, binding) = frame?.holder_binding(Reference::argument(slot)).ok()?;
+        if let Resolution::Origin(slots) = &binding.resolution {
+            if let Memo::Memoized(value) = *slots.value.borrow() {
+                return Some((value, distance + 1));
+            }
+            if let Memo::Memoized(lazy::FlatFunction::Scalar(value)) = *slots.function.borrow() {
+                return Some((value, distance + 1));
+            }
+            return None;
+        }
+        let Expression::Parameter { slot: next } = &binding.expression else {
+            return None;
+        };
+        slot = *next;
+        frame = holder.parent.as_ref();
+        distance += 1;
+        if distance > 24 {
+            return None;
+        }
+    }
+}
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn set_classification_bounds_the_pending_children() {
+    let arena = Arena::new(1);
+    let comprehension = |size| Expression::MapSet {
+        bounds: vec![Binding {
+            slot: 0,
+            tuple_size: None,
+            domain: Domain::Set {
+                values: (0..size)
+                    .map(|_| Expression::Parameter { slot: 0 })
+                    .collect(),
+            },
+        }],
+        body: Box::new(Expression::Bound { slot: 0 }),
+    };
+    assert!(check_single_body(&comprehension(1022), &arena));
+    assert!(!check_single_body(&comprehension(1023), &arena));
+    assert!(!check_single_body(&comprehension(0), &arena));
+}
+#[cfg(not(target_arch = "wasm32"))]
+fn check_single_body<'p>(expr: &'p Expression, arena: &Arena<'p>) -> bool {
+    let mut seen = Vec::new();
+    let mut nodes = vec![expr];
+    let mut pending = Vec::<usize>::new();
+    let mut steps = 0;
+    loop {
+        if let Some(d) = pending.pop() {
+            if seen.contains(&d) {
+                continue;
+            }
+            if seen.len() >= 96 {
+                return false;
+            }
+            seen.push(d);
+            let Some(definition) = arena.definitions.get(d) else {
+                return false;
+            };
+            if definition.recursive {
+                return false;
+            }
+            let DefinitionBody::Expression(body) = &definition.body else {
+                return false;
+            };
+            nodes.push(body);
+        } else if nodes.is_empty() {
+            break;
+        }
+        while let Some(expr) = nodes.pop() {
+            steps += 1;
+            if steps > 1024 {
+                return false;
+            }
+            let available = 1024 - steps - nodes.len();
+            match expr {
+                Expression::Literal {
+                    value: Scalar::Int(_) | Scalar::Bool(_),
+                }
+                | Expression::Data { .. }
+                | Expression::Bound { .. }
+                | Expression::Parameter { .. } => {}
+                Expression::Cup { left, right } if available >= 2 => {
+                    nodes.push(left);
+                    nodes.push(right);
+                }
+                Expression::Union { argument } if available > 0 => nodes.push(argument),
+                Expression::MapSet { bounds, body } if bounds.len() < available => {
+                    nodes.push(body);
+                    for bound in bounds {
+                        let room = 1024 - steps - nodes.len();
+                        match &bound.domain {
+                            Domain::Set { values } if (1..=room).contains(&values.len()) => {
+                                nodes.extend(values);
+                            }
+                            Domain::Range { lower, upper } if room >= 2 => {
+                                nodes.push(lower);
+                                nodes.push(upper);
+                            }
+                            Domain::Value { value } if room > 0 => nodes.push(value),
+                            _ => return false,
+                        }
+                    }
+                }
+                Expression::Tuple { values } | Expression::Set { values }
+                    if values.len() <= available =>
+                {
+                    nodes.extend(values);
+                }
+                Expression::Record { fields } if fields.len() <= available => {
+                    nodes.extend(fields.iter().map(|entry| &entry.1));
+                }
+                Expression::Call {
+                    definition,
+                    captures,
+                    arguments,
+                } if captures.is_empty() && arguments.len() <= available => {
+                    pending.push(*definition);
+                    nodes.extend(arguments);
+                }
+                _ => return false,
+            }
+        }
+    }
+    true
+}
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Clone, Copy, Hash, PartialEq, Eq)]
+struct SingleKey {
+    definition: usize,
+    value: Scalar,
+    hops: u16,
+    depth: u16,
+    forwarded: u16,
+}
+#[cfg(not(target_arch = "wasm32"))]
+fn single_key<'p>(
+    expr: &'p Expression,
+    ctx: EvalContext<'_, 'p>,
+    arena: &mut Arena<'p>,
+) -> Option<SingleKey> {
+    if ctx.prime || !ctx.reuse || ctx.recursive || ctx.old.is_some() || !arena.record_finite_pairs()
+    {
+        return None;
+    }
+    if !matches!(expr, Expression::MapSet { .. } | Expression::Union { .. })
+        || !ctx.locals.is_empty()
+    {
+        return None;
+    }
+    let place = ctx.frame?.0.as_ref()?;
+    if place.parameters != 1 || !place.rest.is_empty() {
+        return None;
+    }
+    let (value, hops) = single_argument(ctx)?;
+    let definition = std::ptr::from_ref(expr) as usize;
+    if !matches!(value, Scalar::Int(_) | Scalar::Bool(_)) {
+        return None;
+    }
+    let allowed = if let Some(flag) = arena.repeat_sets.allowed.get(&definition) {
+        *flag
+    } else {
+        if arena.repeat_sets.allowed.len() >= 256 {
+            return None;
+        }
+        let result = check_single_body(expr, arena);
+        arena.repeat_sets.allowed.insert(definition, result);
+        result
+    };
+    if !allowed {
+        return None;
+    }
+    Some(SingleKey {
+        definition,
+        value,
+        hops,
+        depth: ctx.evaluation_depth,
+        forwarded: ctx.forwarded,
+    })
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+struct CompleteSet {
+    epoch: u64,
+    stamp: Option<ClosedValue<Scalar>>,
+    value: Arc<MembershipSet>,
+    work: u64,
+}
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Default)]
+pub(crate) struct RepeatSets {
+    allowed: HashMap<usize, bool>,
+    rows: HashMap<SingleKey, CompleteSet>,
+    active: bool,
+}
+#[cfg(not(target_arch = "wasm32"))]
+impl RepeatSets {
+    fn evaluate<'p>(
+        key: SingleKey,
+        expression: &'p Expression,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<Arc<MembershipSet>, CoreError> {
+        let epoch = arena.memo_epoch;
+        let stamp = arena.stamp();
+        if let Some(row) = arena.repeat_sets.rows.get(&key)
+            && row.epoch == epoch
+            && row.stamp == stamp
+            && let Ok(work) = usize::try_from(row.work)
+        {
+            let value = Arc::clone(&row.value);
+            arena.consume(work)?;
+            return Ok(value);
+        }
+        let before = arena.work - arena.registered_work;
+        let reads = std::mem::take(&mut arena.state_reads);
+        let next = std::mem::take(&mut arena.reads_next);
+        arena.repeat_sets.active = true;
+        let result = MembershipSet::eval_part(expression, ctx, arena);
+        arena.repeat_sets.active = false;
+        let work = arena.work - arena.registered_work - before;
+        let clean = arena.state_reads == 0
+            && !arena.reads_next
+            && arena.memo_epoch == epoch
+            && arena.stamp() == stamp
+            && arena.record_finite_pairs();
+        arena.state_reads |= reads;
+        arena.reads_next |= next;
+        if clean
+            && work > 0
+            && let Ok(out) = &result
+            && matches!(out.kind, MembershipKind::Finite(_))
+            && (arena.repeat_sets.rows.len() < 512 || arena.repeat_sets.rows.contains_key(&key))
+        {
+            arena.repeat_sets.rows.insert(
+                key,
+                CompleteSet {
+                    epoch,
+                    stamp,
+                    value: Arc::clone(out),
+                    work,
+                },
+            );
+        }
+        result
+    }
+}
+
 impl MembershipSet {
     pub(crate) fn fingerprint(&self) -> u64 {
         self.hash
@@ -3238,6 +3494,19 @@ impl MembershipSet {
     ) -> Result<Arc<Self>, CoreError> {
         let mut ctx = ctx;
         ctx.descend(arena)?;
+        #[cfg(not(target_arch = "wasm32"))]
+        if !arena.repeat_sets.active
+            && let Some(key) = single_key(expression, ctx, arena)
+        {
+            return RepeatSets::evaluate(key, expression, ctx, arena);
+        }
+        Self::eval_part(expression, ctx, arena)
+    }
+    fn eval_part<'p>(
+        expression: &'p Expression,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<Arc<Self>, CoreError> {
         if matches!(
             expression,
             Expression::Frame { .. }
