@@ -272,6 +272,12 @@ impl Long {
     }
 }
 
+/// The integers that two ranges have in common.
+fn common(left: Option<Range>, right: Option<Range>) -> Option<Range> {
+    let ((a, b), (c, d)) = left.zip(right)?;
+    (a.max(c) <= b.min(d)).then_some((a.max(c), b.min(d)))
+}
+
 /// The smallest range that holds both.
 fn hull(a: Option<Range>, b: Option<Range>) -> Option<Range> {
     match (a, b) {
@@ -282,6 +288,24 @@ fn hull(a: Option<Range>, b: Option<Range>) -> Option<Range> {
 
 /// More rows than any checker lists.
 const MANY: i128 = i64::MAX as i128;
+
+/// Whether a relation surely is the same for every value of a variable.
+fn does_not_read(relation: &Expr, variable: &str) -> bool {
+    match relation {
+        Expr::None => true,
+        Expr::Name(name) => name != variable,
+        Expr::At(_, inner) | Expr::Closure(inner) | Expr::Keys(inner) | Expr::Field(inner, _) => {
+            does_not_read(inner, variable)
+        }
+        Expr::Binary(_, left, right) => {
+            does_not_read(left, variable) && does_not_read(right, variable)
+        }
+        Expr::Map(own, _, keys, body) => {
+            does_not_read(keys, variable) && (own == variable || does_not_read(body, variable))
+        }
+        _ => false,
+    }
+}
 
 fn times(a: i128, b: i128) -> i128 {
     a.saturating_mul(b).min(MANY)
@@ -463,12 +487,7 @@ impl<'a> Arithmetic<'a> {
                 self.element_bounds(left)?
             }
             Expr::Binary(SetOp::Intersection, left, right) => {
-                match (self.element_bounds(left)?, self.element_bounds(right)?) {
-                    (Some((a, b)), Some((c, d))) if a.max(c) <= b.min(d) => {
-                        Some((a.max(c), b.min(d)))
-                    }
-                    _ => None,
-                }
+                common(self.element_bounds(left)?, self.element_bounds(right)?)
             }
             Expr::Record(_, items) | Expr::Sequence(_, items) => {
                 let mut range = None;
@@ -485,6 +504,10 @@ impl<'a> Arithmetic<'a> {
             Expr::Keys(relation) if self.carries(relation) => {
                 self.columns(relation, (true, false))?.0
             }
+            Expr::ReachableFrom(roots, rows) => hull(
+                self.element_bounds(roots)?,
+                self.columns(rows, (false, true))?.1,
+            ),
             // The items of a computed sequence are not bound by the scope.
             Expr::Elements(seq)
             | Expr::Tail(seq)
@@ -492,8 +515,12 @@ impl<'a> Arithmetic<'a> {
             | Expr::RemoveAt(seq, _)
             | Expr::RemoveAll(seq, _) => self.element_bounds(seq)?,
             Expr::Append(seq, item) => hull(self.element_bounds(seq)?, self.element_bounds(item)?),
-            // One integer, or a stored set whose integers are in the scope.
-            _ => Some(self.bounds(domain)?),
+            // One integer, a value that a record written here holds, or a
+            // stored set whose integers are in the scope.
+            _ => match self.projected(domain) {
+                part if std::ptr::eq(part, domain) => Some(self.bounds(domain)?),
+                part => self.element_bounds(part)?,
+            },
         })
     }
 
@@ -685,16 +712,20 @@ impl<'a> Arithmetic<'a> {
     }
 
     /// Whether a relation or a set is, or is built from, what a fold carries
-    /// or a map gathers: its integers may be outside the scope (#440, #467).
+    /// or a map or a product gathers: its integers may be outside the scope
+    /// (#440, #467, #469).
     fn carries(&self, relation: &Expr) -> bool {
         match relation {
             Expr::Name(name) => self.carried.iter().any(|(carried, ..)| carried == name),
             Expr::Fold(fold) => fold.carries_rows().is_some(),
-            Expr::Map(..) => true,
-            Expr::At(_, inner) | Expr::Keys(inner) | Expr::Closure(inner) => self.carries(inner),
-            Expr::If(_, left, right) | Expr::Binary(_, left, right) => {
-                self.carries(left) || self.carries(right)
-            }
+            Expr::Map(..) | Expr::Binary(SetOp::Product, ..) => true,
+            Expr::At(_, inner)
+            | Expr::Keys(inner)
+            | Expr::Closure(inner)
+            | Expr::Field(inner, _) => self.carries(inner),
+            Expr::If(_, left, right)
+            | Expr::Binary(_, left, right)
+            | Expr::ReachableFrom(left, right) => self.carries(left) || self.carries(right),
             _ => false,
         }
     }
@@ -717,7 +748,7 @@ impl<'a> Arithmetic<'a> {
             Expr::Map(..)
             | Expr::Closure(_)
             | Expr::Binary(SetOp::Product | SetOp::Override | SetOp::WithoutKeys, ..) => true,
-            Expr::At(_, inner) => self.has_rows(inner),
+            Expr::At(_, inner) | Expr::Field(inner, _) => self.has_rows(inner),
             Expr::Binary(SetOp::Join, left, right) => self.has_rows(left) && self.has_rows(right),
             Expr::If(_, left, right) | Expr::Binary(_, left, right) => {
                 self.has_rows(left) || self.has_rows(right)
@@ -761,12 +792,17 @@ impl<'a> Arithmetic<'a> {
                 }
             }
             Expr::At(_, inner) => self.columns(inner, wanted)?,
+            Expr::Field(inner, _) if self.has_rows(inner) => self.columns(inner, wanted)?,
             Expr::If(_, left, right)
             | Expr::Binary(SetOp::Union | SetOp::SetUnion | SetOp::Override, left, right) => {
                 both(left, right)?
             }
+            Expr::Binary(SetOp::Intersection, left, right) => {
+                let (left, right) = (self.columns(left, wanted)?, self.columns(right, wanted)?);
+                (common(left.0, right.0), common(left.1, right.1))
+            }
             Expr::Binary(
-                SetOp::WithoutKeys | SetOp::Difference | SetOp::SetDifference | SetOp::Intersection,
+                SetOp::WithoutKeys | SetOp::Difference | SetOp::SetDifference,
                 left,
                 _,
             ) => self.columns(left, wanted)?,
@@ -899,6 +935,7 @@ impl<'a> Arithmetic<'a> {
             {
                 *rows
             }
+            Expr::Name(name) if self.is_one_value(name) => 1,
             Expr::Name(_) => {
                 // Updates can count over more atoms than Alloy's formula limit.
                 // A binary relation has at most one value per atom or two atom columns.
@@ -909,6 +946,9 @@ impl<'a> Arithmetic<'a> {
             Expr::Field(receiver, _) | Expr::Keys(receiver) => self.cardinality_bound(receiver),
             Expr::If(_, yes, no) => self.cardinality_bound(yes).max(self.cardinality_bound(no)),
             Expr::Elements(seq) => self.length_bound(seq),
+            Expr::ReachableFrom(roots, rows) if self.carries(expression) => {
+                (self.ends_bound(roots) + self.ends_bound(rows)).min(MAX)
+            }
             Expr::ReachableFrom(..) | Expr::Select(_, _, None, _) => self.population(),
             Expr::Select(_, _, Some(domain), _) => self.cardinality_bound(domain),
             // Each key of the domain has at most the body's rows.
@@ -956,6 +996,57 @@ impl<'a> Arithmetic<'a> {
                 }
             }
         }
+    }
+
+    /// At most how many values a set holds, or the rows of a relation lead to.
+    /// Rows joined with others lead to no more values than those do.
+    fn ends_bound(&self, expression: &Expr) -> i128 {
+        let most = |sort: &str| self.most(sort, self.stored(sort));
+        let rows = self.cardinality_bound(expression);
+        let ends = match expression {
+            Expr::Name(name) if !self.carries(expression) && !self.is_one_value(name) => {
+                match self.model.relation(name).map(|relation| &relation.shape) {
+                    Some(Shape::Binary { to, .. }) => most(to),
+                    Some(Shape::Unary { sig, .. }) => most(sig),
+                    None => most(name),
+                }
+            }
+            Expr::At(_, inner) | Expr::Closure(inner) | Expr::Field(inner, _) => {
+                self.ends_bound(inner)
+            }
+            Expr::If(_, yes, no) => self.ends_bound(yes).max(self.ends_bound(no)),
+            Expr::Binary(op, left, right) => match op {
+                SetOp::Union | SetOp::SetUnion | SetOp::Override => {
+                    self.ends_bound(left) + self.ends_bound(right)
+                }
+                SetOp::Difference | SetOp::SetDifference | SetOp::WithoutKeys => {
+                    self.ends_bound(left)
+                }
+                SetOp::Intersection => self.ends_bound(left).min(self.ends_bound(right)),
+                SetOp::Product => self.ends_bound(right),
+                SetOp::Join if self.has_rows(right) => self.ends_bound(right),
+                _ => rows,
+            },
+            Expr::Map(name, _, keys, body) => match &**body {
+                Expr::Binary(SetOp::Join, _, read)
+                    if self.has_rows(read) && does_not_read(read, name) =>
+                {
+                    self.ends_bound(read)
+                }
+                body => times(self.ends_bound(keys), self.ends_bound(body)),
+            },
+            _ => rows,
+        };
+        ends.min(rows)
+    }
+
+    /// Whether a name is an argument, a bound variable, a member or a const,
+    /// and no relation or sort.
+    fn is_one_value(&self, name: &str) -> bool {
+        self.model.relation(name).is_none()
+            && self.model.sort_atoms(name).is_none()
+            && !self.model.is_integer_sort(name)
+            && !self.model.is_value(name)
     }
 
     /// At most how many keys a relation has, or values a variable without a
@@ -1165,7 +1256,7 @@ impl<'a> Arithmetic<'a> {
                             _ => self.element_bounds(domain)?,
                         };
                         match elements {
-                            Some((low, high)) if crate::syntax::numeric_sort(sort) => {
+                            Some((low, high)) if self.model.is_integer_sort(sort) => {
                                 distinct.min(high - low + 1)
                             }
                             Some(_) => distinct,

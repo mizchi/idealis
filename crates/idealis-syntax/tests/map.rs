@@ -119,3 +119,70 @@ fn the_integers_in_the_rows_are_bounded() {
         );
     }
 }
+
+/// So may those in the rows of a product, and in a field of a record that is
+/// written out (#469).
+#[test]
+fn the_integers_in_the_rows_of_a_product_are_bounded() {
+    let far = 9_223_372_036_854_775_000_i64;
+    for (values, name) in [
+        (format!("keys({{{far}}} -> W1)"), "key"),
+        (format!("({{{far}}} -> W1).{{W1}}"), "key of a value"),
+        (format!("{{W1}}.(W1 -> {{{far}}})"), "value"),
+        (format!("{{W1}}.(W1 -> {{1}} ++ W1 -> {{{far}}})"), "value"),
+    ] {
+        let parsed = idealis_syntax::parse(&model(&format!("all v: {values} | v + 1 > 0")));
+        assert!(parsed.is_ok(), "{name}: {:?}", parsed.err());
+        let message = error(&format!("all v: {values} | v + 1000 > 0"));
+        assert!(
+            message.contains("may exceed the supported integer range"),
+            "{name}: {message}"
+        );
+    }
+}
+
+/// An argument is one key, and a key of two relations is within the integers
+/// of both (#469).
+#[test]
+fn the_keys_of_a_product_are_counted() {
+    let far = 9_223_372_036_854_775_000_i64;
+    for property in [
+        format!("all n: 1..2 | sum(k: keys(n -> W1) | {far}) > 0"),
+        format!("all k: keys(({{{far}}} -> W1) & ({{1}} -> W1)) | k + 1000 > 0"),
+        format!("all v: {{W1}}.((W1 -> {{{far}}}) & (W1 -> {{1}})) | v + 1000 > 0"),
+    ] {
+        let parsed = idealis_syntax::parse(&model(&property));
+        assert!(parsed.is_ok(), "{property}: {:?}", parsed.err());
+    }
+}
+
+/// `reachableFrom` counts the values that the rows lead to, not the rows, so
+/// that relations joined one after the other stay within the integers of a
+/// checker with 32 bits (#469).
+#[test]
+fn the_values_that_joined_rows_lead_to_are_counted() {
+    let limit = i64::from(i32::MAX);
+    let next = "map(k: Tile | k.next)";
+    for rows in [
+        format!("({next}).(next).(next).(next)"),
+        format!("(many).(many).({next})"),
+        format!("({next}).({next}).({next}).(at -> at)"),
+        "map(a: Tile | a.(map(b: Tile | b.(map(c: Tile | c.(many).(many))))))".to_owned(),
+        format!("(if {{ some many }} then {next} else many).(many - next)"),
+    ] {
+        let model = idealis_syntax::parse(&format!(
+            "model Walk {{
+  entity Tile = 1..40
+  var at: one Tile
+  var next: Tile -> lone Tile
+  var many: Tile -> set Tile
+  init {{ at = 1, next = {{}}, many = {{}} }}
+  invariant P {{ #reachableFrom(at, {rows}) < 41 }}
+  scope Int = 0..41
+}}"
+        ))
+        .unwrap_or_else(|error| panic!("{rows}: {}", error.message));
+        let checked = idealis_syntax::validate_integer_bounds(&model, -limit..=limit);
+        assert!(checked.is_ok(), "{rows}: {:?}", checked.err());
+    }
+}
