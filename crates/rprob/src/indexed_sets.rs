@@ -1,7 +1,9 @@
 //! Temporary unary sets over the ordinals of a single checked value sort.
 use crate::{
     compile::{Environment, Predicate, Term},
-    indexed_rows, sequences,
+    indexed_rows,
+    sequences::{self, Item},
+    value_sets,
 };
 use idealis_syntax::{Compare, SetOp};
 use std::{ops::RangeInclusive, sync::Arc};
@@ -10,6 +12,8 @@ pub(crate) enum Expression {
     Singleton(Term),
     Elements(sequences::Encoding, Box<sequences::Expression>),
     Rows(Arc<indexed_rows::Layout>, Term, Term),
+    /// Values that are read one by one, each of which has a code.
+    Values(Box<value_sets::Expression>),
     /// Every value of the sort, by how many it has (#466).
     Every(u64),
     Set(Operation, Box<Self>, Box<Self>),
@@ -39,6 +43,7 @@ impl Expression {
             Self::Singleton(value) => value.reads_state(),
             Self::Elements(_, seq) => seq.reads_state(),
             Self::Rows(_, rows, keys) => rows.reads_state() || keys.reads_state(),
+            Self::Values(values) => values.reads_state(),
             Self::Every(_) => false,
             Self::Set(_, left, right) => left.reads_state() || right.reads_state(),
             Self::If(test, yes, no) => test.reads_state() || yes.reads_state() || no.reads_state(),
@@ -76,6 +81,10 @@ impl Expression {
                 values.sort_unstable();
                 values.dedup();
                 values
+            }
+            Self::Values(values) => {
+                let values = values.evaluate(env);
+                values.iter().filter_map(Item::code).collect()
             }
             Self::Every(count) => (1..=*count).collect(),
             Self::Set(op, left, right) => {

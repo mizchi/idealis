@@ -241,22 +241,3 @@ fn a_whole_sort_inside_others_keeps_to_the_limit() {
     let refusal = refusal.expect("a refusal").to_string();
     assert!(refusal.contains("the lowering limit"), "{refusal}");
 }
-
-/// The rows of a `map` need a key that has an atom.
-#[test]
-fn a_map_is_refused() {
-    for domain in ["grade", "Grade"] {
-        let model = parse(&format!(
-            "{SCHOOL}
-  behavior mark(x: Level) {{ update {{ grade = Grade {{ oral: x, written: A, term: A }} }} }}
-  reachable Asked {{ some map(g: {domain} | g.oral) }}
-}}"
-        ));
-        let refusal = rprob::analyze_safety(&model, STATES).err();
-        let refusal = refusal.expect("a refusal").to_string();
-        assert!(
-            refusal.contains("the values of Grade are too many for an atom each"),
-            "{domain}: {refusal}"
-        );
-    }
-}

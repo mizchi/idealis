@@ -387,15 +387,23 @@ fn worker_checkpoints_preserve_other_large_rows() {
 }
 
 #[test]
-fn indexed_relations_decline_unrestricted_union() {
+fn indexed_relations_compare_a_union_that_gives_two_values() {
     let source =
-        include_str!("../../../examples/model-patterns/node-event-loop/nested-io-batch.ideal")
-            .replace(
-                "scope steps",
-        "rel other: Callback -> lone Invocations\nfact { other = (Microtask -> Invocations[]) + (Microtask -> Invocations[Timer]) }\nscope steps",
-            );
-    let model = idealis_model::parse(&source).unwrap();
-    assert!(rprob::analyze_safety(&model, 100).is_err());
+        include_str!("../../../examples/model-patterns/node-event-loop/nested-io-batch.ideal");
+    let given = |rest: &str| {
+        let other = format!("rel other: Callback -> lone Invocations\n{rest}\nscope steps");
+        idealis_model::parse(&source.replace("scope steps", &other)).unwrap()
+    };
+    // Two values break the declaration, so no configuration is left (#467).
+    for (second, found) in [("Timer", Empty), ("", Reachable { depth: 1 })] {
+        let model = given(&format!(
+            "fact {{ other = (Microtask -> Invocations[]) + (Microtask -> Invocations[{second}]) }}"
+        ));
+        let actual = rprob::witness(&model, "ObservedBatch", 100).unwrap();
+        let expected = idealis_model::reference::witness(&model, "ObservedBatch", 100).unwrap();
+        assert_eq!(actual.outcome, found);
+        assert_eq!(actual.outcome, expected.outcome);
+    }
 }
 
 #[test]

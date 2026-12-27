@@ -257,6 +257,9 @@ impl<'m> Compiler<'m> {
         if let Some(held) = self.held(expr) {
             return Some(held.sort);
         }
+        if self.reads_gathered(expr, bound) {
+            return self.gathered_sort(expr, bound);
+        }
         match expr {
             Expr::Name(name) => match bound.get(name) {
                 Some(Binding::Parameter { sort, .. }) => Some(sort),
@@ -373,9 +376,16 @@ impl<'m> Compiler<'m> {
                 self.is_number(left, bound) || self.is_number(right, bound)
             }
             Expr::Name(name) if matches!(bound.get(name), Some(Binding::Integer(_))) => true,
-            // Keys have atoms.
-            Expr::Binary(SetOp::Join, _, rows) => {
-                self.rows_of(rows, bound).is_some() && self.holds_numbers(rows, bound)
+            Expr::Keys(_) | Expr::Binary(SetOp::Join, ..)
+                if let Some(numbers) = self.gathers_numbers(expr, bound) =>
+            {
+                numbers
+            }
+            // Keys have atoms, and a relation that leads to integers is no set.
+            Expr::Binary(SetOp::Join, keys, rows) => {
+                self.rows_of(rows, bound).is_some()
+                    && !self.is_relation(keys, bound)
+                    && self.holds_numbers(rows, bound)
             }
             Expr::Name(_)
             | Expr::Fold(_)
@@ -687,10 +697,13 @@ impl<'m> Compiler<'m> {
     ) -> Result<IntegerOperand, Unsupported> {
         use IntegerOperand as Set;
         self.spend()?;
+        let own = self.integers.ok_or_else(indexed_expression)?;
+        if let Some(set) = self.gathered_integers(expr, bound, after)? {
+            return Ok(set);
+        }
         if let Some((term, own)) = self.stored_number(expr, bound, after)? {
             return Ok(Set::Stored(term, own));
         }
-        let own = self.integers.ok_or_else(indexed_expression)?;
         let read = |expr: &Expr| self.numbered_operand(expr, bound, after).map(Box::new);
         let sort = self.sort_of(expr, bound);
         let numbers = sort.and_then(|sort| self.numbers(sort));

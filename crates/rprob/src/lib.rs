@@ -6,6 +6,7 @@ mod bits;
 use bits::{Candidates, Cursor};
 mod compile;
 mod frontier;
+mod gathered;
 mod graph;
 mod indexed;
 mod indexed_rows;

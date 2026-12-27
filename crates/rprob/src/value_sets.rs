@@ -3,6 +3,7 @@
 //! domains; one without a code is held by its parts until it is stored.
 use crate::{
     compile::{Environment, Escape, IntegerOperand, Integers, Predicate, Term},
+    gathered::Rows,
     indexed, indexed_sets,
     sequences::{self, Item},
     values,
@@ -28,6 +29,10 @@ pub(crate) enum Expression {
     Integers(Box<IntegerOperand>, Integers),
     /// The values whose condition holds.
     Select(Box<(Self, Predicate)>),
+    /// The values in the rows of some keys, and the keys of the rows, or of
+    /// those that hold one of some values (#467).
+    Gathered(Box<(Rows, Self)>),
+    Keys(Box<Rows>, Option<Box<Self>>),
     Set(indexed_sets::Operation, Box<Self>, Box<Self>),
     If(Box<Predicate>, Box<Self>, Box<Self>),
 }
@@ -74,6 +79,10 @@ impl Expression {
             Self::Part(value, _) => value.reads_state(),
             Self::Integers(set, _) => set.reads_state(),
             Self::Select(parts) => parts.0.reads_state() || parts.1.reads_state(),
+            Self::Gathered(parts) => parts.0.reads_state() || parts.1.reads_state(),
+            Self::Keys(rows, values) => {
+                rows.reads_state() || values.as_ref().is_some_and(|values| values.reads_state())
+            }
             Self::Set(_, left, right) => left.reads_state() || right.reads_state(),
             Self::If(test, yes, no) => test.reads_state() || yes.reads_state() || no.reads_state(),
         }
@@ -117,6 +126,8 @@ impl Expression {
                     .filter(|value| env.with(value.clone(), |inside| condition.evaluate(inside)))
                     .collect()
             }
+            Self::Gathered(parts) => parts.0.values_of(env, &parts.1),
+            Self::Keys(rows, values) => rows.keys(env, values.as_deref()),
             Self::Set(op, left, right) => {
                 let (mut left, right) = (left.evaluate(env), right.evaluate(env));
                 match op {

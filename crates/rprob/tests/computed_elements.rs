@@ -417,24 +417,29 @@ model Walk {{
     assert_eq!(outcome(&answers, "Left"), Outcome::Violated { depth: 1 });
 }
 
-/// The rows that `map` gives need a key that has a code, so it refuses such a
-/// domain, even where a guard keeps the sequence short enough.
+/// The rows that `map` gives may have a key that is too long to be stored
+/// (#467). Without a guard the state holds one too, which ends the search.
 #[test]
-fn a_map_over_sequences_that_are_too_long_is_refused() {
-    let model = parse(
-        "enum Side = L | R
+fn a_map_over_sequences_that_are_too_long_is_read() {
+    for (guard, found) in [
+        ("", Outcome::Unknown),
+        ("guard { len(path) < 2 }", Outcome::Holds),
+    ] {
+        let answers = agreed(&format!(
+            "enum Side = L | R
 sequence Path = Side, max = 2
-model Walk {
+model Walk {{
   scope Int = 0..5
   var path: one Path
-  init { path = Path[] }
-  behavior turn(s: Side) { guard { len(path) < 2 } update { path = append(path, s) } }
-  invariant One { some map(p: {append(path, L)} | p) }
-}",
-    );
-    let refusal = rprob::analyze_safety(&model, STATES).err();
-    let refusal = refusal.expect("a refusal").to_string();
-    assert!(refusal.contains("longer than its sort allows"), "{refusal}");
+  init {{ path = Path[] }}
+  behavior turn(s: Side) {{ {guard} update {{ path = append(path, s) }} }}
+  invariant One {{ some map(p: {{append(path, L)}} | p) }}
+  invariant Longer {{ all p: keys(map(p: {{append(path, L)}} | R)) | len(p) = len(path) + 1 }}
+}}"
+        ));
+        assert_eq!(outcome(&answers, "One"), found);
+        assert_eq!(outcome(&answers, "Longer"), found);
+    }
 }
 
 /// A selection is stored in a slot that holds one value by its number, and

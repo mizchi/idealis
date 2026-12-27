@@ -1,6 +1,7 @@
 use crate::{
     Action, ActionGroup, BitmapLayout, Check, Compiled, Initial, InitialSearch,
     ParameterizedAction, Toggle, Unsupported, WordTest, WordUpdate, bits,
+    gathered::Rows,
     graph::Edges,
     indexed, indexed_rows, indexed_sets,
     loops::{Frame, Loop, Visits},
@@ -18,6 +19,7 @@ use std::{
     sync::Arc,
 };
 
+mod gathered;
 mod graphs;
 mod loops;
 mod numbered;
@@ -620,6 +622,15 @@ impl Integers {
         }
     }
 
+    /// An integer of this coding in another one.
+    pub(crate) fn recoded(self, value: Item, other: Self) -> Item {
+        match value {
+            Item::Code(code) => other.item(self.decode(code)),
+            Item::Outside(value) => other.item(value),
+            Item::Built(_) => unreachable!("a value that is no integer"),
+        }
+    }
+
     fn item(self, value: i64) -> Item {
         (self.code(value)).map_or(Item::Outside(value), Item::Code)
     }
@@ -659,6 +670,7 @@ pub(crate) enum Number {
     CountIntegers(Box<IntegerOperand>, Integers),
     CountIndexed(Box<indexed_sets::Expression>),
     CountEdges(Box<Edges>),
+    CountGathered(Box<Rows>),
     CountValues(Box<value_sets::Expression>),
     SequenceLength(sequences::Encoding, Box<sequences::Expression>),
     Stored(Box<Term>, Integers),
@@ -682,6 +694,7 @@ impl Number {
             Self::CountIntegers(operand, _) | Self::Extreme(_, operand, _) => operand.reads_state(),
             Self::CountIndexed(set) => set.reads_state(),
             Self::CountEdges(edges) => edges.reads_state(),
+            Self::CountGathered(rows) => rows.reads_state(),
             Self::CountValues(set) => set.reads_state(),
             Self::Stored(term, _) | Self::Computed(term, _) => term.reads_state(),
             Self::Sum(parts) => parts.0.reads_state() || parts.1.reads_state(),
@@ -700,6 +713,7 @@ impl Number {
             Self::CountIntegers(operand, integers) => operand.evaluate(env, *integers).len() as i64,
             Self::CountIndexed(set) => set.evaluate(env).len() as i64,
             Self::CountEdges(edges) => edges.len(env) as i64,
+            Self::CountGathered(rows) => rows.len(env) as i64,
             Self::CountValues(set) => set.evaluate(env).len() as i64,
             Self::Stored(term, integers) => integers.decode(term.evaluate(env)),
             Self::Computed(term, integers) => {
@@ -757,6 +771,9 @@ pub(crate) enum Predicate {
     Edges(Compare, Box<Edges>, Box<Edges>),
     /// Whether a relation has as many pairs as `Mult` allows, or none.
     EdgeCount(Option<Mult>, Box<Edges>),
+    /// Rows that a `map` gathers, and how many pairs they have (#467).
+    Gathered(Compare, Box<Rows>, Box<Rows>),
+    GatheredCount(Option<Mult>, Box<Rows>),
     SequenceCompare(Compare, Box<sequences::Operand>, Box<sequences::Operand>),
     Ints(IntCompare, Number, Number),
     IntegerSets(Compare, Box<IntegerOperand>, Box<IntegerOperand>, Integers),
@@ -910,6 +927,8 @@ impl Predicate {
             | Self::IndexedRowsIn(_, left, right) => left.reads_state() || right.reads_state(),
             Self::Edges(_, left, right) => left.reads_state() || right.reads_state(),
             Self::EdgeCount(_, edges) => edges.reads_state(),
+            Self::Gathered(_, left, right) => left.reads_state() || right.reads_state(),
+            Self::GatheredCount(_, rows) => rows.reads_state(),
             Self::SequenceCompare(_, left, right) => left.reads_state() || right.reads_state(),
             Self::Ints(_, left, right) => left.reads_state() || right.reads_state(),
             Self::IntegerSets(_, left, right, _) => left.reads_state() || right.reads_state(),
@@ -946,6 +965,8 @@ impl Predicate {
             }
             Self::Edges(op, left, right) => left.compare(*op, right, env),
             Self::EdgeCount(mult, edges) => counted(*mult, edges.len(env)),
+            Self::Gathered(op, left, right) => left.compare(*op, right, env),
+            Self::GatheredCount(mult, rows) => counted(*mult, rows.len(env)),
             Self::SequenceCompare(op, left, right) => left.compare(*op, right, env),
             Self::Ints(op, left, right) => {
                 compare_integers(*op, left.evaluate(env), right.evaluate(env))
@@ -1854,6 +1875,7 @@ impl<'m> Compiler<'m> {
                 return self.indexed_sort(seq, bound);
             }
             Expr::Index(seq, _) => &self.model.sequence(self.indexed_sort(seq, bound)?)?.element,
+            Expr::Binary(SetOp::Join, _, rows) if self.gathers(rows, bound) => return None,
             Expr::Binary(SetOp::Join, keys, rows) if self.single_key(keys, bound) => {
                 let relation = self.indexed_relation(rows)?;
                 let Shape::Binary { to, .. } = &relation.shape else {
@@ -1890,7 +1912,12 @@ impl<'m> Compiler<'m> {
         }
         match expr {
             Expr::Name(_) => self.whole_sort(expr, bound),
+            Expr::Keys(_) | Expr::Binary(SetOp::Join, ..) if self.reads_gathered(expr, bound) => {
+                self.gathered_index(expr, bound)
+            }
             Expr::Elements(seq) => self.indexed_element_sort(seq, bound),
+            // What a relation leads to is a relation, not a set.
+            Expr::Binary(SetOp::Join, keys, _) if self.is_relation(keys, bound) => None,
             Expr::Binary(SetOp::Join, keys, rows)
                 if self.is_relation(rows, bound)
                     && let Some((through, rows)) = rows::composed(rows) =>
@@ -1953,6 +1980,9 @@ impl<'m> Compiler<'m> {
                 self.indexed_set(sort, no, bound, after)?,
             ),
             _ if self.whole_sort(expr, bound) == Some(sort) => self.every_value(sort)?,
+            _ if let Some(values) = self.gathered_set(expr, bound, after)? => {
+                Set::Values(Box::new(values))
+            }
             _ => Set::Singleton(self.indexed_term(sort, expr, bound, after, false)?),
         }))
     }
@@ -1996,7 +2026,8 @@ impl<'m> Compiler<'m> {
             Expr::None => return Ok(Term::Const(0)),
             _ if write
                 && (self.reads_computed(expr)
-                    || matches!(expr, Expr::Select(..)) && self.computed_value(expr)) =>
+                    || matches!(expr, Expr::Select(..)) && self.computed_value(expr)
+                    || self.reads_gathered(expr, bound)) =>
             {
                 return Ok(Term::OnlyValue(self.value_set(expr, bound, after)?));
             }
@@ -2286,6 +2317,9 @@ impl<'m> Compiler<'m> {
         self.spend()?;
         if self.is_number(expr, bound) {
             return Err(Unsupported::new(numbered::NOT_ATOMS));
+        }
+        if self.reads_gathered(expr, bound) {
+            return self.gathered_atoms(expr, bound, after);
         }
         if let Some(keys) = self.keys_of_numbers(expr, bound, after)? {
             return Ok(keys);
@@ -3332,6 +3366,7 @@ impl<'m> Compiler<'m> {
                 self.computed_integers(left) || self.computed_integers(right)
             }
             Expr::Elements(seq) | Expr::Index(seq, _) => self.computed_items(seq),
+            Expr::Keys(_) | Expr::Binary(SetOp::Join, ..) => self.gathers_integers(expression),
             Expr::Select(name, sort, domain, _) => {
                 self.model.is_integer_sort(sort) && self.is_visited(name, sort, domain.as_deref())
             }
@@ -3401,6 +3436,7 @@ impl<'m> Compiler<'m> {
             Expr::Elements(seq) | Expr::Index(seq, _) => {
                 self.computed_value(seq) && !self.computed_items(seq) && !self.holds_atoms(seq)
             }
+            Expr::Keys(_) | Expr::Binary(SetOp::Join, ..) => self.gathers_values(expression),
             Expr::Select(name, sort, domain, _) => {
                 !self.model.is_integer_sort(sort) && self.is_visited(name, sort, domain.as_deref())
             }
@@ -3500,6 +3536,9 @@ impl<'m> Compiler<'m> {
     ) -> Result<Box<value_sets::Expression>, Unsupported> {
         use value_sets::Expression as Set;
         self.spend()?;
+        if let Some(set) = self.gathered_set(expr, bound, after)? {
+            return Ok(Box::new(set));
+        }
         Ok(Box::new(match expr {
             Expr::At(phase, inner) => {
                 return self.value_set(inner, bound, *phase == Phase::After);
@@ -3650,7 +3689,9 @@ impl<'m> Compiler<'m> {
         bound: &Bindings,
         after: bool,
     ) -> Result<Number, Unsupported> {
-        if self.is_number(expression, bound)
+        if let Some(count) = self.gathered_count(expression, bound, after)? {
+            Ok(count)
+        } else if self.is_number(expression, bound)
             && let Some(integers) = self.integers
         {
             let values = self.integer_operand(expression, bound, after)?;
@@ -3804,6 +3845,9 @@ impl<'m> Compiler<'m> {
         let own = self.integers.ok_or_else(indexed_expression)?;
         let operand = if self.computed_integers(expr) {
             self.spend()?;
+            if let Some(set) = self.gathered_integers(expr, bound, after)? {
+                return Ok(Box::new(set));
+            }
             match expr {
                 Expr::At(phase, inner) => {
                     return self.integer_operand(inner, bound, *phase == Phase::After);
@@ -3873,6 +3917,21 @@ impl<'m> Compiler<'m> {
         after: bool,
     ) -> Result<Predicate, Unsupported> {
         self.spend()?;
+        if let Some(test) = self.gathered_test(formula, bound, after, false)? {
+            return Ok(test);
+        }
+        self.test_by_words(formula, bound, after).or_else(|error| {
+            let gathered = self.gathered_test(formula, bound, after, true);
+            gathered.ok().flatten().ok_or(error)
+        })
+    }
+
+    fn test_by_words(
+        &self,
+        formula: &Formula,
+        bound: &Bindings,
+        after: bool,
+    ) -> Result<Predicate, Unsupported> {
         if let Some(test) = self.numbered_test(formula, bound, after)? {
             return Ok(test);
         }

@@ -61,7 +61,7 @@ impl<'m> Compiler<'m> {
             || (self.held(inner)).is_some_and(|held| self.model.sequence(held.sort).is_some())
     }
 
-    fn declared_sort(&self, sort: &str) -> Option<&'m str> {
+    pub(super) fn declared_sort(&self, sort: &str) -> Option<&'m str> {
         if sort == idealis_syntax::INT {
             return Some(idealis_syntax::INT);
         }

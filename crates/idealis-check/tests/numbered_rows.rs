@@ -352,6 +352,40 @@ fn a_row_outside_the_range_of_the_keys_breaks_the_declaration() {
     }
 }
 
+/// A key may have two values where such rows are compared as a whole (#467).
+#[test]
+fn rows_that_give_a_key_two_values_are_compared() {
+    let rows = "withoutKeys(logs, to + b) + to -> Log[1] + b -> Log[2]";
+    for (test, found) in [
+        ("after(logs) !=", "Moved holds null"),
+        ("after(logs) in", "Moved violated 1"),
+    ] {
+        let source = logs(
+            "one",
+            "logs[to] = append(to.logs, 1)",
+            &format!("transition Moved on put {{ {test} {rows} }}"),
+        );
+        agree("compared", &source, &[found]);
+    }
+}
+
+/// So may a key outside its sort be there.
+#[test]
+fn rows_with_a_key_outside_its_sort_are_compared() {
+    let rows = "slots ++ 3 -> Slot { left: 1, held: 0, kept: 0 }";
+    for (test, found) in [
+        ("after(slots) !=", "T holds null"),
+        ("after(slots) in", "T violated 1"),
+    ] {
+        let update = "slots[1] = Slot { left: 1, held: 0, kept: 0 }";
+        let source = slots("entity Place = 1..2", "one", update, 4).replace(
+            "  scope Int",
+            &format!("  transition T on put {{ {test} {rows} }}\n  scope Int"),
+        );
+        agree("outside", &source, &[found]);
+    }
+}
+
 /// A digit holds one value, so a relation that is only read must not need
 /// two for a key.
 #[test]
@@ -372,7 +406,7 @@ fn a_refused_relation_is_named() {
     };
     refused(
         "two-values",
-        &property("after(logs) != withoutKeys(logs, to + b) + to -> Log[1] + b -> Log[2]"),
+        &property("#(withoutKeys(logs, to + b) + to -> Log[1] + b -> Log[2]) > 3"),
         "the rows of logs that + joins may give one key two values",
     );
     refused(
@@ -385,7 +419,7 @@ fn a_refused_relation_is_named() {
         )
         .replace(
             "  scope Int",
-            "  transition T on put { after(slots) != slots ++ 3 -> Slot { left: 1, held: 0, kept: 0 } }\n  scope Int",
+            "  transition T on put { #(slots ++ 3 -> Slot { left: 1, held: 0, kept: 0 }) = 3 }\n  scope Int",
         ),
         "a key of slots may lie outside its sort",
     );

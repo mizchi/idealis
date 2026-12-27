@@ -1,0 +1,324 @@
+//! `map` over values that have no atom each, so that its rows are gathered one
+//! by one (#467), next to the reference evaluator's answers.
+mod support;
+use idealis_model::reference::Outcome;
+use support::{STATES, agreed, invariants, parse};
+
+fn outcome(answers: &[(String, Outcome)], name: &str) -> Outcome {
+    let found = answers.iter().find(|(question, _)| question == name);
+    found.unwrap_or_else(|| panic!("no {name}")).1
+}
+
+/// The elements of a sequence are the keys, and integers the values.
+#[test]
+fn numbered_records_are_keys() {
+    let claims = invariants(&[
+        "all q: elements(quotes) | all v: q.total | v <= 4",
+        "some q: elements(quotes) | 4 in q.total",
+        "#total = 2",
+        "#keys(total) < 2",
+        "some total",
+        "no total",
+        "one total",
+        "lone total",
+        "keys(total) = elements(quotes)",
+        "all q: elements(quotes) | #(q.total) = 1",
+        "sum(q: keys(total) | q.base) < 3",
+        "all q: elements(quotes) | q.total = {q.base + q.tax + q.fee}",
+        "elements(quotes).total != {2, 4}",
+        "#select(q: elements(quotes) | some v: q.total | v > 2) = 0",
+        "total.{4} = {}",
+        "all q: total.{2} | q.base = 1",
+        "Quote { base: 9, tax: 9, fee: 9 }.total = {}",
+        "sum(v: elements(quotes).total | v) < 6",
+    ]);
+    let answers = agreed(&format!(
+        "data Quote = {{ base: Int, tax: Int, fee: Int }}
+sequence Quotes = Quote, max = 2
+model Billing {{
+  scope Int = 0..4
+  var quotes: one Quotes
+  init {{ quotes = Quotes[] }}
+  behavior offer() {{
+    guard {{ len(quotes) < 2 }}
+    update {{ quotes = append(quotes, Quote {{ base: len(quotes) + 1, tax: len(quotes), fee: 1 }}) }}
+  }}
+  behavior drop() {{
+    guard {{ some q: elements(quotes) | some v: q.total | v > 1 }}
+    update {{ quotes = tail(quotes) }}
+  }}
+  derive total = map(q: elements(quotes) | q.base + q.tax + q.fee)
+  invariant Small {{ all q: elements(quotes) | all v: q.total | v <= 6 }}
+  reachable Two {{ #total = 2 }}
+  transition Fewer on drop {{ #total > #after(total) }}
+  {claims}
+}}"
+    ));
+    assert_eq!(outcome(&answers, "Small"), Outcome::Holds);
+    assert_eq!(outcome(&answers, "Two"), Outcome::Reachable { depth: 2 });
+}
+
+const SCHOOL: &str = "enum Level = A | B | C | D | F
+data Grade = { oral: Level, written: Level, term: Level }
+model School {
+  scope Int = 0..200
+  var grade: lone Grade
+  var last: lone Grade
+  var seen: set Level
+  init { grade = none, last = none, seen = {} }";
+
+/// Atoms and numbered records are the values.
+#[test]
+fn values_of_every_kind_are_read() {
+    let claims = invariants(&[
+        "all g: grade | A in g.levels",
+        "all g: grade | g.levels = {g.oral, g.written, g.term}",
+        "#keys(levels) != 2",
+        "(grade + last).levels != Level - {F}",
+        "keys(levels) = grade + last",
+        "levels.{C} = {}",
+        "all g: levels.{B} | g.oral = B",
+        "all g: grade | some l: g.levels | l not in seen",
+        "all g: grade | g.levels in seen",
+        "#levels < 5",
+        "all l: Level | l in grade.levels implies l != D",
+        "all g: grade | g.turned.oral = g.written",
+        "all g: grade | g.turned = grade",
+        "grade.turned != last",
+        "all g: grade.turned | g.oral != B",
+        "#(Grade.turned) < 2",
+        "Grade { oral: A, written: B, term: A } not in grade.turned",
+        "#every = 125",
+        "all g: grade + last | g.every = g.oral",
+        "every.{A} = select(g: Grade | g.oral = A)",
+        "grade.every = grade.oral",
+        "#keys(some_rows) != 1",
+        "map(g: grade | g.oral) = {}",
+    ]);
+    let answers = agreed(&format!(
+        "{SCHOOL}
+  derive levels = map(g: grade + last | {{g.oral, g.written, g.term}})
+  derive turned = map(g: grade + last | Grade {{ oral: g.written, written: g.oral, term: g.term }})
+  derive every = map(g: Grade | g.oral)
+  derive some_rows = map(g: grade + last | if {{ g.oral = A }} then {{g.written}} else {{}})
+  behavior mark(x: Level) {{
+    guard {{ x not in grade.levels and #seen < 4 }}
+    update {{ grade = Grade {{ oral: x, written: if {{ x = B }} then C else B, term: A }}, last = grade, seen = seen + grade.levels }}
+  }}
+  behavior turn() {{ update {{ grade = grade.turned }} }}
+  behavior clear() {{ guard {{ C in seen }} update {{ grade = none, last = none, seen = {{}} }} }}
+  {claims}
+}}"
+    ));
+    assert_eq!(outcome(&answers, "Claim1"), Outcome::Holds);
+    assert_eq!(outcome(&answers, "Claim17"), Outcome::Holds);
+}
+
+/// Maps are compared and combined by their rows.
+#[test]
+fn maps_are_combined() {
+    let claims = invariants(&[
+        "levels = oral",
+        "oral in levels",
+        "levels in oral",
+        "levels - oral != {}",
+        "oral & levels = oral",
+        "#(oral + written) < 3",
+        "oral + written = levels",
+        "(oral ++ written) = written",
+        "oral ++ map(g: last | C) != oral",
+        "keys((oral ++ written) - oral) = {}",
+        "all g: grade | g.(oral ++ map(h: last | C)) != C",
+        "(if { some last } then oral else written) = oral",
+        "#withoutKeys(oral, grade) = 0",
+        "(grade -> A) in levels",
+        "all g: grade | (g -> g.oral) in oral",
+    ]);
+    agreed(&format!(
+        "{SCHOOL}
+  derive oral = map(g: grade + last | g.oral)
+  derive written = map(g: grade + last | g.written)
+  derive levels = map(g: grade + last | {{g.oral, g.written}})
+  behavior mark(x: Level, y: Level) {{ update {{ grade = Grade {{ oral: x, written: y, term: A }}, last = grade }} }}
+  transition Kept on mark {{ map(g: grade | g.oral) in after(oral) }}
+  {claims}
+}}"
+    ));
+}
+
+/// Keys that a step computes may leave the scope.
+#[test]
+fn computed_values_are_keys() {
+    let claims = invariants(&[
+        "{3}.next = {4}",
+        "{4}.next = {5}",
+        "keys(next) = {n + 1}",
+        "#next = 1",
+        "n.next = {}",
+        "next.{4} = {}",
+        "all k: keys(next) | k < 4",
+        "all p: keys(points) | p.x <= 2",
+        "Pt { x: n + 1, up: 0 }.points = n",
+        "keys(points) = {Pt { x: 3, up: 0 }}",
+        "#keys(longer) = 2",
+        "append(path, A).longer = 3",
+        "all p: keys(longer) | len(p) < 3",
+        "path not in keys(longer)",
+        "sum(v: {4}.next | v) > 4",
+        "all v: {4}.next | v + 1 != 6",
+        "all k: next.{5} | k + 1 != 5",
+        "all p: points.{3} | p.x + 1 != 5",
+        "all p: union(keys(longer), path) | append(p, A) != append(path, B)",
+    ]);
+    agreed(&format!(
+        "enum Side = A | B
+sequence Path = Side, max = 2
+data Pt = {{ x: Int, up: Int }}
+model Dial {{
+  scope Int = 0..3
+  var n: one Nat
+  var path: one Path
+  init {{ n = 0, path = Path[] }}
+  behavior up() {{ guard {{ n < 3 }} update {{ n = n + 1 }} }}
+  behavior go(s: Side) {{ guard {{ len(path) < 2 }} update {{ path = append(path, s) }} }}
+  behavior jump() {{ guard {{ 2 in union(n.next, (n + 1).next) }} update {{ n = 3 }} }}
+  derive next = map(k: {{n + 1}} | k + 1)
+  derive points = map(p: {{Pt {{ x: n + 1, up: 0 }}}} | p.x - 1)
+  derive longer = map(p: {{append(path, A), append(path, B)}} | len(p))
+  {claims}
+}}"
+    ));
+}
+
+/// The same with integers that have no atoms.
+#[test]
+fn integers_without_atoms_are_values() {
+    let claims = invariants(&[
+        "all q: quote | q.cost = q.base + 1",
+        "keys(cost) = quote",
+        "cost.{15} = {}",
+        "#cost = 1",
+        "all q: quote | all v: q.cost | v < 15",
+        "quote.cost = {8, 9}",
+        "map(q: quote | q.base) = cost",
+        "map(k: {n + 7} | k + n) = map(k: {n + 7} | 2 * n + 7)",
+        "{n + 7}.map(k: {n + 7} | k + n) != 21",
+        "77 not in keys(map(k: {n + 7} | k))",
+        "all v: {n + 7}.map(k: {n + 7} | k + n) | v + 1 != 134",
+        "{n}.map(k: {0, 7} | quote) != quote",
+        "all k: map(k: {n + 7} | A).{A} | k < 77",
+    ]);
+    let answers = agreed(&format!(
+        "enum Side = A | B
+data Quote = {{ base: Nat, side: Side }}
+model Billing {{
+  scope Int = 0..75
+  var n: one Nat
+  var quote: lone Quote
+  init {{ n = 0, quote = none }}
+  behavior offer(s: Side) {{ guard {{ n < 70 }} update {{ n = n + 7, quote = Quote {{ base: n, side: s }} }} }}
+  behavior cancel() {{ guard {{ some v: quote.cost | v > 57 }} update {{ quote = none, n = 0 }} }}
+  derive cost = map(q: quote | if {{ q.side = A }} then q.base + 1 else q.base)
+  {claims}
+}}"
+    ));
+    assert_eq!(outcome(&answers, "Claim1"), Outcome::Holds);
+    assert_eq!(outcome(&answers, "Claim7"), Outcome::Holds);
+}
+
+/// The rows that a relation leads to are pairs, though its integers are
+/// numbers.
+#[test]
+fn a_joined_relation_of_integers_is_no_set() {
+    let claims = invariants(&[
+        "#(path -> A).cost = 1",
+        "#(map(p: {path} | A)).cost = 1",
+        "some (path -> B).cost",
+        "(path -> A).cost != {}",
+        "#(map(p: {path, Path[]} | A)).cost = 2",
+        "path.(path -> A).cost = 1",
+    ]);
+    let answers = agreed(&format!(
+        "enum Side = A | B
+sequence Path = Side, max = 3
+model Walk {{
+  scope Int = 0..2
+  var path: one Path
+  var cost: Side -> one Int
+  var next: Side -> set Side
+  init {{ path = Path[B], cost = Side -> 1, next = {{}} }}
+  behavior go(s: Side) {{ guard {{ len(path) < 3 }} update {{ path = append(path, s), cost[s] = len(path) - 1, next[s] = {{s}} }} }}
+  {claims}
+}}"
+    ));
+    assert_eq!(outcome(&answers, "Claim0"), Outcome::Holds);
+}
+
+/// Stored relations are combined with the rows of a map, before and after a
+/// step.
+#[test]
+fn stored_relations_are_read_with_maps() {
+    let claims = invariants(&[
+        "#map(t: Side | t.cost + 1) = 2",
+        "map(t: Side | t.cost + n) != cost",
+        "map(t: Side | t.best) = best",
+        "map(t: seen | t.best) in best",
+        "#map(t: Side | t.best) < 2",
+        "seen.(map(t: Side | t.best)) != point",
+        "(A -> Pt { x: n + 1, side: A }) not in best",
+        "map(t: Side | t.best) ++ (A -> Pt { x: n + 1, side: A }) != best",
+        "#map(k: {n + 1} | A).cost = 1",
+        "map(k: {point} | A).best = point -> A.best",
+        "best.(map(p: {point} | p.x)) = {}",
+        "keys(map(t: seen | point)) = seen",
+        "map(t: Side | point).{point} = Side",
+        "{append(path, A)}.(map(p: {path} | A)) = {}",
+        "withoutKeys(map(p: {path} | A), {append(path, B)}) != {}",
+    ]);
+    let answers = agreed(&format!(
+        "enum Side = A | B
+sequence Path = Side, max = 2
+data Pt = {{ x: Int, side: Side }}
+model Walk {{
+  scope Int = 0..40
+  var n: one Nat
+  var path: one Path
+  var point: one Pt
+  var seen: set Side
+  var cost: Side -> one Int
+  var best: Side -> lone Pt
+  init {{ n = 0, path = Path[], point = Pt {{ x: 0, side: B }}, seen = {{}}, cost = Side -> 1, best = {{}} }}
+  behavior go(s: Side) {{
+    guard {{ n < 3 }}
+    update {{ n = n + 1, path = Path[s], point = Pt {{ x: n, side: s }}, seen = seen + s, cost[s] = n, best[s] = point }}
+  }}
+  transition Paid on go {{ map(t: Side | t.cost + 1) = after(map(t: Side | t.cost + 1)) }}
+  transition Kept on go {{ map(t: seen | t.best) in after(map(t: seen | t.best)) }}
+  {claims}
+}}"
+    ));
+    assert_eq!(outcome(&answers, "Claim0"), Outcome::Holds);
+    assert_eq!(outcome(&answers, "Claim2"), Outcome::Holds);
+    assert_eq!(outcome(&answers, "Claim9"), Outcome::Holds);
+}
+
+/// A stored relation needs an atom for each key.
+#[test]
+fn gathered_rows_are_not_stored() {
+    let model = parse(
+        "enum Level = A | B | C | D | F
+data Grade = { oral: Level, written: Level, term: Level }
+model School {
+  var bonus: Grade -> lone Level
+  init { bonus = {} }
+  behavior mark(x: Level) { update { bonus = map(g: {Grade { oral: x, written: A, term: A }} | g.oral) } }
+  reachable Best { some bonus }
+}",
+    );
+    let refusal = rprob::analyze_safety(&model, STATES).err();
+    let refusal = refusal.expect("a refusal").to_string();
+    assert!(
+        refusal.contains("a relation from Grade needs an atom for each of the 125 values of Grade"),
+        "{refusal}"
+    );
+}
