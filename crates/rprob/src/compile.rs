@@ -23,6 +23,7 @@ mod gathered;
 mod graphs;
 mod loops;
 mod numbered;
+mod reach;
 mod rows;
 mod sets;
 
@@ -2112,7 +2113,13 @@ impl<'m> Compiler<'m> {
                 values
                     .iter()
                     .zip(&spec.fields)
-                    .map(|(value, (_, ty))| self.indexed_field(ty, value, bound, after, write))
+                    .map(|(value, field)| {
+                        let term = self.indexed_field(&field.1, value, bound, after, write);
+                        term.map_err(|error| {
+                            let outside = self.outside_field(name, field, value, bound);
+                            outside.filter(|_| !write).unwrap_or(error)
+                        })
+                    })
                     .collect::<Result<Vec<_>, _>>()?
             }
             Expr::Sequence(name, values) if name == sort => {
@@ -2150,6 +2157,9 @@ impl<'m> Compiler<'m> {
         }
         if write {
             return self.field_write(sort, expr, bound, after);
+        }
+        if let Some(atom) = self.atom_in_field(sort, expr, bound, after)? {
+            return Ok(atom);
         }
         let (_, term, support) = self.lower_term(expr, bound, after)?;
         let mask = self.sort(sort)?.iter().fold(0, |mask, &bit| mask | bit);
@@ -2401,9 +2411,10 @@ impl<'m> Compiler<'m> {
             if self.indexed.contains_key(held.sort) {
                 return Err(indexed_expression());
             }
-            let atoms = match self.model.is_integer_sort(held.sort) && !held.stays {
-                true => self.integer_atoms()?,
-                false => self.raw_sort(held.sort)?.to_vec(),
+            let atoms = if self.model.is_integer_sort(held.sort) {
+                self.integers_in(held.reach, self.integer_atoms()?)
+            } else {
+                self.raw_sort(held.sort)?.to_vec()
             };
             let support = atoms.iter().fold(0, |mask, atom| mask | atom);
             let term = self.held_term(expr, bound, after, false)?;
@@ -2470,24 +2481,28 @@ impl<'m> Compiler<'m> {
                 ))
             }
             Expr::Select(name, sort, domain, predicate) => {
-                self.enumerable_domain(name, sort, domain.as_deref())?;
-                let mut nested = bound.clone();
-                let mut support = 0;
-                let choices = self
-                    .sort(sort)?
-                    .iter()
-                    .map(|&atom| {
+                let domain = domain.as_deref();
+                self.enumerable_domain(name, sort, domain)?;
+                let atoms = self.atoms(sort, domain, bound)?;
+                let support = atoms.iter().fold(0, |mask, atom| mask | atom);
+                let unrolled = || {
+                    let mut nested = bound.clone();
+                    let choices = (atoms.iter()).map(|&atom| {
                         nested.insert(name.clone(), Binding::atom(atom, sort));
-                        support |= atom;
                         let chosen = self.predicate(predicate, &nested, after)?;
-                        let chosen = match self.member(name, domain.as_deref(), &nested, after)? {
+                        let chosen = match self.member(name, domain, &nested, after)? {
                             Some(member) => Predicate::all(vec![member, chosen]),
                             None => chosen,
                         };
                         Ok((atom, chosen))
-                    })
-                    .collect::<Result<_, Unsupported>>()?;
-                Ok((Width::Unary, Term::Select(choices), support))
+                    });
+                    Ok(Term::Select(choices.collect::<Result<_, _>>()?))
+                };
+                let term = self.or_visiting(name, unrolled, || {
+                    let chosen = self.chosen((name, sort), domain, predicate, bound, after)?;
+                    Ok(Term::Values(Box::new(chosen)))
+                })?;
+                Ok((Width::Unary, term, support))
             }
             // Unrolled over the sort's atoms (#318): each atom in the domain
             // adds its rows `k -> e`, any other atom adds none.
@@ -2505,7 +2520,7 @@ impl<'m> Compiler<'m> {
                 );
                 let mut nested = bound.clone();
                 let mut rows = (Width::Empty, Term::Const(0), 0);
-                for &atom in self.sort(sort)? {
+                for atom in self.atoms(sort, Some(domain), bound)? {
                     nested.insert(name.clone(), Binding::atom(atom, sort));
                     let (width, term, support) = self.lower_term(&row, &nested, after)?;
                     let term = match (rows.1, term) {
@@ -3132,6 +3147,11 @@ impl<'m> Compiler<'m> {
         for (index, (expr, (field, sort))) in fields.iter().zip(&spec.fields).enumerate() {
             let term = if write {
                 self.field_write(sort, expr, bound, after)?
+            } else if let Some(atom) = self.atom_in_field(sort, expr, bound, after)? {
+                atom
+            } else if let Some(outside) = self.outside_field(name, &spec.fields[index], expr, bound)
+            {
+                return Err(outside);
             } else if self.computed_value(expr)
                 || !matches!(expr, Expr::Literal(_)) && self.lacks_atom(expr, bound)
             {
@@ -3512,6 +3532,9 @@ impl<'m> Compiler<'m> {
         let Some((low, high)) = self.model.range_bounds(sort) else {
             return false;
         };
+        if let Some(held) = self.held(item) {
+            return !held.reach.is_within(low..high + 1);
+        }
         let known = matches!(item, Expr::Literal(_))
             || (self.value_sort(item)).is_some_and(|own| own != sort);
         known
@@ -3846,34 +3869,41 @@ impl<'m> Compiler<'m> {
                 Box::new(self.scalar(yes, bound, after)?),
                 Box::new(self.scalar(no, bound, after)?),
             ),
-            Expr::Sum(name, sort, domain, body) if self.is_visited(name, sort, Some(domain)) => {
-                let values = self.visited(sort, Some(domain), bound, after)?;
-                let number = self.visiting((name, sort), Some(domain), bound, |bound| {
-                    self.scalar(body, bound, after)
-                })?;
-                Number::Sum(Box::new((values, number)))
-            }
-            // Unrolled over the sort's atoms (plan 0166): an atom in the
-            // domain adds the body's value, any other atom adds 0.
             Expr::Sum(name, sort, domain, body) => {
-                self.enumerable_domain(name, sort, Some(domain))?;
-                let member = Formula::Compare(
-                    Compare::In,
-                    Expr::Name(name.clone()),
-                    domain.as_ref().clone(),
-                );
-                let mut nested = bound.clone();
-                let mut total = Number::Literal(0);
-                for atom in self.elements(sort, Some(domain))? {
-                    nested.insert(name.clone(), atom);
-                    let term = Number::If(
-                        Box::new(self.predicate(&member, &nested, after)?),
-                        Box::new(self.scalar(body, &nested, after)?),
-                        Box::new(Number::Literal(0)),
+                let visited = || {
+                    let values = self.visited(sort, Some(domain), bound, after)?;
+                    let number = self.visiting((name, sort), Some(domain), bound, |bound| {
+                        self.scalar(body, bound, after)
+                    })?;
+                    Ok(Number::Sum(Box::new((values, number))))
+                };
+                // Unrolled over the sort's atoms (plan 0166): an atom in the
+                // domain adds the body's value, any other atom adds 0.
+                let unrolled = || {
+                    self.enumerable_domain(name, sort, Some(domain))?;
+                    let member = Formula::Compare(
+                        Compare::In,
+                        Expr::Name(name.clone()),
+                        domain.as_ref().clone(),
                     );
-                    total = Number::Arithmetic(Arith::Add, Box::new(total), Box::new(term));
+                    let mut nested = bound.clone();
+                    let mut total = Number::Literal(0);
+                    for atom in self.elements(sort, Some(domain), bound)? {
+                        nested.insert(name.clone(), atom);
+                        let term = Number::If(
+                            Box::new(self.predicate(&member, &nested, after)?),
+                            Box::new(self.scalar(body, &nested, after)?),
+                            Box::new(Number::Literal(0)),
+                        );
+                        total = Number::Arithmetic(Arith::Add, Box::new(total), Box::new(term));
+                    }
+                    Ok(total)
+                };
+                if self.is_visited(name, sort, Some(domain)) {
+                    visited()?
+                } else {
+                    self.or_visiting(name, unrolled, visited)?
                 }
-                total
             }
             Expr::Name(name) if let Some(integers) = self.integers => {
                 if let Some(Binding::Constant { atom: bit, .. }) = bound.get(name)
@@ -4225,29 +4255,27 @@ impl<'m> Compiler<'m> {
                 Box::new(self.predicate(left, bound, after)?),
                 Box::new(self.predicate(right, bound, after)?),
             ),
-            Formula::Quantified(kind, name, sort, domain, body)
-                if self.is_visited(name, sort, domain.as_deref()) =>
-            {
-                let domain = domain.as_deref();
-                let values = self.visited(sort, domain, bound, after)?;
-                let test = self.visiting((name, sort), domain, bound, |bound| {
-                    self.predicate(body, bound, after)
-                })?;
-                Predicate::Visited(*kind, Box::new((values, test)))
-            }
             Formula::Quantified(kind, name, sort, domain, body) => {
-                self.enumerable_domain(name, sort, domain.as_deref())?;
-                let mut nested = bound.clone();
-                let parts: Vec<_> = self
-                    .elements(sort, domain.as_deref())?
-                    .into_iter()
-                    .map(|atom| {
-                        nested.insert(name.clone(), atom);
-                        let body = self.predicate(body, &nested, after)?;
-                        // Unrolled over the sort (#242): an atom outside the
-                        // domain satisfies `all` and fails `some`.
-                        Ok(
-                            match self.member(name, domain.as_deref(), &nested, after)? {
+                let domain = domain.as_deref();
+                let visited = |domain: Option<&Expr>| {
+                    let values = self.visited(sort, domain, bound, after)?;
+                    let test = self.visiting((name, sort), domain, bound, |bound| {
+                        self.predicate(body, bound, after)
+                    })?;
+                    Ok(Predicate::Visited(*kind, Box::new((values, test))))
+                };
+                let unrolled = || {
+                    self.enumerable_domain(name, sort, domain)?;
+                    let mut nested = bound.clone();
+                    let parts: Vec<_> = self
+                        .elements(sort, domain, bound)?
+                        .into_iter()
+                        .map(|atom| {
+                            nested.insert(name.clone(), atom);
+                            let body = self.predicate(body, &nested, after)?;
+                            // Unrolled over the sort (#242): an atom outside the
+                            // domain satisfies `all` and fails `some`.
+                            Ok(match self.member(name, domain, &nested, after)? {
                                 None => body,
                                 Some(member) => match kind {
                                     Quantifier::All => {
@@ -4255,13 +4283,20 @@ impl<'m> Compiler<'m> {
                                     }
                                     Quantifier::Some => Predicate::all(vec![member, body]),
                                 },
-                            },
-                        )
+                            })
+                        })
+                        .collect::<Result<_, Unsupported>>()?;
+                    Ok(match kind {
+                        Quantifier::All => Predicate::all(parts),
+                        Quantifier::Some => Predicate::Any(parts),
                     })
-                    .collect::<Result<_, Unsupported>>()?;
-                match kind {
-                    Quantifier::All => Predicate::all(parts),
-                    Quantifier::Some => Predicate::Any(parts),
+                };
+                if self.is_visited(name, sort, domain) {
+                    visited(domain)?
+                } else {
+                    let whole = Expr::Name(sort.clone());
+                    let every = domain.unwrap_or(&whole);
+                    self.or_visiting(name, unrolled, || visited(Some(every)))?
                 }
             }
             Formula::HasTag(value, tag) => {
@@ -4827,7 +4862,7 @@ impl<'m> Compiler<'m> {
     ) -> Result<(), Unsupported> {
         self.spend()?;
         if let Some(((param, sort), remaining)) = args.split_first() {
-            for atom in self.elements(sort, None)? {
+            for atom in self.elements(sort, None, bound)? {
                 bound.insert(param.clone(), atom);
                 self.instances(action, remaining, bound, instances, transitions)?;
             }
@@ -4958,7 +4993,7 @@ impl<'m> Compiler<'m> {
     ) -> Result<(), Unsupported> {
         self.spend()?;
         if let Some(((param, sort), remaining)) = params.split_first() {
-            for atom in self.elements(sort, None)? {
+            for atom in self.elements(sort, None, bound)? {
                 bound.insert(param.clone(), atom);
                 self.temporal_instances(question, remaining, bound, instances)?;
             }

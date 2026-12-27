@@ -482,10 +482,10 @@ impl<'m> Compiler<'m> {
         };
         match rows {
             Expr::At(_, inner) | Expr::Binary(SetOp::WithoutKeys, inner, _) => scattered(inner),
-            Expr::Map(name, sort, _, value) => {
+            Expr::Map(name, sort, keys, value) => {
                 let mut nested = bound.clone();
-                let atoms = self.sort(sort).unwrap_or_default();
-                !atoms.iter().all(|&atom| {
+                let atoms = self.atoms(sort, Some(keys), bound).unwrap_or_default();
+                !atoms.into_iter().all(|atom| {
                     nested.insert(name.clone(), Binding::atom(atom, sort));
                     atom & !layout.all_keys() == 0 && has_digit(value, &nested)
                 })
@@ -690,7 +690,7 @@ impl<'m> Compiler<'m> {
                 let every = matches!(domain.as_ref(), Expr::Name(whole) if whole == sort);
                 let mut nested = bound.clone();
                 let mut rows = Term::Const(0);
-                for &atom in self.sort(sort)? {
+                for atom in self.atoms(sort, Some(domain), bound)? {
                     if atom & !layout.all_keys() != 0 {
                         if !write {
                             return Err(key_outside(relation));

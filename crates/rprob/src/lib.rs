@@ -34,6 +34,9 @@ pub struct Unsupported {
     reason: String,
     /// Whether the model needs more atoms or pairs than a word has bits.
     lacks_bits: bool,
+    /// The variable of a binder that may be outside the sort of a field, which
+    /// can be read where the binder visits the values of its domain.
+    leaves_field: Option<String>,
 }
 
 impl Unsupported {
@@ -41,13 +44,14 @@ impl Unsupported {
         Self {
             reason: reason.into(),
             lacks_bits: false,
+            leaves_field: None,
         }
     }
 
     fn lacking_bits(reason: impl Into<String>) -> Self {
         Self {
-            reason: reason.into(),
             lacks_bits: true,
+            ..Self::new(reason)
         }
     }
 

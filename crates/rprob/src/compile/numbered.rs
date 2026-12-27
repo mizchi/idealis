@@ -228,29 +228,40 @@ impl<'m> Compiler<'m> {
             .collect())
     }
 
-    /// What a variable of a sort is bound to, one by one. The integers that
-    /// a range as its domain never holds are left out.
+    /// What a variable of a sort is bound to, one by one. The integers that its
+    /// domain never holds are left out: its body need not be readable for them.
     pub(super) fn elements(
         &self,
         sort: &str,
         domain: Option<&Expr>,
+        bound: &Bindings,
     ) -> Result<Vec<Binding>, Unsupported> {
         let Some(integers) = self.numbers(sort) else {
-            return Ok(self
-                .sort(sort)?
-                .iter()
-                .map(|&atom| Binding::atom(atom, sort))
+            let atoms = self.atoms(sort, domain, bound)?;
+            return Ok((atoms.into_iter())
+                .map(|atom| Binding::atom(atom, sort))
                 .collect());
         };
-        let within = domain
-            .and_then(range_operand)
-            .and_then(|(_, low, high)| self.range_ends(low, high))
-            .unwrap_or((i128::MIN, i128::MAX));
+        let reach = self.reach_of(sort, domain, bound);
         Ok(integers
             .values()
-            .filter(|&value| (within.0..=within.1).contains(&i128::from(value)))
+            .filter(|&value| reach.holds(value))
             .map(Binding::Integer)
             .collect())
+    }
+
+    /// `elements` of a sort of atoms.
+    pub(super) fn atoms(
+        &self,
+        sort: &str,
+        domain: Option<&Expr>,
+        bound: &Bindings,
+    ) -> Result<Vec<u64>, Unsupported> {
+        let atoms = self.sort(sort)?.to_vec();
+        if !self.model.is_integer_sort(sort) {
+            return Ok(atoms);
+        }
+        Ok(self.integers_in(self.reach_of(sort, domain, bound), atoms))
     }
 
     /// What a variable of a sort may be bound to, where only its sort counts.
@@ -524,7 +535,7 @@ impl<'m> Compiler<'m> {
     }
 
     /// An integer that the form of an expression fixes.
-    fn fixed_number(&self, expr: &Expr, bound: &Bindings) -> Option<i64> {
+    pub(super) fn fixed_number(&self, expr: &Expr, bound: &Bindings) -> Option<i64> {
         match expr {
             Expr::Literal(value) => Some(*value),
             Expr::Name(name) => match bound.get(name)? {
@@ -604,7 +615,10 @@ impl<'m> Compiler<'m> {
                 return Ok(term);
             }
             let values = own.values();
-            if integers.covers(values.start, values.end - 1) {
+            let reach = self.held(expr).map(|held| held.reach);
+            if integers.covers(values.start, values.end - 1)
+                || reach.is_some_and(|reach| reach.is_within(integers.values()))
+            {
                 return Ok(Term::Recode(Box::new(term), own, integers));
             }
         }
@@ -651,6 +665,28 @@ impl<'m> Compiler<'m> {
             Term::KeyIntegers(Box::new(keys), own, write),
             support,
         ))
+    }
+
+    /// The atom of a number that a field of a range sort surely has.
+    pub(super) fn atom_in_field(
+        &self,
+        sort: &str,
+        expr: &Expr,
+        bound: &Bindings,
+        after: bool,
+    ) -> Result<Option<Term>, Unsupported> {
+        let Some((low, high)) = self.model.range_bounds(sort) else {
+            return Ok(None);
+        };
+        let stays = self.is_number(expr, bound)
+            && !self.indexed.contains_key(sort)
+            && self.exactly_one(expr, bound)
+            && self.reach(expr, bound).is_within(low..high + 1);
+        if !stays {
+            return Ok(None);
+        }
+        let (_, atom, _) = self.lower_keys(expr, bound, after, false)?;
+        Ok(Some(atom))
     }
 
     /// `rows.integers`: the keys of the rows that hold one of them.
@@ -785,23 +821,30 @@ impl<'m> Compiler<'m> {
                 let chosen = self.selected((name, sort), domain, condition, bound, after)?;
                 Set::Values(Box::new(chosen), numbers.unwrap_or(own))
             }
-            Expr::Select(name, sort, domain, condition) if numbers.is_some() => {
-                self.enumerable_domain(name, sort, domain.as_deref())?;
-                let mut nested = bound.clone();
-                let mut choices = Vec::new();
-                for element in self.elements(sort, domain.as_deref())? {
-                    let Binding::Integer(value) = element else {
-                        unreachable!("an element of a sort of numbers");
-                    };
-                    nested.insert(name.clone(), element);
-                    let member = self.member(name, domain.as_deref(), &nested, after)?;
-                    let condition = self.predicate(condition, &nested, after)?;
-                    let chosen = all(member.into_iter().chain([condition]).collect());
-                    if !matches!(chosen, Predicate::Constant(false)) {
-                        choices.push((value, chosen));
+            Expr::Select(name, sort, domain, condition) if let Some(numbers) = numbers => {
+                let domain = domain.as_deref();
+                let unrolled = || {
+                    self.enumerable_domain(name, sort, domain)?;
+                    let mut nested = bound.clone();
+                    let mut choices = Vec::new();
+                    for element in self.elements(sort, domain, bound)? {
+                        let Binding::Integer(value) = element else {
+                            unreachable!("an element of a sort of numbers");
+                        };
+                        nested.insert(name.clone(), element);
+                        let member = self.member(name, domain, &nested, after)?;
+                        let condition = self.predicate(condition, &nested, after)?;
+                        let chosen = all(member.into_iter().chain([condition]).collect());
+                        if !matches!(chosen, Predicate::Constant(false)) {
+                            choices.push((value, chosen));
+                        }
                     }
-                }
-                Set::Select(choices)
+                    Ok(Set::Select(choices))
+                };
+                self.or_visiting(name, unrolled, || {
+                    let chosen = self.chosen((name, sort), domain, condition, bound, after)?;
+                    Ok(Set::Values(Box::new(chosen), numbers))
+                })?
             }
             // The integers of other rows have atoms.
             Expr::Binary(SetOp::Join, keys, rows)

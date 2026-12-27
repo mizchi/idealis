@@ -1,5 +1,6 @@
 //! Folds that are computed one step after another (#460), and the names
 //! that they bind.
+use super::reach::Reach;
 use super::*;
 use idealis_syntax::{Fold, Holding};
 
@@ -12,8 +13,8 @@ pub(super) struct Held<'m> {
     /// Whether the value, or a part of it, may have no code, because an
     /// integer or the length of a sequence in it may leave its sort.
     pub(super) open: bool,
-    /// Whether it is surely a value of its sort.
-    pub(super) stays: bool,
+    /// The integers that it may be, where it is one.
+    pub(super) reach: Reach,
     /// At most how long it is, where it is a sequence. One that is longer
     /// than its sort allows has no code either.
     pub(super) length: usize,
@@ -106,7 +107,7 @@ impl<'m> Compiler<'m> {
         Held {
             sort,
             open,
-            stays: within(sort),
+            reach: Reach::of(holding.integers),
             length: usize::try_from(holding.length).unwrap_or(usize::MAX),
         }
     }
@@ -206,7 +207,7 @@ impl<'m> Compiler<'m> {
     /// its sort allows, which has no code (#463).
     pub(super) fn may_be_too_long(&self, name: &str, sort: &str, domain: &Expr) -> bool {
         self.lengthens(domain)
-            && (self.inside((name, sort), Some(domain)))
+            && (self.inside((name, sort), Some(domain), &Bindings::new()))
                 .is_none_or(|(held, _)| held.open || self.is_long(held))
     }
 
@@ -245,10 +246,15 @@ impl<'m> Compiler<'m> {
         &self,
         (name, sort): (&str, &str),
         domain: Option<&Expr>,
+        bound: &Bindings,
     ) -> Option<(Held<'m>, Steps)> {
         let inside = (self.steps.borrow()).binder(self.model, (name, sort), domain)?;
         let mut held = self.holding(self.declared_sort(sort)?, inside.name(name)?);
-        held.stays |= domain.is_none_or(|set| matches!(set, Expr::Name(whole) if whole == sort));
+        let reach = self.reach_of(sort, domain, bound);
+        held.reach = match domain {
+            Some(_) => held.reach.and(reach),
+            None => reach,
+        };
         Some((held, inside))
     }
 
@@ -291,6 +297,20 @@ impl<'m> Compiler<'m> {
         ))))
     }
 
+    /// `selected` where the sort of the variable may be the domain.
+    pub(super) fn chosen(
+        &self,
+        element: (&str, &str),
+        domain: Option<&Expr>,
+        condition: &Formula,
+        bound: &Bindings,
+        after: bool,
+    ) -> Result<value_sets::Expression, Unsupported> {
+        let whole = Expr::Name(element.1.to_owned());
+        let domain = domain.unwrap_or(&whole);
+        self.selected(element, Some(domain), condition, bound, after)
+    }
+
     /// Reads the body of a binder that visits the values of its domain. The
     /// values of a whole sort count as if it were unrolled over them (#466).
     pub(super) fn visiting<T>(
@@ -300,7 +320,7 @@ impl<'m> Compiler<'m> {
         bound: &Bindings,
         read: impl FnOnce(&Bindings) -> Result<T, Unsupported>,
     ) -> Result<T, Unsupported> {
-        let (held, inside) = (self.inside((name, sort), domain))
+        let (held, inside) = (self.inside((name, sort), domain, bound))
             .ok_or_else(|| Unsupported::new(format!("the domain of {name} is not bounded")))?;
         let value = Local {
             name: name.to_owned(),

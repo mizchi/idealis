@@ -220,7 +220,7 @@ impl Compiler<'_> {
                 let every = matches!(domain.as_ref(), Expr::Name(whole) if whole == sort);
                 let mut nested = bound.clone();
                 let (mut rows, mut support) = (Vec::new(), Graph::empty());
-                for &atom in self.sort(sort)? {
+                for atom in self.atoms(sort, Some(domain), bound)? {
                     nested.insert(name.clone(), Binding::atom(atom, sort));
                     let (mut values, may) = values(body, &nested)?;
                     if !every
