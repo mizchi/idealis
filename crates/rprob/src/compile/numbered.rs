@@ -152,7 +152,7 @@ impl<'m> Compiler<'m> {
             return Ok(());
         };
         if let Some(what) = stored_integers(model) {
-            return Err(Unsupported::new(format!(
+            return Err(Unsupported::lacking_bits(format!(
                 "{what} needs an atom for each integer of scope Int = {low}..{high}, \
                  more than the 64 atoms or pairs of atoms that rprob has"
             )));
@@ -529,6 +529,17 @@ impl<'m> Compiler<'m> {
         }
     }
 
+    /// Whether what a field is given is one value where the field is read. `max`
+    /// and `min` of an empty set are none, but the type checker requires that
+    /// the set is known to hold an integer there.
+    pub(super) fn one_in_field(&self, expr: &Expr, bound: &Bindings) -> bool {
+        match expr {
+            Expr::Extremum(..) => true,
+            Expr::If(_, yes, no) => self.one_in_field(yes, bound) && self.one_in_field(no, bound),
+            _ => self.exactly_one(expr, bound),
+        }
+    }
+
     /// Whether the form of a value shows that a sort of atoms has it.
     fn is_in(&self, value: &Expr, sort: &str, bound: &Bindings) -> bool {
         let atom = match value {
@@ -649,7 +660,7 @@ impl<'m> Compiler<'m> {
             let (_, term) = self.term(expr, bound, after)?;
             return Ok(Term::Recode(Box::new(term), own, integers));
         }
-        if self.exactly_one(expr, bound) && self.reach(expr, bound).is_within(integers.values()) {
+        if self.one_in_field(expr, bound) && self.reach(expr, bound).is_within(integers.values()) {
             let operand = Box::new(self.numbered_operand(expr, bound, after)?);
             let value = value_sets::Expression::Integers(operand, integers);
             return Ok(Term::OnlyValue(Box::new(value)));
@@ -693,7 +704,7 @@ impl<'m> Compiler<'m> {
         };
         let stays = self.is_number(expr, bound)
             && !self.indexed.contains_key(sort)
-            && self.exactly_one(expr, bound)
+            && self.one_in_field(expr, bound)
             && self.reach(expr, bound).is_within(low..high + 1);
         if !stays {
             return Ok(None);

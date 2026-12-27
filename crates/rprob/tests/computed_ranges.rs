@@ -1,7 +1,7 @@
 //! Ranges with computed ends as sets and as the domain of a binder (#496),
 //! next to the reference evaluator's answers.
 mod support;
-use support::{STATES, agreed, invariants, parse};
+use support::{agreed, invariants};
 
 /// Ranges that stay in `0..6`, as the sorts of what they read show.
 const INSIDE: [&str; 9] = [
@@ -171,8 +171,7 @@ fn no_integer_of_a_domain_is_left_out() {
         "{at}.map(k: {at} | max({5} + (95..96)))",
         "{fold(k: 1..2, n = 95 | max({n} + (n..n + 1)))}",
     ];
-    for (scope, answered) in [("0..6", 8), ("0..90", domains.len())] {
-        let mut read = 0;
+    for scope in ["0..6", "0..90"] {
         for domain in domains {
             let claims = [
                 format!("all t: {domain} | t < 8"),
@@ -181,13 +180,8 @@ fn no_integer_of_a_domain_is_left_out() {
                 format!("#select(t: {domain} | t > 7 or t < 0) = 0"),
             ];
             let claims: Vec<_> = claims.iter().map(String::as_str).collect();
-            let model = walk(scope, &invariants(&claims));
-            if rprob::analyze_safety(&parse(&model), STATES).is_ok() {
-                agreed(&model);
-                read += 1;
-            }
+            agreed(&walk(scope, &invariants(&claims)));
         }
-        assert_eq!(read, answered, "of the domains in {scope}");
     }
 }
 
@@ -241,21 +235,4 @@ fn a_stored_range_may_leave_the_scope() {
 }}"
         ));
     }
-}
-
-/// The greatest of integers that may leave the scope is still refused.
-#[test]
-fn a_refusal_names_the_set() {
-    let model = walk(
-        "0..6",
-        "invariant Most { max((size..size + 1) + {size}) > size }",
-    );
-    let error = rprob::analyze_safety(&parse(&model), STATES)
-        .err()
-        .expect("a refusal")
-        .to_string();
-    assert!(
-        error.contains("the set of max or min may hold integers outside the integer scope"),
-        "{error}"
-    );
 }

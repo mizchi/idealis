@@ -37,11 +37,6 @@ const REFUSALS: &[(&str, &str, &str)] = &[
         "choose from a set not shown nonempty",
     ),
     ("rprob", "size", "atoms in the universe"),
-    (
-        "rprob",
-        "extremum",
-        "the set of max or min may hold integers outside the integer scope",
-    ),
     ("sat", "sequences", "sequences and payload variants"),
     ("sat", "records", "records: no Alloy lowering"),
     ("sat", "temporal", "compiles only until and unless temporal"),

@@ -356,7 +356,7 @@ fn a_whole_relation_to_numbers_is_refused_with_another_way() {
         assert_eq!(
             refused.map(|error| error.to_string()),
             Some(format!(
-                "the values of {name} are numbered, so a relation joined with {name} is read \
+                "Claim: the values of {name} are numbered, so a relation joined with {name} is read \
                  only from some keys: x.r.{name} instead of r.{name}"
             )),
             "{claim}"

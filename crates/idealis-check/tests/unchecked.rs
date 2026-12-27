@@ -484,7 +484,7 @@ const PAYLOAD: &str = "model M {
   init { no items, n = 0 }
   behavior bump() { guard { n < 2 } update { n = n + 1 } }
   invariant A { no items }
-  unchecked invariant B { Imp(n + 1) in items }
+  unchecked invariant B { choose(k: 0..(n - 1)) >= 0 }
   scope Int = 0..2
 }\n";
 

@@ -412,13 +412,7 @@ fn two_rows_with_the_keys_of_a_range_sort_replace_both() {
         ] {
             let source = slots(relation, behaviors);
             let path = write("range", &format!("{name}-{relation}.ideal"), &source);
-            // `rprob` does not take a computed key.
-            let found = answers(&path, "all");
-            let answered: Vec<_> = (expected.iter())
-                .filter(|answer| name != "computed" || !answer.contains(" rprob "))
-                .cloned()
-                .collect();
-            assert_eq!(found, answered, "{name} {relation}");
+            assert_eq!(answers(&path, "all"), expected, "{name} {relation}");
         }
     }
 }

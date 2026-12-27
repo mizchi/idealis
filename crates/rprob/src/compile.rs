@@ -3161,7 +3161,13 @@ impl<'m> Compiler<'m> {
             } else {
                 let (_, term, support) = self.lower_term(expr, bound, after)?;
                 let domain = layout.fields[index].iter().fold(0, |mask, bit| mask | bit);
-                if support == 0 || support & !domain != 0 {
+                let within = || {
+                    self.model.range_bounds(sort).is_some_and(|(low, high)| {
+                        self.one_in_field(expr, bound)
+                            && self.reach(expr, bound).is_within(low..high + 1)
+                    })
+                };
+                if support == 0 || support & !domain != 0 && !within() {
                     return Err(Unsupported::new(format!(
                         "cannot prove {name}.{field} stays in range outside a record assignment"
                     )));
@@ -3537,6 +3543,16 @@ impl<'m> Compiler<'m> {
         };
         if let Some(held) = self.held(item) {
             return !held.reach.is_within(low..high + 1);
+        }
+        match item {
+            // As in `leaves_sort`, the names bound around it are not looked up.
+            Expr::Extremum(..) | Expr::Choose(..) => {
+                return !(self.reach(item, &Bindings::new())).is_within(low..high + 1);
+            }
+            Expr::If(_, yes, no) => {
+                return self.leaves_range(sort, yes) || self.leaves_range(sort, no);
+            }
+            _ => {}
         }
         let known = matches!(item, Expr::Literal(_))
             || (self.value_sort(item)).is_some_and(|own| own != sort);
@@ -3924,6 +3940,22 @@ impl<'m> Compiler<'m> {
             Expr::Extremum(extremum, set) if let Some(items) = self.one_integers(set) => {
                 return self.scalar(&Self::extremum_choice(*extremum, items), bound, after);
             }
+            Expr::Extremum(extremum, set)
+                if let Some(integers) = self.integers
+                    && self.computed_integers(set) =>
+            {
+                Number::Extreme(
+                    *extremum,
+                    self.integer_operand(set, bound, after)?,
+                    integers,
+                )
+            }
+            Expr::Choose(_, false, _) => return Err(Unsupported::new(CHOOSE_MAY_BE_EMPTY)),
+            Expr::Choose(_, true, set) if let Some(integers) = self.integers => Number::Extreme(
+                Extremum::Min,
+                self.integer_operand(set, bound, after)?,
+                integers,
+            ),
             Expr::Index(..) | Expr::Field(..) | Expr::Payload(..)
                 if let Some(integers) = self.integers
                     && self.computed_integers(expr) =>
@@ -4014,8 +4046,13 @@ impl<'m> Compiler<'m> {
                     Box::new(self.scalar(low, bound, after)?),
                     Box::new(self.scalar(high, bound, after)?),
                 ),
-                // Where it is refused, the reason is that of `min`.
-                Expr::Choose(..) => IntegerOperand::Bits(self.term(expr, bound, after)?.1),
+                Expr::Extremum(extremum, set) if self.one_integers(set).is_none() => {
+                    IntegerOperand::Extreme(*extremum, self.integer_operand(set, bound, after)?)
+                }
+                Expr::Choose(_, false, _) => return Err(Unsupported::new(CHOOSE_MAY_BE_EMPTY)),
+                Expr::Choose(_, true, set) => {
+                    IntegerOperand::Extreme(Extremum::Min, self.integer_operand(set, bound, after)?)
+                }
                 _ => IntegerOperand::Scalar(self.scalar(expr, bound, after)?),
             }
         } else {
@@ -5256,8 +5293,11 @@ fn lower_impl<'a, const TRACE: bool>(
             storage,
         )
     };
+    // Another form may read an expression that the bits do not, not only a model
+    // that they lack atoms for (#456). Where each refuses, the reason is that of
+    // the bits, unless they only lack atoms.
     let mut refusal = match lower(Storage::default()) {
-        Err(crowded) if initial_budget == InitialBudget::Narrowed && crowded.lacks_bits => crowded,
+        Err(refusal) if initial_budget == InitialBudget::Narrowed => refusal,
         lowered => return lowered,
     };
     let has_sets = model.relations.iter().any(|relation| {
@@ -5290,7 +5330,8 @@ fn lower_impl<'a, const TRACE: bool>(
 }
 
 /// How a model is stored when the bits of a word do not have an atom for each
-/// integer, or for each pair. The least of it that is enough is used.
+/// integer, or for each pair, or do not read an expression. The least of it
+/// that is enough is used.
 #[derive(Clone, Copy, Default)]
 struct Storage {
     numbered: bool,
@@ -5397,6 +5438,7 @@ fn lower_with<'a, const TRACE: bool>(
             )));
         }
         let mut instances = Vec::new();
+        let refused = |error: Unsupported| error.in_part(&action.name);
         let transitions: Vec<_> = model
             .transitions
             .iter()
@@ -5409,17 +5451,20 @@ fn lower_with<'a, const TRACE: bool>(
                 name: action.name.clone(),
                 toggle: None,
                 instances,
-                parameterized: Some(compiler.parameterized_action(action, &transitions)?),
+                parameterized: Some(
+                    (compiler.parameterized_action(action, &transitions)).map_err(refused)?,
+                ),
             });
             continue;
         }
-        compiler.instances(
+        (compiler.instances(
             action,
             &action.params,
             &mut scope,
             &mut instances,
             &transitions,
-        )?;
+        ))
+        .map_err(refused)?;
         if let [domain] = state.as_slice()
             && domain.mult == Mult::Set
         {
@@ -5437,15 +5482,16 @@ fn lower_with<'a, const TRACE: bool>(
     let mut checks = Vec::new();
     let mut goal = None;
     for check in &model.checks {
+        let refused = |error: Unsupported| error.in_part(&check.name);
         if paths::is_always_reachable(check) {
-            goal = Some(compiler.goal(check)?);
+            goal = Some(compiler.goal(check).map_err(refused)?);
             continue;
         }
         checks.push(Check {
             name: check.name.clone(),
             expects_true: check.kind == idealis_syntax::CheckKind::Reachable,
             deadlock: check.kind == idealis_syntax::CheckKind::Deadlock,
-            predicate: compiler.predicate(&check.formula, &scope, false)?,
+            predicate: (compiler.predicate(&check.formula, &scope, false)).map_err(refused)?,
         });
     }
     let transitions = model
@@ -5459,9 +5505,10 @@ fn lower_with<'a, const TRACE: bool>(
         .enumerate()
         .filter(|(_, check)| check.actions.is_empty())
         .map(|(index, check)| {
+            let predicate = compiler.predicate(&check.formulas[0], &scope, false);
             Ok((
                 index,
-                compiler.predicate(&check.formulas[0], &scope, false)?,
+                predicate.map_err(|error| error.in_part(&check.name))?,
             ))
         })
         .collect::<Result<_, Unsupported>>()?;

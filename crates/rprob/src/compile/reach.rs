@@ -212,6 +212,8 @@ impl Compiler<'_> {
             _ if self.is_stored(set, bound) => {
                 (self.sort_of(set, bound)).map_or(Reach::ANY, |sort| self.reach_of_sort(sort))
             }
+            Expr::Elements(seq) | Expr::Index(seq, _) => self.reach_of_items(seq, bound),
+            Expr::Field(value, field) => self.reach_of_field(value, field, bound),
             _ => Reach::ANY,
         }
     }
@@ -245,6 +247,27 @@ impl Compiler<'_> {
             self.reach_of_integer(&end, bound).ends()
         };
         Some((ends(low)?.0, ends(high)?.1))
+    }
+
+    /// The integers in a sequence.
+    fn reach_of_items(&self, seq: &Expr, bound: &Bindings) -> Reach {
+        let reach = |seq: &Expr| self.reach_of_items(seq, bound);
+        match seq {
+            Expr::Sequence(_, items) => (items.iter())
+                .map(|item| self.reach(item, bound))
+                .fold(Reach::NONE, Reach::or),
+            Expr::Append(seq, item) => reach(seq).or(self.reach(item, bound)),
+            Expr::At(_, seq)
+            | Expr::Tail(seq)
+            | Expr::Take(seq, _)
+            | Expr::RemoveAt(seq, _)
+            | Expr::RemoveAll(seq, _) => reach(seq),
+            Expr::If(_, left, right) => reach(left).or(reach(right)),
+            _ if self.is_stored(seq, bound) => (self.sort_of(seq, bound))
+                .and_then(|sort| self.model.sequence(sort))
+                .map_or(Reach::ANY, |own| self.reach_of_sort(&own.element)),
+            _ => Reach::ANY,
+        }
     }
 
     /// The integers in a field of values.

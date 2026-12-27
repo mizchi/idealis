@@ -55,12 +55,18 @@ impl Unsupported {
         }
     }
 
-    /// The refusal with the name of the relation it is about.
-    fn of(self, relation: &str) -> Self {
+    /// The refusal with the name of what it is about.
+    fn of(self, name: &str) -> Self {
         Self {
-            reason: format!("{relation}: {}", self.reason),
+            reason: format!("{name}: {}", self.reason),
             ..self
         }
+    }
+
+    /// The refusal with the name of the behavior or the property that has the
+    /// expression. A lack of bits is one of the whole model.
+    fn in_part(self, name: &str) -> Self {
+        if self.lacks_bits { self } else { self.of(name) }
     }
 
     /// The more telling one of the refusals of two ways to store a model.

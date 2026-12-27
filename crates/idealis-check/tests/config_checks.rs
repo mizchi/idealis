@@ -791,7 +791,7 @@ const PAYLOAD: &str = "model M {
   init { no items, n = 0 }
   behavior bump() { guard { n < 2 } update { n = n + 1 } }
   invariant A { no items }
-  invariant B { max((0..(n + 1)) + {n}) > 0 }
+  invariant B { choose(k: 0..(n - 1)) >= 0 }
   scope Int = 0..2
   config c { checks { A } }
 }\n";
