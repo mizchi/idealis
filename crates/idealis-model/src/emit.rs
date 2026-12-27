@@ -3359,10 +3359,10 @@ impl Tla<'_> {
     /// one edge per atom, including a path from an atom back to itself
     /// along a cycle, so each level doubles the length of the paths it
     /// covers.
-    fn closure(&mut self, edges: &str, atoms: usize) -> String {
+    fn closure(&mut self, edges: &str, values: &GraphValues) -> String {
         let id = self.next();
         let mut definitions = format!("(LET rows{id}_0 == {edges}");
-        let doublings = atoms.max(1).next_power_of_two().trailing_zeros();
+        let doublings = values.most.max(1).next_power_of_two().trailing_zeros();
         for step in 1..=doublings {
             let level = format!("level{id}_{step}");
             let joined = compose(&level, &level, self.next());
@@ -3373,7 +3373,15 @@ impl Tla<'_> {
             );
             definitions.push_str(&format!("\n  rows{id}_{step} == {next}"));
         }
-        format!("{definitions}\n  IN rows{id}_{doublings})")
+        let last = format!("rows{id}_{doublings}");
+        let last = if values.sure {
+            last
+        } else {
+            let all = format!("all{id}");
+            let next = compose(&all, &all, self.next());
+            fixpoint(&last, &all, &next)
+        };
+        format!("{definitions}\n  IN {last})")
     }
 
     /// `fold(x: S, acc = init | e)` (#386), one step per element. Each step
@@ -3484,9 +3492,9 @@ impl Tla<'_> {
             Expr::Match(..) => unreachable!("match is removed by type checking"),
             Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
             Expr::Closure(edges) => {
-                let atoms = graph_atoms(self.model, edges, scope);
+                let values = graph_values(self.model, edges, scope);
                 let (edges, _) = self.expression(edges, scope);
-                (self.closure(&edges, atoms), Arity::Pair)
+                (self.closure(&edges, &values), Arity::Pair)
             }
             Expr::Keys(relation) => {
                 let (relation, _) = self.expression(relation, scope);
@@ -3497,16 +3505,16 @@ impl Tla<'_> {
                 )
             }
             Expr::ReachableFrom(roots, edges) => {
-                let atoms = graph_atoms(self.model, edges, scope);
+                let values = graph_values(self.model, edges, scope);
                 let (roots, _) = self.expression(roots, scope);
                 let (edges, _) = self.expression(edges, scope);
                 let id = self.next();
-                if atoms > LINEAR_LEVELS {
+                if values.most > LINEAR_LEVELS {
                     // Each level nests the evaluation of the one before it;
                     // rtlc refuses more than 256 nested evaluations, which
                     // about 80 levels reach. The closure needs one level
                     // per doubling of the path length instead.
-                    let paths = self.closure(&edges, atoms);
+                    let paths = self.closure(&edges, &values);
                     let reached = once(
                         &roots,
                         &format!("roots{id}"),
@@ -3520,24 +3528,32 @@ impl Tla<'_> {
                 }
                 let mut definitions =
                     format!("(LET roots{id}_0 == {roots}\n  edges{id} == {edges}");
-                // Each level adds at least one atom of the graph, until none
+                // The values that the edges of `edges{id}` from `from` lead to.
+                let led = |from: &str| {
+                    format!(
+                        "{{edge{id}[2] : edge{id} \\in {{pair{id} \\in edges{id} : pair{id}[1] \\in {from}}}}}"
+                    )
+                };
+                // Each level adds at least one value of the graph, until none
                 // is left to add.
-                let bound = atoms;
+                let bound = values.most;
                 for step in 1..=bound {
                     let level = format!("level{id}_{step}");
                     let next = once(
                         &format!("roots{id}_{}", step - 1),
                         &level,
-                        &format!(
-                            "{level} \\cup {{edge{id}[2] : edge{id} \\in {{pair{id} \\in edges{id} : pair{id}[1] \\in {level}}}}}"
-                        ),
+                        &format!("{level} \\cup {}", led(&level)),
                     );
                     definitions.push_str(&format!("\n  roots{id}_{step} == {next}"));
                 }
-                (
-                    format!("{definitions}\n  IN roots{id}_{bound})"),
-                    Arity::Set,
-                )
+                let last = format!("roots{id}_{bound}");
+                let last = if values.sure {
+                    last
+                } else {
+                    let all = format!("all{id}");
+                    fixpoint(&last, &all, &led(&all))
+                };
+                (format!("{definitions}\n  IN {last})"), Arity::Set)
             }
             Expr::If(condition, yes, no) => {
                 let test = self.formula(condition, scope);
@@ -4227,65 +4243,142 @@ fn pick(left: Arity, right: Arity) -> Arity {
 /// lowering goes through the closure, whose levels double the path length.
 const LINEAR_LEVELS: usize = 32;
 
-/// How many atoms the pairs of `edges` can hold: the atoms of the sorts of
-/// the relations, sorts and members it is built from. A fixpoint over the
-/// relation needs at most one level per such atom, which can be far fewer
-/// than the model's atoms. An expression this does not follow, such as a
-/// bound variable, falls back to every atom of the model.
-fn graph_atoms(model: &Model, edges: &Expr, scope: &BTreeMap<String, String>) -> usize {
-    fn sort(model: &Model, sort: &str, atoms: &mut Vec<AtomName>) -> bool {
-        let Some(members) = model.sort_atoms(sort) else {
-            return false;
-        };
-        for atom in members {
-            if !atoms.contains(&atom) {
-                atoms.push(atom);
-            }
-        }
-        true
+/// The most values `graph_values` counts for a graph. The lowering writes one
+/// level per value or per doubling of them, and rtlc limits how deep they nest.
+const COUNTED_VALUES: usize = 1 << 20;
+
+/// How many values the paths of a graph can pass: at most as many levels
+/// reach the fixpoint over it.
+struct GraphValues {
+    most: usize,
+    /// Whether `most` surely bounds them. Otherwise the lowering checks that
+    /// its last level is the fixpoint (#470).
+    sure: bool,
+}
+
+/// At most how many values the pairs of `edges` hold: the atoms, integers and
+/// records of the sorts of the relations, sorts and members it is built from.
+/// That can be far fewer than the model has. An expression this does not
+/// follow, such as a bound variable, may hold every atom of the model where
+/// the graph is one of atoms, and otherwise values that no sort holds, such as
+/// an integer outside the scope.
+fn graph_values(model: &Model, edges: &Expr, scope: &BTreeMap<String, String>) -> GraphValues {
+    struct Found<'a> {
+        model: &'a Model,
+        scope: &'a BTreeMap<String, String>,
+        atoms: Vec<AtomName>,
+        values: BTreeMap<String, usize>,
+        /// How many parts were not followed.
+        others: usize,
+        /// Whether a part may hold values that the pairs do not.
+        joined: bool,
     }
-    fn collect(
-        model: &Model,
-        expression: &Expr,
-        scope: &BTreeMap<String, String>,
-        atoms: &mut Vec<AtomName>,
-    ) -> bool {
-        match expression {
-            Expr::None => true,
-            Expr::Name(name) if scope.contains_key(name) => false,
-            Expr::Name(name) => {
-                if let Some(relation) = model.relation(name) {
-                    match &relation.shape {
-                        Shape::Unary { sig, .. } => sort(model, sig, atoms),
-                        Shape::Binary { from, to, .. } => {
-                            sort(model, from, atoms) && sort(model, to, atoms)
-                        }
+    impl Found<'_> {
+        fn sort(&mut self, sort: &str) {
+            if let Some(members) = self.model.sort_atoms(sort) {
+                for atom in members {
+                    if !self.atoms.contains(&atom) {
+                        self.atoms.push(atom);
                     }
-                } else if let Some(enumeration) = model.member(name) {
-                    sort(model, enumeration, atoms)
-                } else {
-                    sort(model, name, atoms)
                 }
+            } else if let Some(size) = value_count(self.model, sort) {
+                self.values.insert(sort.to_owned(), size);
+            } else {
+                self.values.insert(sort.to_owned(), 0);
+                self.others += 1;
             }
-            Expr::Binary(_, left, right) | Expr::If(_, left, right) => {
-                collect(model, left, scope, atoms) && collect(model, right, scope, atoms)
+        }
+        fn collect(&mut self, expression: &Expr) {
+            match expression {
+                Expr::None => {}
+                Expr::Name(name) if self.scope.contains_key(name) => self.others += 1,
+                Expr::Name(name) => {
+                    if let Some(relation) = self.model.relation(name) {
+                        match &relation.shape {
+                            Shape::Unary { sig, .. } => self.sort(sig),
+                            Shape::Binary { from, to, .. } => {
+                                self.sort(from);
+                                self.sort(to);
+                            }
+                        }
+                    } else if let Some(enumeration) = self.model.member(name) {
+                        self.sort(enumeration);
+                    } else {
+                        self.sort(name);
+                    }
+                }
+                Expr::Binary(op, left, right) => {
+                    self.joined |= matches!(op, SetOp::Join);
+                    self.collect(left);
+                    self.collect(right);
+                }
+                Expr::If(_, left, right) | Expr::ReachableFrom(left, right) => {
+                    self.collect(left);
+                    self.collect(right);
+                }
+                // A computed domain can hold integers that its sort does not.
+                Expr::Select(_, of, domain, _) => match domain {
+                    Some(domain) if self.model.sort_atoms(of).is_none() => self.collect(domain),
+                    _ => self.sort(of),
+                },
+                Expr::Closure(inner) | Expr::Keys(inner) | Expr::At(_, inner) => {
+                    self.collect(inner);
+                }
+                _ => self.others += 1,
             }
-            Expr::ReachableFrom(roots, edges) => {
-                collect(model, roots, scope, atoms) && collect(model, edges, scope, atoms)
-            }
-            Expr::Select(_, of, _, _) => sort(model, of, atoms),
-            Expr::Closure(inner) | Expr::Keys(inner) | Expr::At(_, inner) => {
-                collect(model, inner, scope, atoms)
-            }
-            _ => false,
         }
     }
-    let mut atoms = Vec::new();
-    if collect(model, edges, scope, &mut atoms) {
-        atoms.len()
-    } else {
-        atom_count(model)
+    let mut found = Found {
+        model,
+        scope,
+        atoms: Vec::new(),
+        values: BTreeMap::new(),
+        others: 0,
+        joined: false,
+    };
+    found.collect(edges);
+    let counted = |values: usize, sure: bool| GraphValues {
+        most: values.min(COUNTED_VALUES),
+        sure: sure && values <= COUNTED_VALUES,
+    };
+    if found.others == 0 {
+        let values = found.values.values().copied();
+        return counted(values.fold(found.atoms.len(), usize::saturating_add), true);
     }
+    // Both ends of every pair are atoms, or neither is.
+    let of_atoms = !found.joined && !found.atoms.is_empty() && found.values.is_empty();
+    if of_atoms || node_sorts(model).next().is_none() {
+        return counted(atom_count(model), true);
+    }
+    // A part that is one value, such as a record, adds at most that value to
+    // those of its sort.
+    let sizes = node_sorts(model).filter_map(|sort| value_count(model, sort));
+    let sort = sizes.fold(atom_count(model), usize::max);
+    counted(sort.saturating_add(found.others), false)
+}
+
+/// The sorts without atoms that a graph can be over.
+fn node_sorts(model: &Model) -> impl Iterator<Item = &str> {
+    (model.ranges.iter().map(|sort| sort.name.as_str()))
+        .chain(model.records.iter().map(|sort| sort.name.as_str()))
+        .chain(model.sequences.iter().map(|sort| sort.name.as_str()))
+        .chain(model.variants.iter().map(|sort| sort.name.as_str()))
+        .chain(model.scope.ints.map(|_| INT))
+}
+
+/// How many values a sort without atoms has in the scope.
+fn value_count(model: &Model, sort: &str) -> Option<usize> {
+    if let Some((low, high)) = model.range_bounds(sort) {
+        return usize::try_from(i128::from(high) - i128::from(low) + 1).ok();
+    }
+    if model.is_integer_sort(sort) {
+        let (low, high) = model.scope.ints.filter(|_| model.range(sort).is_none())?;
+        let low = if sort == NAT { low.max(0) } else { low };
+        return usize::try_from((i128::from(high) - i128::from(low) + 1).max(0)).ok();
+    }
+    (model.value_domains().ok()?.iter())
+        .find(|domain| domain.kind.name() == sort)
+        .map(|domain| domain.size)
 }
 
 fn compose(left: &str, right: &str, id: usize) -> String {
@@ -4302,6 +4395,19 @@ fn compose(left: &str, right: &str, id: usize) -> String {
 /// exponential in the number of levels (issue #287).
 fn once(previous: &str, name: &str, body: &str) -> String {
     format!("UNION {{{body} : {name} \\in {{{previous}}}}}")
+}
+
+/// The value of `last`, bound to `name`, where `next` adds nothing to it. If
+/// it does, `last` is no fixpoint, and the answer is an evaluation error
+/// rather than a set that lacks values (#470).
+fn fixpoint(last: &str, name: &str, next: &str) -> String {
+    once(
+        last,
+        name,
+        &format!(
+            "(IF ({next}) \\subseteq {name} THEN {name} ELSE {{CHOOSE longer \\in {{}} : TRUE}})"
+        ),
+    )
 }
 
 /// Cartesian product expressed as nested one-binder maps and flattened with UNION.
