@@ -1326,7 +1326,8 @@ fn compare(op: Compare, same_width: bool, a: u64, b: u64) -> bool {
 
 #[derive(Clone, PartialEq)]
 enum Binding {
-    Constant(u64),
+    /// An atom of a sort.
+    Constant { atom: u64, sort: String },
     /// An integer that is a number, not an atom.
     Integer(i64),
     Parameter {
@@ -1334,6 +1335,15 @@ enum Binding {
         sort: String,
         support: u64,
     },
+}
+
+impl Binding {
+    fn atom(atom: u64, sort: &str) -> Self {
+        Self::Constant {
+            atom,
+            sort: sort.to_owned(),
+        }
+    }
 }
 
 type Bindings = BTreeMap<String, Binding>;
@@ -1863,7 +1873,7 @@ impl<'m> Compiler<'m> {
         let sort = match expr {
             Expr::Name(name) => match bound.get(name) {
                 Some(Binding::Parameter { sort, .. }) => sort,
-                Some(Binding::Constant(_) | Binding::Integer(_)) => return None,
+                Some(Binding::Constant { .. } | Binding::Integer(_)) => return None,
                 None => match &self.model.relation(name)?.shape {
                     Shape::Unary { sig, .. } => sig,
                     Shape::Binary { .. } => return None,
@@ -2405,7 +2415,9 @@ impl<'m> Compiler<'m> {
             Expr::Name(name) => {
                 if let Some(binding) = bound.get(name) {
                     return match binding {
-                        Binding::Constant(value) => Ok((Width::Unary, Term::Const(*value), *value)),
+                        Binding::Constant { atom, .. } => {
+                            Ok((Width::Unary, Term::Const(*atom), *atom))
+                        }
                         Binding::Parameter { index, support, .. }
                             if self.indexed_sort(expr, bound).is_none() =>
                         {
@@ -2455,7 +2467,7 @@ impl<'m> Compiler<'m> {
                     .sort(sort)?
                     .iter()
                     .map(|&atom| {
-                        nested.insert(name.clone(), Binding::Constant(atom));
+                        nested.insert(name.clone(), Binding::atom(atom, sort));
                         support |= atom;
                         let chosen = self.predicate(predicate, &nested, after)?;
                         let chosen = match self.member(name, domain.as_deref(), &nested, after)? {
@@ -2484,7 +2496,7 @@ impl<'m> Compiler<'m> {
                 let mut nested = bound.clone();
                 let mut rows = (Width::Empty, Term::Const(0), 0);
                 for &atom in self.sort(sort)? {
-                    nested.insert(name.clone(), Binding::Constant(atom));
+                    nested.insert(name.clone(), Binding::atom(atom, sort));
                     let (width, term, support) = self.lower_term(&row, &nested, after)?;
                     let term = match (rows.1, term) {
                         (Term::Const(a), Term::Const(b)) => Term::Const(a | b),
@@ -2521,7 +2533,7 @@ impl<'m> Compiler<'m> {
                 let atoms = self.sort(sort)?;
                 let inside = |atom: u64| {
                     let mut nested = bound.clone();
-                    nested.insert(CHOSEN_ELEMENT.to_owned(), Binding::Constant(atom));
+                    nested.insert(CHOSEN_ELEMENT.to_owned(), Binding::atom(atom, sort));
                     self.predicate(&member, &nested, after)
                 };
                 let choices = atoms
@@ -3820,7 +3832,7 @@ impl<'m> Compiler<'m> {
                 total
             }
             Expr::Name(name) if let Some(integers) = self.integers => {
-                if let Some(Binding::Constant(bit)) = bound.get(name)
+                if let Some(Binding::Constant { atom: bit, .. }) = bound.get(name)
                     && integers.contains_bit(*bit)
                 {
                     Number::Literal(integers.decode(*bit))
@@ -4581,7 +4593,7 @@ impl<'m> Compiler<'m> {
                 let mut nested = bound.clone();
                 let mut rows = (Term::Const(0), 0);
                 for &atom in self.sort(sort)? {
-                    nested.insert(name.clone(), Binding::Constant(atom));
+                    nested.insert(name.clone(), Binding::atom(atom, sort));
                     let (term, support) = self.row_write(&row, &nested, integers, columns)?;
                     rows = (
                         Term::Binary(|a, b| a | b, Box::new(rows.0), Box::new(term)),

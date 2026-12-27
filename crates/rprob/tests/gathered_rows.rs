@@ -505,6 +505,63 @@ model Store {{
     assert_eq!(outcome(&answers, "Claim1"), Outcome::Holds);
 }
 
+/// An argument or a bound variable of a range sort is a key, and a value, in
+/// every form that may give it: it is compared with other keys as an integer.
+#[test]
+fn variables_of_a_range_sort_are_found_among_the_keys() {
+    let claims: String = [
+        "some reachableFrom(t, next).(Tile -> note)",
+        "reachableFrom(t, next) -> note = t -> note",
+        "some keys(t -> note).(Tile -> note)",
+        "some (Place.(Place -> t)).(Tile -> note)",
+        "some (Place.(map(p: Place | t))).(t -> note)",
+        "some g.amount.(Tile -> note)",
+        "(g.amount -> note) = map(k: g.amount | note)",
+        "note -> t = note -> reachableFrom(t, next)",
+        "note.(note -> g.amount) = {g.amount}",
+        "t.(t -> t).(Tile -> note) = {note}",
+        "withoutKeys(Tile -> note, reachableFrom(t, next)) = withoutKeys(Tile -> note, t)",
+        "#withoutKeys(Tile -> note, g.amount) = 3",
+        "(if { size > 0 } then t else g.amount).(Tile -> note) = {note}",
+        "max(g.own.(g.own -> 1)) in {1, 2}",
+        "g.own.(Place -> 1) = {t}",
+        "some t.(map(k: Tile | k)).(Tile -> note)",
+        "some keys(map(k: Tile | k)).(Tile -> note)",
+        "some (map(k: Tile | k)).{t}.(t -> note)",
+        "some t.(map(k: Tile | reachableFrom(k, next))).(Tile -> note)",
+        "some t.(map(k: Tile | fold(i: 0..2, a = k | a))).(Tile -> note)",
+        "some Bin.(Bin -> t).(Tile -> note)",
+        "some g.own.((Bin + Cart) -> t).(Tile -> note)",
+        "some keys(t -> Bin).(Tile -> note)",
+        "some (t -> {Bin, Cart}).{Bin}.(Tile -> note)",
+    ]
+    .iter()
+    .enumerate()
+    .map(|(place, claim)| format!("transition Claim{place} on go {{ {claim} }}\n"))
+    .collect();
+    let answers = agreed(&format!(
+        "enum Place = Bin | Cart | Shelf
+data Coin = {{ amount: Tile, own: Place }}
+data Note = {{ loud: Int, long: Int, wide: Int }}
+model Walk {{
+  scope Int = 0..100
+  entity Tile = 1..4
+  var size: one Nat
+  var note: one Note
+  var next: Tile -> lone Tile
+  init {{ size = 0, note = Note {{ loud: 0, long: 0, wide: 0 }}, next = {{}} }}
+  behavior go(t: Tile, g: Coin) {{
+    guard {{ size < 2 }}
+    update {{ size = size + 1, next[t] = g.amount }}
+  }}
+  {claims}
+}}"
+    ));
+    assert_eq!(outcome(&answers, "Claim0"), Outcome::Holds);
+    assert_eq!(outcome(&answers, "Claim5"), Outcome::Holds);
+    assert_eq!(outcome(&answers, "Claim13"), Outcome::Holds);
+}
+
 /// A stored relation needs an atom for each key.
 #[test]
 fn gathered_rows_are_not_stored() {

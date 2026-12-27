@@ -482,7 +482,7 @@ impl<'m> Compiler<'m> {
                 let mut nested = bound.clone();
                 let atoms = self.sort(sort).unwrap_or_default();
                 !atoms.iter().all(|&atom| {
-                    nested.insert(name.clone(), Binding::Constant(atom));
+                    nested.insert(name.clone(), Binding::atom(atom, sort));
                     atom & !layout.all_keys() == 0 && has_digit(value, &nested)
                 })
             }
@@ -694,7 +694,7 @@ impl<'m> Compiler<'m> {
                     } else if atom & layout.key_mask() == 0 {
                         continue;
                     }
-                    nested.insert(name.clone(), Binding::Constant(atom));
+                    nested.insert(name.clone(), Binding::atom(atom, sort));
                     let value = self.row_value(relation, layout, body, &nested, after, write)?;
                     let mut row =
                         indexed_rows(layout, Operation::Product, Term::Const(atom), value);

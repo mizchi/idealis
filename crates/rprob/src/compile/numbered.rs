@@ -140,6 +140,9 @@ fn between(
     ]))
 }
 
+/// The sorts of the keys and of the values of a relation.
+type Columns<'m> = (Option<&'m str>, Option<&'m str>);
+
 impl<'m> Compiler<'m> {
     /// Gives a coding to each integer sort, and atoms to the integers of the
     /// range sorts that need them.
@@ -236,8 +239,7 @@ impl<'m> Compiler<'m> {
             return Ok(self
                 .sort(sort)?
                 .iter()
-                .copied()
-                .map(Binding::Constant)
+                .map(|&atom| Binding::atom(atom, sort))
                 .collect());
         };
         let within = domain
@@ -251,9 +253,20 @@ impl<'m> Compiler<'m> {
             .collect())
     }
 
+    /// What a variable of a sort may be bound to, where only its sort counts.
+    fn any_element(&self, sort: &str) -> Binding {
+        match self.numbers(sort) {
+            Some(integers) => Binding::Integer(integers.low),
+            None => {
+                let atoms = self.sort(sort).unwrap_or_default();
+                Binding::atom(atoms.first().copied().unwrap_or(0), sort)
+            }
+        }
+    }
+
     /// The sort of the values that an expression gives, or none where it is
     /// a relation or its form does not name one.
-    pub(super) fn sort_of<'s>(&'s self, expr: &'s Expr, bound: &'s Bindings) -> Option<&'s str> {
+    pub(super) fn sort_of(&self, expr: &Expr, bound: &Bindings) -> Option<&'m str> {
         if let Some(held) = self.held(expr) {
             return Some(held.sort);
         }
@@ -262,17 +275,16 @@ impl<'m> Compiler<'m> {
         }
         match expr {
             Expr::Name(name) => match bound.get(name) {
-                Some(Binding::Parameter { sort, .. }) => Some(sort),
+                Some(Binding::Parameter { sort, .. } | Binding::Constant { sort, .. }) => {
+                    self.declared_sort(sort)
+                }
                 Some(Binding::Integer(_)) => Some(idealis_syntax::INT),
-                Some(Binding::Constant(_)) => None,
                 None => match self.model.relation(name) {
                     Some(relation) => match &relation.shape {
                         Shape::Unary { sig, .. } => Some(sig),
                         Shape::Binary { .. } => None,
                     },
-                    None => (self.sorts.contains_key(name.as_str())
-                        || self.indexed.contains_key(name.as_str()))
-                    .then_some(name),
+                    None => (self.member_sort(name)).or_else(|| self.declared_sort(name)),
                 },
             },
             Expr::Literal(_)
@@ -282,7 +294,8 @@ impl<'m> Compiler<'m> {
             | Expr::Sum(..)
             | Expr::Range(..)
             | Expr::Extremum(..) => Some(idealis_syntax::INT),
-            Expr::Select(_, sort, ..) | Expr::Choose(sort, ..) => Some(sort),
+            Expr::Select(_, sort, ..) | Expr::Choose(sort, ..) => self.declared_sort(sort),
+            Expr::Fold(fold) => self.declared_sort(&fold.accumulator_sort),
             Expr::At(_, inner)
             | Expr::Append(inner, _)
             | Expr::Tail(inner)
@@ -290,7 +303,8 @@ impl<'m> Compiler<'m> {
             | Expr::RemoveAt(inner, _)
             | Expr::RemoveAll(inner, _)
             | Expr::ReachableFrom(inner, _) => self.sort_of(inner, bound),
-            Expr::Record(sort, _) | Expr::Sequence(sort, _) => Some(sort),
+            Expr::Record(sort, _) => Some(&self.model.record(sort)?.name),
+            Expr::Sequence(sort, _) => Some(&self.model.sequence(sort)?.name),
             Expr::Variant(..) => self.value_sort(expr),
             Expr::If(_, left, right) => {
                 (self.sort_of(left, bound)).or_else(|| self.sort_of(right, bound))
@@ -300,12 +314,12 @@ impl<'m> Compiler<'m> {
             }
             Expr::Binary(SetOp::Join, left, right) => {
                 match (self.rows_of(left, bound), self.rows_of(right, bound)) {
-                    (None, Some((_, to))) => Some(to),
-                    (Some((from, _)), None) => Some(from),
+                    (None, Some((_, to))) => to,
+                    (Some((from, _)), None) => from,
                     _ => None,
                 }
             }
-            Expr::Keys(relation) => Some(self.rows_of(relation, bound)?.0),
+            Expr::Keys(relation) => self.rows_of(relation, bound)?.0,
             Expr::Elements(seq) | Expr::Index(seq, _) => {
                 let seq = self.model.sequence(self.sort_of(seq, bound)?)?;
                 Some(&seq.element)
@@ -322,12 +336,21 @@ impl<'m> Compiler<'m> {
         Some(sort)
     }
 
-    /// The sorts of the keys and the values of a relation.
-    fn rows_of<'s>(&'s self, expr: &'s Expr, bound: &'s Bindings) -> Option<(&'s str, &'s str)> {
+    /// The sort that a name of a value is a member of.
+    fn member_sort(&self, name: &str) -> Option<&'m str> {
+        let enums = (self.model.enums.iter()).map(|(sort, members)| (sort, members));
+        let mut sorts = enums.chain(&self.model.sig_members);
+        let (sort, _) = sorts.find(|(_, members)| members.iter().any(|own| own == name))?;
+        Some(sort)
+    }
+
+    /// The sorts of the keys and the values of a relation, each where the form
+    /// names it, or none where the expression is no relation.
+    fn rows_of(&self, expr: &Expr, bound: &Bindings) -> Option<Columns<'m>> {
         match expr {
             Expr::Name(name) if !bound.contains_key(name) => {
                 match &self.model.relation(name)?.shape {
-                    Shape::Binary { from, to, .. } => Some((from, to)),
+                    Shape::Binary { from, to, .. } => Some((Some(from), Some(to))),
                     Shape::Unary { .. } => None,
                 }
             }
@@ -339,18 +362,25 @@ impl<'m> Compiler<'m> {
                 SetOp::Union | SetOp::Override | SetOp::Difference | SetOp::Intersection,
                 left,
                 right,
-            ) => (self.rows_of(left, bound)).or_else(|| self.rows_of(right, bound)),
+            ) => match (self.rows_of(left, bound), self.rows_of(right, bound)) {
+                (Some(left), Some(right)) => Some((left.0.or(right.0), left.1.or(right.1))),
+                (left, right) => left.or(right),
+            },
             Expr::Binary(SetOp::Product, keys, values) => {
-                Some((self.sort_of(keys, bound)?, self.sort_of(values, bound)?))
+                Some((self.sort_of(keys, bound), self.sort_of(values, bound)))
             }
             Expr::Binary(SetOp::Join, left, right) => {
                 let (from, _) = self.rows_of(left, bound)?;
                 Some((from, self.rows_of(right, bound)?.1))
             }
-            Expr::Map(_, sort, _, body) => Some((sort, self.sort_of(body, bound)?)),
+            Expr::Map(name, sort, _, body) => {
+                let mut bound = bound.clone();
+                bound.insert(name.clone(), self.any_element(sort));
+                Some((self.declared_sort(sort), self.sort_of(body, &bound)))
+            }
             Expr::Field(receiver, field) => {
                 let (from, to) = self.rows_of(receiver, bound)?;
-                Some((from, self.field_sort(to, field)?))
+                Some((from, to.and_then(|to| self.field_sort(to, field))))
             }
             _ => None,
         }
@@ -413,7 +443,8 @@ impl<'m> Compiler<'m> {
             Expr::If(_, left, right) | Expr::Binary(_, left, right) => {
                 self.holds_numbers(left, bound) || self.holds_numbers(right, bound)
             }
-            _ => (self.rows_of(rows, bound)).is_some_and(|(_, to)| self.numbers(to).is_some()),
+            _ => (self.rows_of(rows, bound).and_then(|(_, to)| to))
+                .is_some_and(|to| self.numbers(to).is_some()),
         }
     }
 
@@ -479,7 +510,7 @@ impl<'m> Compiler<'m> {
     fn is_in(&self, value: &Expr, sort: &str, bound: &Bindings) -> bool {
         let atom = match value {
             Expr::Name(name) => match (bound.get(name), self.members.get(name.as_str())) {
-                (Some(Binding::Constant(atom)), _) => Some(*atom),
+                (Some(Binding::Constant { atom, .. }), _) => Some(*atom),
                 (None, Some(member)) => Some(*member),
                 _ => None,
             },
@@ -498,9 +529,9 @@ impl<'m> Compiler<'m> {
             Expr::Literal(value) => Some(*value),
             Expr::Name(name) => match bound.get(name)? {
                 Binding::Integer(value) => Some(*value),
-                Binding::Constant(bit) => (self.integers)
-                    .filter(|own| own.contains_bit(*bit))
-                    .map(|own| own.decode(*bit)),
+                Binding::Constant { atom, .. } => (self.integers)
+                    .filter(|own| own.contains_bit(*atom))
+                    .map(|own| own.decode(*atom)),
                 Binding::Parameter { .. } => None,
             },
             Expr::At(_, inner) => self.fixed_number(inner, bound),
@@ -772,7 +803,11 @@ impl<'m> Compiler<'m> {
                 }
                 Set::Select(choices)
             }
-            Expr::Binary(SetOp::Join, keys, rows) if let Some(own) = numbers => {
+            // The integers of other rows have atoms.
+            Expr::Binary(SetOp::Join, keys, rows)
+                if let Some(own) = numbers
+                    && self.is_number(expr, bound) =>
+            {
                 Set::Rows(Box::new(self.coded_rows(keys, rows, bound, after)?), own)
             }
             Expr::Elements(seq) | Expr::Index(seq, _) => {

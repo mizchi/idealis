@@ -221,7 +221,7 @@ impl Compiler<'_> {
                 let mut nested = bound.clone();
                 let (mut rows, mut support) = (Vec::new(), Graph::empty());
                 for &atom in self.sort(sort)? {
-                    nested.insert(name.clone(), Binding::Constant(atom));
+                    nested.insert(name.clone(), Binding::atom(atom, sort));
                     let (mut values, may) = values(body, &nested)?;
                     if !every
                         && let Some(member) = self.member(name, Some(domain), &nested, after)?

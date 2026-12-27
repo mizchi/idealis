@@ -206,7 +206,7 @@ impl<'m> Compiler<'m> {
     /// Whether such a set holds integers that are numbers.
     pub(super) fn gathers_numbers(&self, expr: &Expr, bound: &Bindings) -> Option<bool> {
         let number = |set: &Expr, bound: &Bindings| {
-            (self.is_number(set, bound) || self.is_integers(set, bound)).then_some(())
+            (self.is_number(set, bound) || self.is_integers(set, bound) == Some(true)).then_some(())
         };
         let found = self.of_gathered(expr, bound, &number)?;
         Some(self.numbered && found.is_some())
@@ -267,24 +267,18 @@ impl<'m> Compiler<'m> {
         Ok(Some(IntegerOperand::Values(Box::new(set), own)))
     }
 
-    /// Whether a set holds integers.
-    fn is_integers(&self, set: &Expr, bound: &Bindings) -> bool {
+    /// Whether a set holds integers, where its form tells.
+    fn is_integers(&self, set: &Expr, bound: &Bindings) -> Option<bool> {
         match set {
             Expr::At(_, inner) => self.is_integers(inner, bound),
             Expr::If(_, left, right) => {
-                self.is_integers(left, bound) || self.is_integers(right, bound)
+                (self.is_integers(left, bound)).or_else(|| self.is_integers(right, bound))
             }
             Expr::Binary(op, left, right) if IntegerSetOp::from_set_op(*op).is_some() => {
-                self.is_integers(left, bound) || self.is_integers(right, bound)
+                (self.is_integers(left, bound)).or_else(|| self.is_integers(right, bound))
             }
-            Expr::Name(name) if let Some(Binding::Constant(atom)) = bound.get(name) => (self
-                .integers)
-                .is_some_and(|own| own.values().any(|value| own.bit(value) == Some(*atom))),
-            _ => {
-                self.lacks_atom(set, bound)
-                    || (self.sort_of(set, bound))
-                        .is_some_and(|sort| self.model.is_integer_sort(sort))
-            }
+            _ if self.lacks_atom(set, bound) => Some(true),
+            _ => (self.sort_of(set, bound)).map(|sort| self.model.is_integer_sort(sort)),
         }
     }
 
@@ -297,8 +291,15 @@ impl<'m> Compiler<'m> {
         after: bool,
     ) -> Result<value_sets::Expression, Unsupported> {
         let sort = match self.is_integers(set, bound) {
-            true => idealis_syntax::INT,
-            false => "",
+            Some(true) => idealis_syntax::INT,
+            Some(false) => "",
+            // Integers with another code would not be found.
+            None if self.numbered && !matches!(set, Expr::None) => {
+                return Err(Unsupported::new(
+                    "the form of a key or a value does not tell whether it is an integer",
+                ));
+            }
+            None => "",
         };
         self.visited(sort, Some(set), bound, after)
     }
