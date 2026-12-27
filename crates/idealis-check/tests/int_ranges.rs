@@ -277,44 +277,28 @@ fn a_range_beyond_the_scope_is_not_truncated_where_it_is_a_set() {
 }}\n"
         )
     };
-    // rprob refuses a whole model when one question needs a refused range.
-    for (question, line, expected, rprob) in [
+    for (question, line, expected) in [
         (
             "AllBelow",
             "invariant AllBelow expect violated { all d: -k..k | d >= 0 }",
             "violated",
-            None,
         ),
-        (
-            "Wide",
-            "reachable Wide { #(0..k + 2) = 5 }",
-            "reachable",
-            None,
-        ),
+        ("Wide", "reachable Wide { #(0..k + 2) = 5 }", "reachable"),
         // Membership of one integer is two comparisons, whatever the
         // range's ends.
         (
             "Leaves",
             "reachable Leaves expect reachable { x in 0..k and x + 3 in 0..k + 3 }",
             "reachable",
-            Some("rprob reachable "),
         ),
     ] {
         let answers = report(&write(&format!("beyond-{question}"), &source(line)));
-        for checker in ["reference", "explicit"] {
+        for checker in ["reference", "explicit", "rprob"] {
             let line = verdict(&answers, question, checker);
             assert!(
                 line.starts_with(&format!("{checker} {expected} ")),
                 "{question}: {line}"
             );
-        }
-        let line = verdict(&answers, question, "rprob");
-        match rprob {
-            Some(prefix) => assert!(line.starts_with(prefix), "{question}: {line}"),
-            None => assert_eq!(
-                line, "rprob unsupported: a range may hold integers outside the integer scope",
-                "{question}"
-            ),
         }
     }
 }
@@ -624,8 +608,8 @@ fn model_with(source: &str, condition: &str) -> String {
 
 #[test]
 fn rprob_bounds_a_range_by_pinned_constants() {
-    // With k pinned to 2, 0..k stays in the scope and rprob answers; -k..k
-    // reaches -2, outside the scope, so a quantifier over it is refused.
+    // With k pinned to 2, 0..k stays in the scope; -k..k reaches -2, outside
+    // the scope, and a quantifier over it visits its integers (#496).
     let path = write(
         "pinned-domain",
         "model P {
@@ -655,10 +639,10 @@ fn rprob_bounds_a_range_by_pinned_constants() {
   config c { k = 2, scope Int = 0..3 }
 }\n",
     ));
-    assert_eq!(
-        verdict(&outside, "Outside", "rprob"),
-        "rprob unsupported: a range may hold integers outside the integer scope"
-    );
+    for checker in ["reference", "explicit", "rprob"] {
+        let line = verdict(&outside, "Outside", checker);
+        assert!(line.starts_with(&format!("{checker} violated ")), "{line}");
+    }
 }
 
 #[test]

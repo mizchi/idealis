@@ -2537,7 +2537,7 @@ impl<'m> Compiler<'m> {
                 Ok(rows)
             }
             Expr::Range(low, high) => {
-                let select = self.range_selection(low, high)?;
+                let select = self.range_selection(low, high, bound)?;
                 self.lower_term(&select, bound, after)
             }
             // The least integer is `min`; the least atom is the first of
@@ -3420,11 +3420,14 @@ impl<'m> Compiler<'m> {
         }
         match expression {
             Expr::Count(_) | Expr::Length(_) | Expr::Arith(..) | Expr::Sum(..) => true,
-            Expr::Extremum(_, set) => self
-                .one_integers(set)
-                .is_some_and(|items| items.iter().any(|item| self.computed_integers(item))),
+            Expr::Extremum(_, set) | Expr::Choose(_, _, set) => self.computed_integers(set),
             Expr::Literal(value) => {
                 (self.model.scope.ints).is_some_and(|(low, high)| !(low..=high).contains(value))
+            }
+            // The names that are bound around a range are not looked up, so
+            // the answer is the same wherever it is asked for.
+            Expr::Range(low, high) => {
+                self.integers.is_some() && !self.range_within(low, high, &Bindings::new())
             }
             Expr::At(_, inner) => self.computed_integers(inner),
             Expr::If(_, yes, no) => self.computed_integers(yes) || self.computed_integers(no),
@@ -3900,7 +3903,7 @@ impl<'m> Compiler<'m> {
                     Ok(total)
                 };
                 if self.is_visited(name, sort, Some(domain)) {
-                    visited()?
+                    self.or_unrolling(sort, Some(domain), visited, unrolled)?
                 } else {
                     self.or_visiting(name, unrolled, visited)?
                 }
@@ -3998,9 +4001,21 @@ impl<'m> Compiler<'m> {
                 }
                 Expr::Select(name, sort, domain, condition) => {
                     let domain = domain.as_deref();
-                    let chosen = self.selected((name, sort), domain, condition, bound, after)?;
-                    IntegerOperand::Values(Box::new(chosen), own)
+                    let visited = || {
+                        let chosen =
+                            self.selected((name, sort), domain, condition, bound, after)?;
+                        Ok(IntegerOperand::Values(Box::new(chosen), own))
+                    };
+                    self.or_unrolling(sort, domain, visited, || {
+                        Ok(IntegerOperand::Bits(self.term(expr, bound, after)?.1))
+                    })?
                 }
+                Expr::Range(low, high) => IntegerOperand::Range(
+                    Box::new(self.scalar(low, bound, after)?),
+                    Box::new(self.scalar(high, bound, after)?),
+                ),
+                // Where it is refused, the reason is that of `min`.
+                Expr::Choose(..) => IntegerOperand::Bits(self.term(expr, bound, after)?.1),
                 _ => IntegerOperand::Scalar(self.scalar(expr, bound, after)?),
             }
         } else {
@@ -4292,7 +4307,7 @@ impl<'m> Compiler<'m> {
                     })
                 };
                 if self.is_visited(name, sort, domain) {
-                    visited(domain)?
+                    self.or_unrolling(sort, domain, || visited(domain), unrolled)?
                 } else {
                     let whole = Expr::Name(sort.clone());
                     let every = domain.unwrap_or(&whole);
@@ -4343,20 +4358,11 @@ impl<'m> Compiler<'m> {
             )));
         }
         if self.model.is_integer_sort(sort)
-            && let Some(domain) = domain
+            && domain.is_some_and(|domain| self.leaves_sort(sort, domain))
         {
-            if self.computed_integers(domain) {
-                return Err(Unsupported::new(format!(
-                    "the domain of {name} may hold integers outside the integer scope"
-                )));
-            }
-            // Membership in a range lowers to comparisons, which would keep
-            // only the range's integers inside the scope.
-            if let Some((_, low, high)) = range_operand(domain)
-                && !self.range_within(low, high)
-            {
-                return Err(Unsupported::new(RANGE_OUTSIDE));
-            }
+            return Err(Unsupported::new(format!(
+                "the domain of {name} may hold integers outside the integer scope"
+            )));
         }
         Ok(())
     }
@@ -4400,10 +4406,9 @@ impl<'m> Compiler<'m> {
         }
     }
 
-    /// Whether every integer of `low..high` lies in the scope, estimated
-    /// with the values that facts fix for `rel`s.
-    fn range_within(&self, low: &Expr, high: &Expr) -> bool {
-        match (self.model.scope.ints, self.range_ends(low, high)) {
+    /// Whether every integer of `low..high` lies in the scope.
+    fn range_within(&self, low: &Expr, high: &Expr, bound: &Bindings) -> bool {
+        match (self.model.scope.ints, self.range_ends(low, high, bound)) {
             (Some((first, last)), Some((lowest, highest))) => {
                 lowest >= i128::from(first) && highest <= i128::from(last)
             }
@@ -4411,22 +4416,18 @@ impl<'m> Compiler<'m> {
         }
     }
 
-    /// The least and the greatest integer that `low..high` may hold.
-    fn range_ends(&self, low: &Expr, high: &Expr) -> Option<(i128, i128)> {
-        let bounds = |end: &Expr| {
-            let end = idealis_semantics::with_fixed_values(end, &self.pinned);
-            (self.steps.borrow()).integer_bounds(self.model, &end)
-        };
-        Some((bounds(low)?.0, bounds(high)?.1))
-    }
-
     /// `low..high` as the selection of the scope's integers between its
     /// ends (#267). Integers outside the scope have no bit, so a range
     /// that may reach past the scope is refused rather than truncated.
     /// Bound variables hold integers of the scope here, since binder
     /// domains that may leave it are refused (`enumerable_domain`).
-    fn range_selection(&self, low: &Expr, high: &Expr) -> Result<Expr, Unsupported> {
-        if !self.range_within(low, high) {
+    fn range_selection(
+        &self,
+        low: &Expr,
+        high: &Expr,
+        bound: &Bindings,
+    ) -> Result<Expr, Unsupported> {
+        if !self.range_within(low, high, bound) {
             return Err(Unsupported::new(RANGE_OUTSIDE));
         }
         // The synthetic name cannot be written in a model, so the ends

@@ -145,6 +145,34 @@ impl Steps {
     }
 }
 
+/// The integers that an operation may give, whose operands are in two ranges.
+pub fn operation_bounds(
+    model: &Model,
+    op: Arith,
+    (a, b): (i128, i128),
+    (right, (c, d)): (&Expr, (i128, i128)),
+) -> (i128, i128) {
+    match op {
+        Arith::Add => (a + c, b + d),
+        Arith::Sub => (a - d, b - c),
+        Arith::Mul => {
+            let values = [a * c, a * d, b * c, b * d];
+            (*values.iter().min().unwrap(), *values.iter().max().unwrap())
+        }
+        // A const has no value yet before a config is chosen; any
+        // positive divisor moves a quotient toward 0 or -1.
+        Arith::Div => match model.divisor(right) {
+            Some(k) if k > 0 => (a.div_euclid(k.into()), b.div_euclid(k.into())),
+            _ => (a.min(0), b.max(0)),
+        },
+        Arith::Mod => match model.divisor(right) {
+            Some(k) if 0 <= a && b < k.into() => (a, b),
+            Some(k) if k > 0 => (0, i128::from(k) - 1),
+            _ => (0, (d - 1).max(0)),
+        },
+    }
+}
+
 /// At most how many elements a fold visits, read like `integer_bounds`:
 /// an end that reads an accumulator outside the scope, or a sequence longer
 /// than its declared maximum, may visit more (#386).
@@ -1217,29 +1245,12 @@ impl<'a> Arithmetic<'a> {
                 let (c, d) = self.bounds(no)?;
                 (a.min(c), b.max(d))
             }
-            Expr::Arith(op, left, right) => {
-                let (a, b) = self.bounds(left)?;
-                let (c, d) = self.bounds(right)?;
-                match op {
-                    Arith::Add => (a + c, b + d),
-                    Arith::Sub => (a - d, b - c),
-                    Arith::Mul => {
-                        let values = [a * c, a * d, b * c, b * d];
-                        (*values.iter().min().unwrap(), *values.iter().max().unwrap())
-                    }
-                    // A const has no value yet before a config is chosen; any
-                    // positive divisor moves a quotient toward 0 or -1.
-                    Arith::Div => match self.model.divisor(right) {
-                        Some(k) if k > 0 => (a.div_euclid(k.into()), b.div_euclid(k.into())),
-                        _ => (a.min(0), b.max(0)),
-                    },
-                    Arith::Mod => match self.model.divisor(right) {
-                        Some(k) if 0 <= a && b < k.into() => (a, b),
-                        Some(k) if k > 0 => (0, i128::from(k) - 1),
-                        _ => (0, (d - 1).max(0)),
-                    },
-                }
-            }
+            Expr::Arith(op, left, right) => operation_bounds(
+                self.model,
+                *op,
+                self.bounds(left)?,
+                (right, self.bounds(right)?),
+            ),
             // Between none and every atom of the sort is bound, and each
             // binding adds a value in the body's range.
             Expr::Sum(name, sort, domain, body) => {

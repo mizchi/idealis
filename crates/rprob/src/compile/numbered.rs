@@ -494,7 +494,19 @@ impl<'m> Compiler<'m> {
             Expr::If(_, left, right) => {
                 self.exactly_one(left, bound) && self.exactly_one(right, bound)
             }
-            Expr::Extremum(_, set) => self.one_integers(set).is_some(),
+            Expr::Extremum(_, set) => {
+                let mut parts = vec![set.as_ref()];
+                while let Some(part) = parts.pop() {
+                    match part {
+                        Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) => {
+                            parts.extend([left.as_ref(), right.as_ref()]);
+                        }
+                        _ if self.exactly_one(part, bound) => return true,
+                        _ => {}
+                    }
+                }
+                false
+            }
             Expr::Binary(SetOp::Join, key, rows) => {
                 let mut rows = rows.as_ref();
                 while let Expr::At(_, inner) = rows {
@@ -637,6 +649,11 @@ impl<'m> Compiler<'m> {
             let (_, term) = self.term(expr, bound, after)?;
             return Ok(Term::Recode(Box::new(term), own, integers));
         }
+        if self.exactly_one(expr, bound) && self.reach(expr, bound).is_within(integers.values()) {
+            let operand = Box::new(self.numbered_operand(expr, bound, after)?);
+            let value = value_sets::Expression::Integers(operand, integers);
+            return Ok(Term::OnlyValue(Box::new(value)));
+        }
         Err(Unsupported::new(MAY_LEAVE))
     }
 
@@ -650,7 +667,7 @@ impl<'m> Compiler<'m> {
         write: bool,
     ) -> Result<(Width, Term, u64), Unsupported> {
         let own = match self.integers {
-            Some(own) if self.is_number(expr, bound) => own,
+            Some(own) if self.lacks_atom(expr, bound) => own,
             _ => return self.lower_term(expr, bound, after),
         };
         if let Some(value) = self.fixed_number(expr, bound)
@@ -658,13 +675,9 @@ impl<'m> Compiler<'m> {
         {
             return Ok((Width::Unary, Term::Const(bit), bit));
         }
-        let keys = self.numbered_operand(expr, bound, after)?;
+        let keys = self.integer_operand(expr, bound, after)?;
         let support = self.integer_atoms()?.iter().fold(0, |mask, bit| mask | bit);
-        Ok((
-            Width::Unary,
-            Term::KeyIntegers(Box::new(keys), own, write),
-            support,
-        ))
+        Ok((Width::Unary, Term::KeyIntegers(keys, own, write), support))
     }
 
     /// The atom of a number that a field of a range sort surely has.
@@ -755,6 +768,33 @@ impl<'m> Compiler<'m> {
         Ok(Some(Number::Extreme(Extremum::Min, set, own)))
     }
 
+    /// The numbers of a domain whose condition holds, each of them asked for.
+    fn unrolled_numbers(
+        &self,
+        (name, sort): (&str, &str),
+        domain: Option<&Expr>,
+        condition: &Formula,
+        bound: &Bindings,
+        after: bool,
+    ) -> Result<IntegerOperand, Unsupported> {
+        self.enumerable_domain(name, sort, domain)?;
+        let mut nested = bound.clone();
+        let mut choices = Vec::new();
+        for element in self.elements(sort, domain, bound)? {
+            let Binding::Integer(value) = element else {
+                return Err(indexed_expression());
+            };
+            nested.insert(name.to_owned(), element);
+            let member = self.member(name, domain, &nested, after)?;
+            let condition = self.predicate(condition, &nested, after)?;
+            let chosen = all(member.into_iter().chain([condition]).collect());
+            if !matches!(chosen, Predicate::Constant(false)) {
+                choices.push((value, chosen));
+            }
+        }
+        Ok(IntegerOperand::Select(choices))
+    }
+
     /// The integers of an expression, whether they are numbers or atoms.
     pub(super) fn numbered_operand(
         &self,
@@ -818,29 +858,18 @@ impl<'m> Compiler<'m> {
                 if self.is_visited(name, sort, domain.as_deref()) =>
             {
                 let domain = domain.as_deref();
-                let chosen = self.selected((name, sort), domain, condition, bound, after)?;
-                Set::Values(Box::new(chosen), numbers.unwrap_or(own))
+                let visited = || {
+                    let chosen = self.selected((name, sort), domain, condition, bound, after)?;
+                    Ok(Set::Values(Box::new(chosen), numbers.unwrap_or(own)))
+                };
+                self.or_unrolling(sort, domain, visited, || {
+                    self.unrolled_numbers((name, sort), domain, condition, bound, after)
+                })?
             }
             Expr::Select(name, sort, domain, condition) if let Some(numbers) = numbers => {
                 let domain = domain.as_deref();
-                let unrolled = || {
-                    self.enumerable_domain(name, sort, domain)?;
-                    let mut nested = bound.clone();
-                    let mut choices = Vec::new();
-                    for element in self.elements(sort, domain, bound)? {
-                        let Binding::Integer(value) = element else {
-                            unreachable!("an element of a sort of numbers");
-                        };
-                        nested.insert(name.clone(), element);
-                        let member = self.member(name, domain, &nested, after)?;
-                        let condition = self.predicate(condition, &nested, after)?;
-                        let chosen = all(member.into_iter().chain([condition]).collect());
-                        if !matches!(chosen, Predicate::Constant(false)) {
-                            choices.push((value, chosen));
-                        }
-                    }
-                    Ok(Set::Select(choices))
-                };
+                let unrolled =
+                    || self.unrolled_numbers((name, sort), domain, condition, bound, after);
                 self.or_visiting(name, unrolled, || {
                     let chosen = self.chosen((name, sort), domain, condition, bound, after)?;
                     Ok(Set::Values(Box::new(chosen), numbers))

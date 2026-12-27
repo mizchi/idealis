@@ -149,7 +149,7 @@ impl<'m> Compiler<'m> {
             || domain.is_some_and(|domain| {
                 self.is_local(name)
                     || self.computed_value(domain)
-                    || self.model.is_integer_sort(sort) && self.computed_integers(domain)
+                    || self.model.is_integer_sort(sort) && self.lists_integers(sort, domain)
                     || self.may_be_too_long(name, sort, domain)
             })
     }
@@ -368,7 +368,7 @@ impl<'m> Compiler<'m> {
         let accumulator = local(&fold.accumulator, held.sort)?;
         let step = |body: &Expr| self.accumulator(held.sort, body, bound, after);
         let visits = if let Expr::Range(low, high) = &fold.domain {
-            let (first, last) = (self.range_ends(low, high))
+            let (first, last) = (self.range_ends(low, high, bound))
                 .and_then(|(low, high)| Some((i64::try_from(low).ok()?, i64::try_from(high).ok()?)))
                 .ok_or_else(|| Unsupported::new("an end of a fold's range is not bounded"))?;
             let most = self.model.limits.get(Limit::Fold) as i128;

@@ -1,4 +1,4 @@
-//! The integers that a set may hold, as its form shows (#493).
+//! The integers that a set may hold, as its form shows (#493, #496).
 use super::*;
 
 /// The least and the greatest integer that a set may hold. The first is above
@@ -23,6 +23,12 @@ impl Reach {
     /// The integers of both sets.
     pub(super) fn and(self, other: Self) -> Self {
         Self(self.0.max(other.0), self.1.min(other.1))
+    }
+
+    /// The least and the greatest, where both are known.
+    fn ends(self) -> Option<(i128, i128)> {
+        let known = self.0 <= self.1 && self.0 != i128::MIN && self.1 != i128::MAX;
+        known.then_some((self.0, self.1))
     }
 
     pub(super) fn holds(self, value: i64) -> bool {
@@ -92,6 +98,48 @@ impl Compiler<'_> {
         })
     }
 
+    /// Visits the values of a domain, or unrolls the binder where its body is
+    /// not read for a value that may have no code and the domain holds none.
+    pub(super) fn or_unrolling<T>(
+        &self,
+        sort: &str,
+        domain: Option<&Expr>,
+        visited: impl FnOnce() -> Result<T, Unsupported>,
+        unrolled: impl FnOnce() -> Result<T, Unsupported>,
+    ) -> Result<T, Unsupported> {
+        visited().or_else(|error| match domain {
+            Some(domain) if self.model.is_integer_sort(sort) && !self.leaves_sort(sort, domain) => {
+                unrolled().map_err(|_| error)
+            }
+            _ => Err(error),
+        })
+    }
+
+    /// Whether the integers of a domain are listed one by one, as those that a
+    /// step computes are, rather than asked for among the values of its sort.
+    pub(super) fn lists_integers(&self, sort: &str, domain: &Expr) -> bool {
+        self.leaves_sort(sort, domain) || self.computed_integers(domain) && !self.is_empty(domain)
+    }
+
+    /// Whether the form of a set of integers shows that it holds none.
+    pub(super) fn is_empty(&self, set: &Expr) -> bool {
+        let reach = self.reach(set, &Bindings::new());
+        reach.0 > reach.1
+    }
+
+    /// Whether a domain may hold integers that are not of its sort. A binder
+    /// that is unrolled over the sort would leave these out.
+    pub(super) fn leaves_sort(&self, sort: &str, domain: &Expr) -> bool {
+        // The names that are bound around a domain are not looked up, so the
+        // answer is the same wherever it is asked for.
+        let reach = self.reach(domain, &Bindings::new());
+        match (reach.ends(), self.reach_of_sort(sort).ends()) {
+            (Some(_), Some((low, high))) => !(low <= reach.0 && reach.1 <= high),
+            _ if reach.0 > reach.1 => false,
+            _ => self.computed_integers(domain),
+        }
+    }
+
     /// The integers that the variable of a binder may be.
     pub(super) fn reach_of(&self, sort: &str, domain: Option<&Expr>, bound: &Bindings) -> Reach {
         match domain {
@@ -118,9 +166,23 @@ impl Compiler<'_> {
             Expr::At(_, inner) | Expr::Choose(_, _, inner) | Expr::Extremum(_, inner) => {
                 reach(inner)
             }
-            Expr::Count(_) | Expr::Length(_) | Expr::Arith(..) | Expr::Sum(..) => {
-                let bounds = (self.steps.borrow()).integer_bounds(self.model, set);
-                bounds.map_or(Reach::ANY, |bounds| Reach::of(Some(bounds)))
+            Expr::Count(_) | Expr::Length(_) | Expr::Sum(..) => self.bounded(set),
+            Expr::Arith(op, left, right) => {
+                let (left, given) = (
+                    self.reach_of_integer(left, bound),
+                    self.reach_of_integer(right, bound),
+                );
+                match (left.ends(), given.ends()) {
+                    (Some(left), Some(given)) => Reach::of(Some(idealis_syntax::operation_bounds(
+                        self.model,
+                        *op,
+                        left,
+                        (right, given),
+                    )))
+                    // The model is refused where a result may be another one.
+                    .and(Reach(i64::MIN.into(), i64::MAX.into())),
+                    _ => self.bounded(set),
+                }
             }
             Expr::If(_, left, right) => reach(left).or(reach(right)),
             Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) => {
@@ -130,9 +192,8 @@ impl Compiler<'_> {
             Expr::Binary(SetOp::Intersection, left, right) => reach(left).and(reach(right)),
             Expr::Select(_, sort, domain, _) => self.reach_of(sort, domain.as_deref(), bound),
             Expr::Range(low, high) => {
-                let ends = self.range_ends(low, high);
-                let ends = ends.map_or(Reach::ANY, |ends| Reach::of(Some(ends)));
-                ends.and(Reach(reach(low).0, reach(high).1))
+                let ends = self.range_ends(low, high, bound);
+                ends.map_or(Reach::ANY, |ends| Reach::of(Some(ends)))
             }
             Expr::Keys(rows) => self.reach_of_rows(rows, None, bound).0,
             Expr::ReachableFrom(roots, rows) => {
@@ -153,6 +214,37 @@ impl Compiler<'_> {
             }
             _ => Reach::ANY,
         }
+    }
+
+    /// The integers that an expression of one integer may be.
+    fn reach_of_integer(&self, expr: &Expr, bound: &Bindings) -> Reach {
+        let reach = self.reach(expr, bound);
+        match expr {
+            Expr::Arith(..) => reach,
+            _ => reach.and(self.bounded(expr)),
+        }
+    }
+
+    /// `reach_of_integer` where a value has any integer of the scope that no
+    /// binder gives it.
+    fn bounded(&self, expr: &Expr) -> Reach {
+        let bounds = (self.steps.borrow()).integer_bounds(self.model, expr);
+        bounds.map_or(Reach::ANY, |bounds| Reach::of(Some(bounds)))
+    }
+
+    /// The least and the greatest integer that `low..high` may hold, estimated
+    /// with the values that facts fix for `rel`s.
+    pub(super) fn range_ends(
+        &self,
+        low: &Expr,
+        high: &Expr,
+        bound: &Bindings,
+    ) -> Option<(i128, i128)> {
+        let ends = |end: &Expr| {
+            let end = idealis_semantics::with_fixed_values(end, &self.pinned);
+            self.reach_of_integer(&end, bound).ends()
+        };
+        Some((ends(low)?.0, ends(high)?.1))
     }
 
     /// The integers in a field of values.

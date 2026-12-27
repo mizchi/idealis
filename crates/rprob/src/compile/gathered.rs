@@ -376,6 +376,7 @@ impl<'m> Compiler<'m> {
                 let condition = self.predicate(condition, bound, after)?;
                 Rows::If(Box::new((condition, rows(yes)?, rows(no)?)))
             }
+            Expr::Map(_, _, domain, _) if self.is_empty(domain) => Rows::Empty,
             Expr::Map(name, sort, domain, values) => {
                 let coding = self.recoding(sort);
                 let keys = self.visited(sort, Some(domain), bound, after)?;
