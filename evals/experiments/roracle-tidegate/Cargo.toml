@@ -1,0 +1,10 @@
+[package]
+name = "roracle-tidegate"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+png = "=0.18.0"
+roracle = { path = "../../../crates/roracle" }
+serde_json = "1.0"
