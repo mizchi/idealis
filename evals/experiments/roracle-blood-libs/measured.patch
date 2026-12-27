@@ -1,0 +1,264 @@
+--- a/tests/crates/src/bin/bench/harness.rs
++++ b/tests/crates/src/bin/bench/harness.rs
+@@ -1,7 +1,6 @@
+ //! 計測と照合の結果を roracle に渡し、JSON にするまで。移植のライブラリに依存しないので、単独で試せる。
+-use roracle::{BenchReport, CheckReport, Observation, Status};
++use roracle::{CheckReport, CheckedOutput, Measured, MeasuredConfig, MeasuredReport, Observation, Status};
+ use serde_json::{json, Value};
+-use std::cell::Cell;
+ use std::hint::black_box;
+ use std::rc::Rc;
+ use std::time::Instant;
+@@ -10,7 +9,7 @@
+ /// 出力と、全部の周の合計の時間。
+ pub type Outcome = Result<(Vec<u8>, u64), String>;
+ 
+-pub const MOST_PASSES: u64 = 1 << 20;
++pub const MOST_PASSES: u32 = 1 << 20;
+ 
+ pub struct Clock {
+     pub passes: u64,
+@@ -33,44 +32,23 @@
+     }
+ }
+ 
+-/// 最初の呼び出しで、1 回の計測がおよそ `sample` ns になる周回数を決めて `passes` に入れる。
+-/// そのあとは合計の時間だけ `now` を進める。1 周あたりの時間は、`measured` で最後に求める。
+-pub fn timed<'a>(now: &'a Cell<u64>, passes: &'a Cell<u64>, sample: u64, run: impl Fn(u64) -> Outcome + 'a) -> impl FnMut(&()) -> Observation<Output> + 'a {
+-    let unknown = |reason: &str| Observation::Unknown { reason: reason.into() };
+-    move |_| {
+-        if passes.get() > 0 {
+-            return match run(passes.get()) {
+-                Ok((out, ns)) => match now.get().checked_add(ns) {
+-                    // 0 ns なら時計が進まず、roracle が測定不能にする。
+-                    Some(next) => {
+-                        now.set(next);
+-                        Observation::value(Rc::new(out))
+-                    }
+-                    None => unknown("the total time overflows"),
+-                },
+-                Err(message) => Observation::Error { message },
+-            };
+-        }
+-        let (mut tried, mut first) = (1, None);
+-        loop {
+-            let (out, ns) = match run(tried) {
+-                Ok(done) => done,
+-                Err(message) => return Observation::Error { message },
+-            };
+-            if first.get_or_insert_with(|| out.clone()) != &out {
+-                return Observation::Error { message: "the output changed while choosing the number of passes".into() };
+-            }
+-            if ns > 0 {
+-                let aimed = u128::from(tried) * u128::from(sample) / u128::from(ns);
+-                passes.set(aimed.clamp(1, MOST_PASSES.into()) as u64);
+-                return Observation::value(Rc::new(out));
+-            }
+-            if tried == MOST_PASSES { return unknown("the clock did not advance") }
+-            tried = (tried * 32).min(MOST_PASSES);
+-        }
++/// 周回数は roracle が決める。時間は全部の周の合計で、1 周あたりの時間は roracle が最後に求める。
++pub fn timed<'a>(run: impl Fn(u64) -> Outcome + 'a) -> impl FnMut(&(), u32) -> Measured<Output> + 'a {
++    move |_, passes| {
++        let (seen, ns) = match run(passes.into()) {
++            Ok((out, ns)) => (Observation::value(Rc::new(out)), ns),
++            Err(message) => (Observation::Error { message }, 0),
++        };
++        Measured::new(seen, ns, passes.into(), CheckedOutput::Last)
+     }
+ }
+ 
++pub fn config(sample: u64, samples: u32) -> MeasuredConfig {
++    MeasuredConfig {
++        baseline: "rust".into(), scope: "one pass over the input".into(), samples, target_sample_ns: sample, max_iterations: MOST_PASSES, ..Default::default()
++    }
++}
++
+ fn shown(o: &Observation<Output>) -> String {
+     match o {
+         Observation::Value { value } => String::from_utf8_lossy(value).into_owned(),
+@@ -80,36 +58,11 @@
+     }
+ }
+ 
+-struct Failure<'a> {
+-    phase: &'a str,
+-    implementation: &'a str,
+-    sample: Option<u32>,
+-    iteration: Option<u32>,
+-    status: Status,
+-    reference: &'a Observation<Output>,
+-    actual: &'a Observation<Output>,
+-}
+-
+-fn checked<I>(report: &CheckReport<I, Output>) -> Option<Failure<'_>> {
+-    report.cases.iter().flat_map(|case| case.comparisons.iter().map(move |one| (case, one))).find(|(_, one)| one.status != Status::Matched).map(
+-        |(case, one)| Failure { phase: "preflight", implementation: &one.id, sample: None, iteration: None, status: one.status, reference: &case.reference, actual: &one.actual },
+-    )
+-}
+-
+-fn failure(report: &BenchReport<(), Output>) -> Option<Failure<'_>> {
+-    let Some(found) = &report.failure else { return checked(&report.preflight) };
+-    let case = report.preflight.cases.iter().find(|case| case.case.id == found.case)?;
+-    Some(Failure {
+-        phase: &found.phase, implementation: &found.implementation, sample: found.sample, iteration: Some(found.iteration),
+-        status: found.status, reference: &case.reference, actual: &found.actual,
+-    })
+-}
+-
+-/// 計測の結果。`passes` は実装の並びと同じ順の周回数。失敗したら、時間と比は出さず、失敗した実際の出力を見せる。
+-pub fn measured(report: &BenchReport<(), Output>, passes: &[u64]) -> Value {
++/// 計測の結果。失敗したら、時間と比は出さず、失敗した実際の出力を見せる。
++pub fn measured(report: &MeasuredReport<(), Output>) -> Value {
+     if report.status != Status::Matched {
+-        let Some(f) = failure(report) else { return json!({"status": report.status}) };
+-        let (want, got) = (shown(f.reference), shown(f.actual));
++        let Some(f) = report.failures().next() else { return json!({"status": report.status}) };
++        let (want, got) = (shown(f.expected), shown(f.actual));
+         // 値が違うときだけ、最初に食い違った文字の少し手前から見せる。
+         let same = if f.status == Status::Mismatch { want.chars().zip(got.chars()).take_while(|(a, b)| a == b).count() } else { 0 };
+         let near = |s: &str| s.chars().skip(same.saturating_sub(40)).take(120).collect::<String>();
+@@ -118,18 +71,10 @@
+             "same": same, "expected": near(&want), "actual": near(&got),
+         });
+     }
+-    let sides: Vec<_> = report.cases[0].measurements.iter().zip(passes).map(|(one, &passes)| {
+-        let all = one.statistics.as_ref().expect("a matched run has samples");
+-        let each = |ns: f64| ns / passes as f64;
+-        let median = each(all.median_ns);
+-        let statistics = json!({"mean_ns": each(all.mean_ns), "median_ns": median, "min_ns": each(all.min_ns), "max_ns": each(all.max_ns)});
+-        (one, median, json!({"id": one.id, "passes": passes, "samples_ns": one.samples_ns, "statistics": statistics}))
+-    }).collect();
+-    let base = sides.iter().find(|(one, ..)| one.id == report.config.baseline).expect("a registered baseline").1;
+     let mut row = json!({"status": report.status});
+-    for (one, median, mut side) in sides {
+-        side["speedup"] = json!(base / median);
+-        row[&one.id] = side;
++    for one in &report.cases[0].measurements {
++        let samples: Vec<_> = one.samples.iter().map(|sample| sample.kernel_ns).collect();
++        row[&one.id] = json!({"id": one.id, "passes": one.iterations, "samples_ns": samples, "statistics": one.statistics, "speedup": one.speedup});
+     }
+     row
+ }
+--- a/tests/crates/src/bin/bench/main.rs
++++ b/tests/crates/src/bin/bench/main.rs
+@@ -16,10 +16,9 @@
+ mod web;
+ 
+ pub use harness::Clock;
+-use harness::{measured, mismatch, shrink, timed, Found, Outcome, Output};
++use harness::{config, measured, mismatch, shrink, timed, Found, Outcome, Output};
+ pub use input::*;
+-use roracle::{BenchConfig, Observation, OracleGroup, Status};
+-use std::cell::Cell;
++use roracle::{Observation, OracleGroup, Status};
+ use std::ffi::{c_char, CStr};
+ use std::rc::Rc;
+ 
+@@ -106,18 +105,14 @@
+ }
+ 
+ fn measure(bench: &Bench, samples: u32) -> serde_json::Value {
+-    let now = Cell::new(0);
+-    let passes = [Cell::new(0), Cell::new(0)];
+-    let sample = 2_000_000;
+     let mut group = OracleGroup::new(bench.name);
+     group
+         .case("input", ())
+         .reference("original", |_| Observation::value(Rc::new(original(bench, 1).unwrap().0)))
+-        .test_function("rust", timed(&now, &passes[0], sample, |passes| original(bench, passes)))
+-        .test_function("blood", timed(&now, &passes[1], sample, |passes| port(bench.name, &bench.input, passes)));
+-    let config = BenchConfig { baseline: "rust".into(), scope: "one pass over the input".into(), samples, warmup: 1, ..Default::default() };
+-    let report = group.bench_with_clock(config, || now.get()).unwrap();
+-    let mut row = measured(&report, &[passes[0].get(), passes[1].get()]);
++        .measured_function("rust", timed(|passes| original(bench, passes)))
++        .measured_function("blood", timed(|passes| port(bench.name, &bench.input, passes)));
++    let report = group.bench_measured(config(2_000_000, samples)).unwrap();
++    let mut row = measured(&report);
+     row["name"] = bench.name.into();
+     if report.status == Status::Matched {
+         row["crate"] = bench.original.into();
+--- a/tests/crates/tests/harness.rs
++++ b/tests/crates/tests/harness.rs
+@@ -3,8 +3,8 @@
+ #[path = "../src/bin/bench/harness.rs"]
+ mod harness;
+ 
+-use harness::{measured, mismatch, shrink, timed, Clock, Found, Outcome, Output, MOST_PASSES};
+-use roracle::{BenchConfig, Observation, OracleGroup, Status};
++use harness::{config, measured, mismatch, shrink, timed, Clock, Found, Outcome, Output, MOST_PASSES};
++use roracle::{Observation, OracleGroup, Status};
+ use serde_json::Value;
+ use std::cell::Cell;
+ use std::rc::Rc;
+@@ -28,8 +28,6 @@
+ 
+ /// `rust` と `blood` は、呼び出しの番号と周回数を受け取る。
+ fn bench(sample: u64, rust: impl Fn(u32, u64) -> Outcome, blood: impl Fn(u32, u64) -> Outcome) -> Value {
+-    let now = Cell::new(0);
+-    let passes = [Cell::new(0), Cell::new(0)];
+     let counted = |run: &dyn Fn(u32, u64) -> Outcome, calls: &Cell<u32>, passes| {
+         calls.set(calls.get() + 1);
+         run(calls.get(), passes)
+@@ -39,11 +37,9 @@
+     group
+         .case("input", ())
+         .reference("original", |_| Observation::value(Rc::new(b"same".to_vec())))
+-        .test_function("rust", timed(&now, &passes[0], sample, |n| counted(&rust, &calls[0], n)))
+-        .test_function("blood", timed(&now, &passes[1], sample, |n| counted(&blood, &calls[1], n)));
+-    let config = BenchConfig { baseline: "rust".into(), samples: SAMPLES, warmup: 1, ..Default::default() };
+-    let report = group.bench_with_clock(config, || now.get()).unwrap();
+-    measured(&report, &[passes[0].get(), passes[1].get()])
++        .measured_function("rust", timed(|n| counted(&rust, &calls[0], n)))
++        .measured_function("blood", timed(|n| counted(&blood, &calls[1], n)));
++    measured(&group.bench_measured(config(sample, SAMPLES)).unwrap())
+ }
+ 
+ fn takes(total: impl Fn(u64) -> u64) -> impl Fn(u32, u64) -> Outcome { move |_, passes| Ok((b"same".to_vec(), total(passes))) }
+@@ -54,17 +50,17 @@
+     let row = bench(2, takes(|n| n / 2), takes(|n| n * 5 / 2));
+     let median = |side: &str| row[side]["statistics"]["median_ns"].as_f64().unwrap();
+     assert_eq!(row["status"], "matched", "{row}");
+-    assert_eq!((median("rust"), row["rust"]["passes"].as_u64()), (0.5, Some(4)));
++    assert_eq!((median("rust"), row["rust"]["passes"].as_u64()), (0.5, Some(10)));
+     assert_eq!((median("blood"), row["blood"]["passes"].as_u64()), (2.0, Some(1)));
+     assert_eq!(row["blood"]["speedup"], 0.25);
+     let row = bench(5, |_, n| Ok((b"same".to_vec(), if n == 1 { 2 } else { n * 5 / 2 })), takes(|n| n * 100));
+-    assert_eq!((&row["rust"]["passes"], &row["rust"]["samples_ns"][0], &row["rust"]["statistics"]["median_ns"]), (&2.into(), &5.into(), &2.5.into()));
++    assert_eq!((&row["rust"]["passes"], &row["rust"]["samples_ns"][0], &row["rust"]["statistics"]["median_ns"]), (&3.into(), &7.into(), &(7.0 / 3.0).into()));
+ }
+ 
+ #[test]
+ fn an_ordinary_measurement_is_divided_once() {
+     let row = bench(2_000_000, takes(|n| n * 1000), takes(|n| n * 250));
+-    assert_eq!((&row["rust"]["passes"], &row["blood"]["passes"]), (&2000.into(), &8000.into()));
++    assert_eq!((&row["rust"]["passes"], &row["blood"]["passes"]), (&2400.into(), &9600.into()));
+     assert_eq!(row["blood"]["samples_ns"].as_array().unwrap().len(), SAMPLES as usize);
+     assert_eq!(row["blood"]["speedup"], 4.0);
+ }
+@@ -82,18 +78,19 @@
+         largest.set(largest.get().max(n));
+         Ok((b"same".to_vec(), 0))
+     });
+-    assert!(failed(&row, "unknown", "preflight", "blood").contains("did not advance"));
+-    assert_eq!(largest.get(), MOST_PASSES);
+-    // 周回数を決めたあとで 0 ns になる場合と、合計があふれる場合。
++    assert!(failed(&row, "unknown", "clock", "blood").contains("0 ns"));
++    assert_eq!(largest.get(), u64::from(MOST_PASSES));
++    // 較正の途中で 0 ns になる場合と、計測で 0 ns になる場合。
+     let row = bench(1000, |call, n| Ok((b"same".to_vec(), if call > 2 { 0 } else { n })), takes(|n| n));
+     failed(&row, "unknown", "clock", "rust");
+-    let row = bench(1000, takes(|n| n), |call, n| Ok((b"same".to_vec(), if call > 2 { u64::MAX } else { n })));
+-    assert!(failed(&row, "unknown", "sample", "blood").contains("overflows"));
++    let row = bench(1000, takes(|n| n), |call, n| Ok((b"same".to_vec(), if call > 7 { 0 } else { n })));
++    assert!(failed(&row, "unknown", "clock", "blood").contains("0 ns"));
++    assert_eq!(row["sample"], 1);
+ }
+ 
+ #[test]
+ fn the_failed_sample_is_shown() {
+-    let changes = |call, n| Ok((if call > 3 { b"sane".to_vec() } else { b"same".to_vec() }, n));
++    let changes = |call, n| Ok((if call > 7 { b"sane".to_vec() } else { b"same".to_vec() }, n));
+     for (row, side) in [(bench(1000, changes, takes(|n| n)), "rust"), (bench(1000, takes(|n| n), changes), "blood")] {
+         assert_eq!(failed(&row, "mismatch", "sample", side), "sane");
+         assert_eq!((&row["expected"], &row["same"], &row["sample"]), (&"same".into(), &2.into(), &1.into()));
