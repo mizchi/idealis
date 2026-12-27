@@ -23,6 +23,12 @@
 
 - [x] 開発用typescript featureのtypescript::definitionsでRustのrequest/report型からTS宣言を生成する。既定buildはts-rsやNode bindingを要求しない。生成型はobject形式を表し、serdeの実行時制約やlegacy sequenceの全受理範囲をTS型だけで表さない。
 
+- [x] `compare_with`による比較規則の置き換え。絶対・相対・ULPの浮動小数点誤差、集合・多重集合、RGBA画像、任意の述語をcheck・bench・replayで共用する。比較器のID・版・設定をversion 2のreportに記録し、異なる比較器でのreplayを実装の実行前に拒否する。
+- [x] 失敗ごとのcase・入力・実装・phase・sample・iteration・期待値・観測をcheck・stream・bench・replayから取り出す`failures`。文字列とバイト列の最初の相違位置と抜粋、`assert_matched`とCLIの`--diagnose`での表示。
+- [x] caseを逐次取り出し、保持方針と打ち切りを別々に指定する`check_stream`。保持しない観測はcaseごとに破棄し、集約と件数には含める。部分的な記録をreplay用に変換しない。
+- [x] 実装が返す総nsと周回数を使う`measured_function`と`bench_measured`。周回数の較正、呼び出し全体と実装内部の時間の記録と選択、0 ns・0周・逆行・予算超過での速度比の無効化。
+- [x] replayの検証は保存reportを複製しない。JSONへ保存した有限の`f64`は同じbit列へ戻る。
+
 ## 非対応・対象外
 
 - [ ] PBTの生成器・縮小・seed互換。idealis-connectの役割であり、このcrateでは提供しない。
@@ -30,12 +36,14 @@
 - [ ] 信頼区間・統計検定・Criterion互換のrunner/proc macro、並列測定やsharding。
 - [ ] callbackのtimeout・panic捕捉・プロセス隔離、共有可変入力の検出、保存データの真正性検証。
 
+- [ ] 比較器の述語そのものの同一性、`measured_function`が申告した時間・周回数・照合した出力の検証。
+
 ## 制約と根拠
 
 - [x] referenceが正しいことや実装との独立性はホストが確認する。照合一致は実行した入力と射影した観測の範囲。
 - [x] 測定は関数呼び出しと出力構築を含み、比較と出力破棄は含まない。初期化を含めるかはadapterが決めscopeへ記録する。
 - [x] 集約はerror > mismatch > unknown > invalid > matched。非成功の保存値も保持し、replayは保存判定を再計算する。
 
-[README](README.md)、[比較とreport](src/report.rs)、[groupとreplay](src/group.rs)、[測定](src/bench.rs)、[JSON境界](src/wire.rs)、[観測visitor](src/wire_observation.rs)、[Wasm ABI](src/wasm.rs)、[挙動テスト](tests/oracle.rs)、[bytes互換テスト](tests/bytes.rs)、[Criterion](benches/wire.rs)を参照。
+[README](README.md)、[比較とreport](src/report.rs)、[groupとreplay](src/group.rs)、[測定](src/bench.rs)、[比較器](src/comparator.rs)、[診断](src/diagnose.rs)、[逐次照合](src/stream.rs)、[内部計測](src/measured.rs)、[JSON境界](src/wire.rs)、[観測visitor](src/wire_observation.rs)、[Wasm ABI](src/wasm.rs)、[挙動テスト](tests/oracle.rs)、[比較器のテスト](tests/comparator.rs)、[診断のテスト](tests/diagnostics.rs)、[逐次照合のテスト](tests/stream.rs)、[内部計測のテスト](tests/measured.rs)、[複製回数のテスト](tests/replay_clones.rs)、[bytes互換テスト](tests/bytes.rs)、[Criterion](benches/wire.rs)を参照。
 
 Value境界の根拠は[Valueテスト](tests/value.rs)。TS宣言の原本は[型生成](src/typescript.rs)、再生成の入口は[example](examples/typescript.rs)。napi-rs bindingはworkspaceのeval試作で、このcrateの配布bindingには含まない。

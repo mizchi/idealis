@@ -2,7 +2,7 @@
 
 Cargoの依存名とRustのimportは`roracle`。リポジトリ内の配置は`crates/roracle`。
 
-Rustの`#[test]`から複数実装を同じオラクルへ照合し、同じ登録で速度を比較する試作ライブラリ。任意の入力型と`PartialEq`の観測型を使える。TLA+やSMTの検査器、テストランナー、外部プロセスの実行機能は内蔵しない。
+Rustの`#[test]`から複数実装を同じオラクルへ照合し、同じ登録で速度を比較する試作ライブラリ。任意の入力型と`PartialEq`の観測型を使える。許容誤差や順序を無視した比較は、比較器として明示する。TLA+やSMTの検査器、テストランナー、外部プロセスの実行機能は内蔵しない。
 
 ## テストへの組み込み
 
@@ -43,7 +43,65 @@ let recorded = serde_json::from_str(&saved)?;
 group.replay(&recorded)?.assert_matched();
 ```
 
+`check`は全caseの観測を保持する。大きな入力や出力では、下の`check_stream`を使う。
+
 `replay`は保存入力で対象実装だけを実行し、保存referenceへ照合する。reference callbackは呼ばない。同じgroup/reference/実装IDを登録する。case未登録なら保存caseを使い、登録済みなら入力も含めて一致を要求する。保存判定は再計算し、件数やID、集約statusの不整合を拒否する。保存データの真正性、ソース・バイナリのhash、モデル版の固定はホストの責任。
+
+## 比較器
+
+既定の比較は`PartialEq`の完全一致。`compare_with`で規則を置き換えると、check・bench・replayが同じ規則を使う。`Unknown`・`Invalid`・`Error`と空の`Allowed`の扱いは変わらず、比較器は値どうしの比較だけを決める。`Allowed`では、許容値のどれか1つを比較器が受理すれば一致になる。
+
+```rust,ignore
+use roracle::{Comparator, FloatTolerance};
+
+group.compare_with(Comparator::float(FloatTolerance {
+    relative: 1e-12,
+    ulps: 4,
+    ..FloatTolerance::default()
+})?);
+```
+
+| 比較器                         | 観測型             | 規則                                                                         |
+| ------------------------------ | ------------------ | ---------------------------------------------------------------------------- |
+| `Comparator::float` / `floats` | `f64` / `Vec<f64>` | 絶対誤差・相対誤差・ULPのどれか1つを満たせば一致。境界値を含む               |
+| `Comparator::set` / `multiset` | `Vec<T: Ord>`      | 順序を無視する。`set`は重複も無視する                                        |
+| `Comparator::image`            | `RgbaImage`        | 寸法の一致を要求し、比較領域・チャンネル差・外れ画素の割合・平均差で判定する |
+| `Comparator::new`              | 任意               | ID・版・設定と述語を渡す                                                     |
+
+NaNは既定で不一致、`nan_equal`でNaNどうしを一致にする。無限大は同じ符号の無限大とだけ一致する。`0.0`と`-0.0`は既定で一致し、`distinguish_zero_sign`で区別する。`f32`は`FloatTolerance::accepts_f32`を`Comparator::new`から使う。画像の外へ出る比較領域や、寸法に合わない画素数は、同じ画像どうしでも不一致にする。
+
+比較器を使ったreportは`version`が2になり、比較器のID・版・設定を`comparator`に記録する。`replay`は同じ比較器の登録を要求し、未登録や設定違いを、実装を実行する前に拒否する。version 1の記録は完全一致で再生する。述語の中身は検査できないので、規則を変えたら版を上げる。不一致の理由は`group.explain(&failure)`で、保存した観測から計算し直せる。
+
+## 失敗の診断
+
+`CheckReport`・`StreamReport`・`BenchReport`・`MeasuredReport`の`failures()`は、失敗ごとにcase ID・入力・実装ID・phase・sample・iteration・status・期待値・実際の観測を返す。事前照合の後にだけ出力が変わった場合も、実際に失敗した呼び出しの観測が入る。
+
+| phase                                             | 意味                                                         |
+| ------------------------------------------------- | ------------------------------------------------------------ |
+| `check`                                           | `check`・`check_stream`・`replay`の照合                      |
+| `preflight` / `warmup` / `calibration` / `sample` | benchの各段階の照合                                          |
+| `clock` / `iterations` / `budget`                 | 出力は一致したが、時計・周回数・予算の異常で測定が成立しない |
+
+観測型が文字列かバイト列（`Rc`などのポインタ越しを含む）なら、`failure.difference()`が最初に異なるbyte位置、両方の長さ、前後の短い抜粋を返す。独自の型は`Locate`を実装する。`assert_matched`は先頭5件の失敗を抜粋で表示し、report全体は出力しない。CLIは`roracle --diagnose`で同じ診断をstderrへ書く。stdoutの応答は変わらない。
+
+## 逐次照合
+
+```rust,ignore
+use roracle::{Case, Retention, StreamConfig};
+
+let cases = (0..100_000).map(|seed| Case { id: seed.to_string(), input: generate(seed) });
+let report = group.check_stream(cases, StreamConfig {
+    retain: Retention::Failures(10),
+    stop_after_failed_cases: None,
+})?;
+report.assert_matched();
+```
+
+`check_stream`はcaseを1つずつ取り出して照合し、保持しない観測をその場で破棄する。`retain`は保持するcase（全件・最初のN件の失敗・なし）だけを決め、実行は止めない。止めるのは`stop_after_failed_cases`で、未実行のcaseが残れば`stopped`がtrueになる。statusと件数は、保持しなかったcaseも含めて集約する。空の入力と重複IDはエラーにする。重複の検査のため、IDは最後まで保持する。
+
+`StreamReport`はreplay用の記録ではない。全件を実行して保持した場合だけ、`into_check_report`で`CheckReport`へ変換できる。
+
+[retention.rs](examples/retention.rs)で、1 MiBの入力を200件照合したときのheapのピークと時間を測れる。
 
 ## 比較ベンチマーク
 
@@ -67,6 +125,35 @@ report.assert_matched();
 sampleごとに開始実装を回し、隣のsampleで順序を逆にする。reportには実行順と、固定iterationsの合計nsを保存する。mean/median/min/maxは1呼び出し当たりのns。速度比は`baselineのmedian / 対象のmedian`で、対象が速いほど1を超える。信頼区間や有意差は出さない。`max_evaluations`はreference・preflight・warmupを含む予定呼び出し数の上限で、壁時計のtimeoutではない。
 
 nativeの`bench`は`Instant`を使う。Wasmは`bench_with_clock(config, clock)`へ単調増加するns時計を渡す。0時間・逆行・累積時間overflowは`unknown`にし、速度比を返さない。JSON ABIは観測batchの照合を扱う。benchmarkのcallbackとclockのJS bindingは提供しない。実行例は[comparison.rs](examples/comparison.rs)、外部実装比較は[評価アダプタ](../../evals/experiments/oracle-comparison)を参照。
+
+### 実装が測った時間を使う
+
+静的ライブラリやGPUのように実装の内部で時間を測る場合は、`measured_function`で登録する。callbackは要求された周回数を受け取り、観測・総経過ns・実行した周回数・どの周の出力を返したかを`Measured`で返す。
+
+```rust,ignore
+use roracle::{CheckedOutput, Measured, MeasuredConfig, TimingBasis};
+
+group.measured_function("native", |input, iterations| {
+    let (output, elapsed_ns) = run_native(input, iterations);
+    Measured {
+        observation: Observation::value(output),
+        elapsed_ns,
+        iterations: iterations.into(),
+        checked: CheckedOutput::Last,
+    }
+});
+let report = group.bench_measured(MeasuredConfig {
+    baseline: "native".into(),
+    basis: TimingBasis::Kernel,
+    ..MeasuredConfig::default()
+})?;
+```
+
+`bench_measured`は、1回の呼び出しが`target_sample_ns`に届くまで実装ごとに周回数を増やし、`max_iterations`で止める。reportには較正と各sampleの総ns・周回数・照合した出力をそのまま残し、1周当たりの値は集計時に割って求める。整数へ丸めないので、平均1 ns未満も区別できる。
+
+`TimingBasis::Kernel`は実装が返した時間、`Call`はホストの時計で測った呼び出し全体を比べる。どちらでも両方の値を記録する。`Kernel`では全実装に`measured_function`を要求する。`Call`では`test_function`も使え、時計を1周ごとに読む。
+
+不一致のほか、sample全体が0 ns、0周、時計の逆行、`max_evaluations`の超過では、全caseの速度比を取り消す。`max_evaluations`は実装内部の周回数も数える。実装が申告した時間・周回数・`checked`の正しさは検証しない。実行例は[measured.rs](examples/measured.rs)。
 
 ## 対応範囲
 

@@ -1,7 +1,11 @@
 //! Differential tests and comparative benchmarks against an explicit oracle.
 mod bench;
+mod comparator;
+mod diagnose;
 mod group;
+mod measured;
 mod report;
+mod stream;
 #[cfg(feature = "typescript")]
 pub mod typescript;
 #[cfg(target_arch = "wasm32")]
@@ -10,8 +14,17 @@ mod wire;
 mod wire_observation;
 
 pub use bench::{BenchCase, BenchConfig, BenchFailure, BenchReport, Measurement, Statistics};
+pub use comparator::{
+    Comparator, ComparatorSpec, FloatTolerance, ImageTolerance, Region, RgbaImage,
+};
+pub use diagnose::{Difference, Failure, Locate};
 pub use group::OracleGroup;
+pub use measured::{
+    CheckedOutput, Measured, MeasuredCase, MeasuredConfig, MeasuredReport, MeasuredSample,
+    MeasuredTarget, TimingBasis,
+};
 pub use report::{Case, CaseReport, CheckReport, Comparison, Error, Observation, Status};
+pub use stream::{Retention, StatusCounts, StreamConfig, StreamReport};
 
 /// The comparison rules, for tests that ground them against models (plans
 /// 0093, 0094). Not a stable API.
@@ -25,4 +38,6 @@ pub mod grounding {
         crate::report::compare(reference, actual)
     }
 }
-pub use wire::{dispatch, dispatch_json, dispatch_value, dispatch_value_to_json};
+pub use wire::{
+    dispatch, dispatch_json, dispatch_json_diagnosed, dispatch_value, dispatch_value_to_json,
+};

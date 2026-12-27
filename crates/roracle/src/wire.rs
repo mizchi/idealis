@@ -53,6 +53,21 @@ pub fn dispatch_json(bytes: &[u8]) -> Vec<u8> {
     output
 }
 
+/// `dispatch_json` with a readable text for each failed comparison. The response is unchanged.
+pub fn dispatch_json_diagnosed(bytes: &[u8]) -> (Vec<u8>, Vec<String>) {
+    emit_response(parse_bytes(bytes), |response| {
+        let diagnostics = match &response {
+            Response::Checked { report } => report
+                .failures()
+                .map(|failure| failure.describe())
+                .collect(),
+            Response::Error { .. } => vec![],
+        };
+        let output = serde_json::to_vec(&response).expect("serializable oracle response");
+        (output, diagnostics)
+    })
+}
+
 fn valid_value_depth(input: &Value) -> bool {
     let mut pending = vec![(input, 0)];
     while let Some((value, depth)) = pending.pop() {
@@ -199,6 +214,7 @@ fn execute_request<R>(
         group: report.group,
         reference: report.reference,
         implementations: report.implementations,
+        comparator: report.comparator,
         status: report.status,
         cases: report
             .cases

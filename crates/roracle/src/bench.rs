@@ -1,5 +1,6 @@
-use crate::report::compare;
-use crate::{CheckReport, Error, Observation, OracleGroup, Status};
+use crate::comparator::judge;
+use crate::diagnose::{assert_matched, case_failures};
+use crate::{CheckReport, Error, Failure, Observation, OracleGroup, Status};
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;
 
@@ -80,10 +81,17 @@ pub struct BenchReport<I, O> {
     pub failure: Option<BenchFailure<O>>,
 }
 
+impl<I, O> BenchReport<I, O> {
+    /// Every preflight failure, or the one failure that stopped the measurement.
+    pub fn failures(&self) -> impl Iterator<Item = Failure<'_, I, O>> {
+        run_failures(&self.preflight, self.failure.as_ref())
+    }
+}
+
 impl<I: Debug, O: Debug> BenchReport<I, O> {
     #[track_caller]
     pub fn assert_matched(&self) {
-        assert_eq!(self.status, Status::Matched, "{self:#?}");
+        assert_matched(&self.preflight.group, self.status, self.failures());
     }
 }
 
@@ -166,9 +174,9 @@ impl<I: Clone, O: Clone + PartialEq> OracleGroup<'_, I, O> {
             let reference = &report.preflight.cases[case_index].reference;
             for iteration in 0..report.config.warmup {
                 for target in &mut self.targets {
-                    let actual = (target.run)(&case.input);
+                    let actual = target.run.observe(&case.input);
                     report.evaluations += 1;
-                    let status = compare(reference, &actual);
+                    let status = judge(self.comparator.as_ref(), reference, &actual);
                     if status != Status::Matched {
                         report.failure = Some(BenchFailure {
                             phase: "warmup".into(),
@@ -185,13 +193,7 @@ impl<I: Clone, O: Clone + PartialEq> OracleGroup<'_, I, O> {
                 }
             }
             for sample in 0..report.config.samples {
-                let offset = (sample as usize / 2) % self.targets.len();
-                let mut order = (0..self.targets.len())
-                    .map(|index| (offset + index) % self.targets.len())
-                    .collect::<Vec<_>>();
-                if sample % 2 == 1 {
-                    order.reverse();
-                }
+                let order = sample_order(self.targets.len(), sample);
                 report.cases[case_index].order.push(
                     order
                         .iter()
@@ -203,11 +205,12 @@ impl<I: Clone, O: Clone + PartialEq> OracleGroup<'_, I, O> {
                     let mut elapsed = 0_u64;
                     for iteration in 0..report.config.iterations {
                         let start = clock();
-                        let actual =
-                            std::hint::black_box((target.run)(std::hint::black_box(&case.input)));
+                        let actual = std::hint::black_box(
+                            target.run.observe(std::hint::black_box(&case.input)),
+                        );
                         let end = clock();
                         report.evaluations += 1;
-                        let status = compare(reference, &actual);
+                        let status = judge(self.comparator.as_ref(), reference, &actual);
                         if status != Status::Matched {
                             report.failure = Some(BenchFailure {
                                 phase: "sample".into(),
@@ -242,43 +245,86 @@ impl<I: Clone, O: Clone + PartialEq> OracleGroup<'_, I, O> {
         }
         for case in &mut report.cases {
             for measurement in &mut case.measurements {
-                if measurement.samples_ns.is_empty() {
-                    continue;
-                }
-                let mut sorted = measurement
-                    .samples_ns
-                    .iter()
-                    .map(|sample| *sample as f64 / f64::from(report.config.iterations))
-                    .collect::<Vec<_>>();
-                sorted.sort_by(f64::total_cmp);
-                let middle = sorted.len() / 2;
-                measurement.statistics = Some(Statistics {
-                    mean_ns: sorted.iter().sum::<f64>() / sorted.len() as f64,
-                    median_ns: if sorted.len() % 2 == 0 {
-                        (sorted[middle - 1] + sorted[middle]) / 2.0
-                    } else {
-                        sorted[middle]
-                    },
-                    min_ns: sorted[0],
-                    max_ns: sorted[sorted.len() - 1],
-                });
+                let iterations = f64::from(report.config.iterations);
+                measurement.statistics = summarize(
+                    measurement
+                        .samples_ns
+                        .iter()
+                        .map(|sample| *sample as f64 / iterations)
+                        .collect(),
+                );
             }
             if report.status == Status::Matched {
                 let baseline = case
                     .measurements
                     .iter()
                     .find(|measurement| measurement.id == report.config.baseline)
-                    .and_then(|measurement| measurement.statistics.as_ref())
-                    .expect("completed baseline")
-                    .median_ns;
+                    .and_then(|measurement| measurement.statistics.clone());
                 for measurement in &mut case.measurements {
-                    measurement.speedup = measurement
-                        .statistics
-                        .as_ref()
-                        .map(|statistics| baseline / statistics.median_ns);
+                    measurement.speedup =
+                        median_ratio(baseline.as_ref(), measurement.statistics.as_ref());
                 }
             }
         }
         Ok(report)
     }
+}
+
+pub(crate) fn run_failures<'a, I, O>(
+    preflight: &'a CheckReport<I, O>,
+    failure: Option<&'a BenchFailure<O>>,
+) -> impl Iterator<Item = Failure<'a, I, O>> {
+    let stopped = failure.and_then(|failure| {
+        let case = preflight
+            .cases
+            .iter()
+            .find(|case| case.case.id == failure.case)?;
+        Some(Failure {
+            phase: &failure.phase,
+            case: &failure.case,
+            input: &case.case.input,
+            implementation: &failure.implementation,
+            sample: failure.sample,
+            iteration: Some(failure.iteration),
+            status: failure.status,
+            expected: &case.reference,
+            actual: &failure.actual,
+        })
+    });
+    case_failures("preflight", &preflight.cases).chain(stopped)
+}
+
+/// Rotate the first target every two samples and reverse every other sample.
+pub(crate) fn sample_order(targets: usize, sample: u32) -> Vec<usize> {
+    let offset = (sample as usize / 2) % targets;
+    let mut order = (0..targets)
+        .map(|index| (offset + index) % targets)
+        .collect::<Vec<_>>();
+    if sample % 2 == 1 {
+        order.reverse();
+    }
+    order
+}
+
+pub(crate) fn summarize(mut values: Vec<f64>) -> Option<Statistics> {
+    values.sort_by(f64::total_cmp);
+    let (min_ns, max_ns) = (*values.first()?, *values.last()?);
+    let middle = values.len() / 2;
+    Some(Statistics {
+        mean_ns: values.iter().sum::<f64>() / values.len() as f64,
+        median_ns: if values.len().is_multiple_of(2) {
+            (values[middle - 1] + values[middle]) / 2.0
+        } else {
+            values[middle]
+        },
+        min_ns,
+        max_ns,
+    })
+}
+
+pub(crate) fn median_ratio(
+    baseline: Option<&Statistics>,
+    target: Option<&Statistics>,
+) -> Option<f64> {
+    Some(baseline?.median_ns / target?.median_ns)
 }

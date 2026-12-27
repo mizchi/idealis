@@ -159,6 +159,7 @@ pub fn check(batch: Batch<'_>) -> Result<String, Error> {
         group: report.group,
         reference: report.reference,
         implementations: report.implementations,
+        comparator: report.comparator,
         status: report.status,
         cases: report
             .cases

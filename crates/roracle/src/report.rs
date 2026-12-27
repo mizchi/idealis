@@ -1,3 +1,5 @@
+use crate::diagnose::{assert_matched, case_failures};
+use crate::{ComparatorSpec, Failure};
 use serde::{Deserialize, Serialize};
 use std::fmt::{Debug, Display, Formatter};
 
@@ -74,6 +76,14 @@ impl<T, E: Display> From<Result<T, E>> for Observation<T> {
 }
 
 pub(crate) fn compare<T: PartialEq>(reference: &Observation<T>, actual: &Observation<T>) -> Status {
+    compare_by(reference, actual, |expected, value| expected == value)
+}
+
+pub(crate) fn compare_by<T>(
+    reference: &Observation<T>,
+    actual: &Observation<T>,
+    accepts: impl Fn(&T, &T) -> bool,
+) -> Status {
     if reference.failure().is_some() || actual.failure().is_some() {
         return Status::aggregate(reference.failure().into_iter().chain(actual.failure()));
     }
@@ -81,8 +91,10 @@ pub(crate) fn compare<T: PartialEq>(reference: &Observation<T>, actual: &Observa
         return Status::Invalid;
     };
     let matched = match reference {
-        Observation::Value { value: expected } => value == expected,
-        Observation::Allowed { values } if !values.is_empty() => values.contains(value),
+        Observation::Value { value: expected } => accepts(expected, value),
+        Observation::Allowed { values } if !values.is_empty() => {
+            values.iter().any(|expected| accepts(expected, value))
+        }
         _ => return Status::Invalid,
     };
     if matched {
@@ -118,6 +130,7 @@ pub struct CaseReport<I, O> {
     pub comparisons: Vec<Comparison<O>>,
 }
 
+/// Version 1 compares with `PartialEq`; version 2 records the comparator to use.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
@@ -126,25 +139,67 @@ pub struct CheckReport<I, O> {
     pub group: String,
     pub reference: String,
     pub implementations: Vec<String>,
+    // The TS types describe dispatch responses, which never carry a comparator.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(skip))]
+    pub comparator: Option<ComparatorSpec>,
     pub status: Status,
     pub cases: Vec<CaseReport<I, O>>,
+}
+
+impl<I, O> CheckReport<I, O> {
+    pub(crate) fn new(
+        group: String,
+        reference: String,
+        implementations: Vec<String>,
+        comparator: Option<ComparatorSpec>,
+        cases: Vec<CaseReport<I, O>>,
+    ) -> Self {
+        Self {
+            version: if comparator.is_some() { 2 } else { 1 },
+            group,
+            reference,
+            implementations,
+            comparator,
+            status: aggregate_cases(&cases),
+            cases,
+        }
+    }
+
+    pub fn failures(&self) -> impl Iterator<Item = Failure<'_, I, O>> {
+        case_failures("check", &self.cases)
+    }
 }
 
 impl<I: Debug, O: Debug> CheckReport<I, O> {
     #[track_caller]
     pub fn assert_matched(&self) {
-        assert_eq!(self.status, Status::Matched, "{self:#?}");
+        assert_matched(&self.group, self.status, self.failures());
     }
+}
+
+pub(crate) fn aggregate_cases<I, O>(cases: &[CaseReport<I, O>]) -> Status {
+    Status::aggregate(
+        cases
+            .iter()
+            .flat_map(|case| case.comparisons.iter().map(|comparison| comparison.status)),
+    )
+}
+
+pub(crate) fn valid_identity(id: &str) -> bool {
+    !id.trim().is_empty() && id.len() <= 256
 }
 
 pub(crate) fn identities<'a>(ids: impl Iterator<Item = &'a str>) -> Result<(), Error> {
     let mut seen = std::collections::BTreeSet::new();
     for id in ids {
-        if id.trim().is_empty() || id.len() > 256 || !seen.insert(id) {
-            return Err(Error(
-                "identities must be nonempty, unique and at most 256 bytes".into(),
-            ));
+        if !valid_identity(id) || !seen.insert(id) {
+            return Err(identity_error());
         }
     }
     Ok(())
+}
+
+pub(crate) fn identity_error() -> Error {
+    Error("identities must be nonempty, unique and at most 256 bytes".into())
 }
