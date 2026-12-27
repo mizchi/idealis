@@ -119,6 +119,7 @@ jobs:
       - run: cargo clippy --all-targets --locked --manifest-path crates/roracle/Cargo.toml -- -D warnings
       - run: cargo test --locked --manifest-path crates/roracle/Cargo.toml
       - run: cargo test --locked --manifest-path crates/roracle/Cargo.toml --bench wire
+      - run: just roracle-tools-test
       - run: just oracle-types-check
       - run: just oracle-native-test
       - run: cargo fmt --manifest-path evals/experiments/workspace-oracle/rust/Cargo.toml -- --check
@@ -153,6 +154,7 @@ jobs:
       - run: cargo build --release --locked --manifest-path crates/roracle/Cargo.toml
       - run: cargo build --release --locked --manifest-path evals/experiments/workspace-oracle/rust/Cargo.toml
       - run: node --test dist/tests/workspace-oracle/contract-test.js
+      - run: node --test dist/tests/roracle-js/contract-test.js
       - run: cargo build --release --locked --manifest-path evals/experiments/oracle-comparison/rust/Cargo.toml
       - run: cargo build --release --locked --lib --target wasm32-unknown-unknown --manifest-path evals/experiments/oracle-comparison/rust/Cargo.toml
       - run: just ralloy-build

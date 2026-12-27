@@ -596,6 +596,51 @@ const scopes: readonly CrateScope[] = [
           "preflightと全呼出照合、予算、clock、順序、raw samplesと速度比、部分失敗",
         context: ["tests/oracle.rs"],
       },
+      {
+        path: "src/comparator.rs",
+        topic: "比較器のID・版・設定、浮動小数点・集合・画像の許容条件",
+        context: ["tests/comparator.rs"],
+      },
+      {
+        path: "src/measured.rs",
+        topic: "内部計測値と周回数の較正、計測範囲、予算と時計の異常",
+        context: ["src/spans.rs", "tests/measured.rs", "tests/gpu.rs"],
+      },
+      {
+        path: "src/regression.rs",
+        topic: "過去のreportとの比較、判定保留と条件差、照合失敗との区別",
+        context: ["src/statistics.rs", "tests/analysis.rs"],
+      },
+      {
+        path: "src/counterexample.rs",
+        topic: "同じ失敗を再現する反例の保存と、実装だけの再実行",
+        context: ["tests/counterexample.rs"],
+      },
+    ],
+  },
+  {
+    name: "roracle-cli",
+    evidence: [
+      {
+        path: "src/process.rs",
+        topic: "外部プロセスのJSONL、異常の区別、時間の種類、保存と再実行",
+        context: ["tests/process.rs"],
+      },
+      {
+        path: "src/report.rs",
+        topic: "保存したreportの検査と、正しさから回帰までの表示順",
+        context: ["src/render.rs", "tests/render.rs"],
+      },
+    ],
+  },
+  {
+    name: "roracle-ffi",
+    evidence: [
+      {
+        path: "src/lib.rs",
+        topic: "C ABIの版・領域の所有・容量不足・エラーと計測値",
+        context: ["include/roracle_ffi.h", "tests/native.rs"],
+      },
     ],
   },
 ];

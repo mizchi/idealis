@@ -79,4 +79,4 @@ PR と `main` への push では、4 つの検証ジョブを並列に実行す�
 
 `ralloy`は6つ目の独立crate。`ralloy-<version>.crate`、`ralloy.wasm`、`ralloy-manifest.json`を加える。archiveだけを別consumerへ展開し、2-cycleの反例、予算切れ、不整合なfact、未対応構文を検査する。依存graphに他のidealis crateやZ3が含まれないこと、Wasmにホストimportがないことも確認する。npmには`@mizchi/idealis/alloy`と`@mizchi/idealis/ralloy.wasm`を含め、別consumerで探索と固定instanceの照合を検査する。汎用backendやCLIにはまだ接続していない。
 
-`idealis-cli` は `idealis-connect` を使う JSONL 実行口で、それぞれの crate archive を配布する。`idealis-connect` はarchiveと`idealis-connect.wasm`、SHA256/ABI manifestを配布し、npmへ`./testing`と`./testing.wasm`を加える。別consumerで生成・縮小・再生・差分比較、Rustのstateful counter、依存graphの独立性とホストimport不要を検査する。registry publishはpackage検証から実行しない。
+`idealis-cli` は `idealis-connect` を使う JSONL 実行口で、それぞれの crate archive を配布する。`idealis-connect` はarchiveと`idealis-connect.wasm`、SHA256/ABI manifestを配布し、npmへ`./testing`と`./testing.wasm`を加える。`roracle`は`./oracle`と`./oracle.wasm`をnpmへ加える。`roracle-cli`と`roracle-ffi`は配布せず、releaseの対象にも含めない。別consumerで生成・縮小・再生・差分比較、Rustのstateful counter、依存graphの独立性とホストimport不要を検査する。registry publishはpackage検証から実行しない。

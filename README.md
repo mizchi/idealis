@@ -36,6 +36,8 @@ Run `just playground` to check TLA+ models or analyze Alloy in your browser with
 | [ralloy](crates/ralloy)                                                         | Analyze supported Alloy models within a finite scope.                                          |
 | [rusmt](crates/rusmt)                                                           | Solve Boolean formulas and integer difference constraints in a supported SMT-LIB fragment.     |
 | [roracle](crates/roracle)                                                       | Compare implementations against an independent oracle and replay recorded observations.        |
+| [roracle-cli](crates/roracle-cli)                                               | Compare external programs, render saved reports and flag benchmark regressions.                |
+| [roracle-ffi](crates/roracle-ffi)                                               | Check and time C, Zig and other native implementations through a small C ABI.                  |
 | [Idealis Studio](tools/idealis-studio/README.md)                                | Browse models, their connections, and specification changes locally.                           |
 
 [Detailed project overview](README.en.md) · [Language architecture](docs/language-architecture.md) · [Specification entry point](spec/README.md)

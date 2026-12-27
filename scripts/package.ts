@@ -98,6 +98,8 @@ for (const file of [
   "ralloy-manifest.json",
   "idealis-connect.wasm",
   "idealis-connect-manifest.json",
+  "roracle.wasm",
+  "roracle-manifest.json",
 ]) {
   await copyFile(
     resolve(packageDir, "assets", file),

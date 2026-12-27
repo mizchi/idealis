@@ -15,6 +15,8 @@ SUPPORT.mdはRustのcrate archiveにも同梱する。配布検査では9つのa
 | idealis-cli     | [JSONLによるモデル差分セッションの実行](../crates/idealis-cli/SUPPORT.md)      |
 | idealis-connect | [生成・縮小・再生・差分比較](../crates/idealis-connect/SUPPORT.md)             |
 | roracle         | [実装登録・差分検査・保存oracle再生・比較ベンチ](../crates/roracle/SUPPORT.md) |
+| roracle-cli     | [外部プロセスの照合とreportの表示](../crates/roracle-cli/SUPPORT.md)           |
+| roracle-ffi     | [C ABIのadapter](../crates/roracle-ffi/SUPPORT.md)                             |
 
 ## コミット前と CI
 

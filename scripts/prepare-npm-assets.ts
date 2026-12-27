@@ -13,6 +13,7 @@ for (const [crate, manifest] of [
   ["rtla", "rtla-manifest.json"],
   ["ralloy", "ralloy-manifest.json"],
   ["idealis-connect", "idealis-connect-manifest.json"],
+  ["roracle", "roracle-manifest.json"],
 ] as const) {
   const binary = await readFile(
     `crates/${crate}/target/wasm32-unknown-unknown/release/${crate.replaceAll("-", "_")}.wasm`,

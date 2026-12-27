@@ -24,6 +24,7 @@ export default defineConfig({
       testMatch: [
         "oracle-comparison/browser.spec.ts",
         "workspace-oracle/browser.spec.ts",
+        "roracle-js/browser.spec.ts",
       ],
       outputDir: ".artifacts/oracle/browser",
       workers: 1,

@@ -1,0 +1,37 @@
+// A small external implementation. The first argument selects how it behaves.
+use std::io::{BufRead, Write};
+
+fn main() {
+    let mode = std::env::args().nth(1).unwrap();
+    if mode == "ready" {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        println!("{{\"ready\":true}}");
+    }
+    eprintln!("diagnostics from {mode}");
+    for (index, line) in std::io::stdin().lock().lines().enumerate() {
+        let line = line.unwrap();
+        let id = line.split('"').nth(3).unwrap().to_string();
+        let input: i64 = line.rsplit(':').next().unwrap().trim_end_matches('}').parse().unwrap();
+        let value = if mode == "wrong" && input == 2 { 0 } else { input * input };
+        let answer = |id: &str| {
+            println!("{{\"id\":\"{id}\",\"observation\":{{\"kind\":\"value\",\"value\":{value}}},\"elapsed_ns\":7}}");
+        };
+        match (&*mode, index) {
+            ("crash", 1) => std::process::exit(3),
+            ("quit", 1) => return,
+            ("hang", 1) => std::thread::sleep(std::time::Duration::from_secs(60)),
+            ("garbage", 1) => println!("not json"),
+            ("other-id", 1) => answer("elsewhere"),
+            ("twice", 0) => answer(&id),
+            ("flood", 0) => eprintln!("{}", "x".repeat(1 << 20)),
+            _ => (),
+        }
+        if (&*mode, index) != ("garbage", 1) {
+            answer(&id);
+        }
+        std::io::stdout().flush().unwrap();
+    }
+    if mode == "bad-exit" {
+        std::process::exit(5);
+    }
+}

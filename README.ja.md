@@ -78,6 +78,8 @@ roracleのrequest/report型はRustからTSへ生成する。Node向けnapi-rsは
 | [`idealis-cli`](crates/idealis-cli)         | JSONL の要求と実装の観測                       | idealis-connect のセッションを起動し、生成した操作列とモデル差分の判定を返す。             |
 | [`idealis-connect`](crates/idealis-connect) | 有限生成器、保存case、feedback、複数実装の観測 | 生成・縮小・差分比較・再生をRustで管理し、各言語のDriverへ評価を要求する。                 |
 | [`roracle`](crates/roracle)                 | 固定入力・独立したreference・実装callback      | 同じ登録で差分テスト・保存oracle再生・正しさを確認した比較ベンチを実行する。               |
+| [`roracle-cli`](crates/roracle-cli)         | 外部プロセスのJSONL応答・保存したreport        | 外部プロセスの照合、reportの表示、ベンチの回帰判定を行う。                                 |
+| [`roracle-ffi`](crates/roracle-ffi)         | C関数として公開した実装                        | CやZigなどのnative実装を照合・計測する。                                                   |
 | [`@mizchi/idealis`](packages/idealis)       | TSのモデルとDriver、backendの入出力            | オラクル生成、適合性照合、差分・PBT、反例縮小、スケジューリングとCLI。                     |
 | [Go adapter](adapters/go)                   | 共通コアのWasmとGoのモデル・実装・履歴         | CGOなしでRustコアへ接続し、同じ値・オラクル・観測で照合と再生を行う。                      |
 

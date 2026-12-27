@@ -76,6 +76,11 @@
       "default": "./dist/src/testing.js"
     },
     "./testing.wasm": "./assets/idealis-connect.wasm",
+    "./oracle": {
+      "types": "./dist/src/oracle.d.ts",
+      "default": "./dist/src/oracle.js"
+    },
+    "./oracle.wasm": "./assets/roracle.wasm",
     "./patterns": {
       "types": "./dist/src/patterns.d.ts",
       "default": "./dist/src/patterns.js"
@@ -111,6 +116,8 @@
     "assets/ralloy-manifest.json",
     "assets/idealis-connect.wasm",
     "assets/idealis-connect-manifest.json",
+    "assets/roracle.wasm",
+    "assets/roracle-manifest.json",
     "assets/model-patterns",
     "README.md",
     "LICENSE",

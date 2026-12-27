@@ -32,6 +32,8 @@ evals/runs/**/artifacts/
 evals/experiments/sat-foundation/rust/target/
 
 crates/roracle/target/
+crates/roracle-cli/target/
+crates/roracle-ffi/target/
 evals/experiments/oracle-comparison/rust/target/
 
 evals/experiments/workspace-oracle/rust/target/

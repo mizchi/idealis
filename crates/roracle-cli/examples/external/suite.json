@@ -1,0 +1,23 @@
+{
+  "group": "sum",
+  "timeout_ms": 5000,
+  "reference": {
+    "id": "node",
+    "command": "node",
+    "args": ["examples/external/sum.mjs"],
+    "ready": true
+  },
+  "implementations": [
+    {
+      "id": "python",
+      "command": "python3",
+      "args": ["examples/external/sum.py"],
+      "ready": true
+    }
+  ],
+  "cases": [
+    { "id": "empty", "input": [] },
+    { "id": "three", "input": [1, 2, 3] },
+    { "id": "negative", "input": [-5, 5, 7] }
+  ]
+}

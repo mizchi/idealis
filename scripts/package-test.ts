@@ -143,6 +143,10 @@ const predicate=testCase=>testCase.actions.includes('bad')?{status:'mismatch',si
 const testingResult=await testing.property(testingPlan,predicate);assert.equal(testingResult.status,'failed');assert.deepEqual(testingResult.counterexample.actions,['bad']);assert.equal(testingResult.shrink.status,'minimal');
 assert.equal((await testing.replay(testingResult.counterexample,predicate,'bad')).status,'failed');assert.equal((await testing.property({...testingPlan,maxWork:0},predicate)).status,'inconclusive');
 assert.equal((await testing.compare({kind:'allowed',values:[1]},[{id:'candidate',outcome:{kind:'value',value:2}}])).status,'mismatch');
+import {benchGroup,createOracleWasm,nanosecondClock} from '@mizchi/idealis/oracle';
+const oracle=await createOracleWasm(await readFile(new URL(import.meta.resolve('@mizchi/idealis/oracle.wasm'))));
+const twice=input=>({kind:'value',value:input*2});
+const oracleBench=await benchGroup(oracle,{group:'consumer',reference:{id:'oracle',run:twice},implementations:[{id:'one',run:twice},{id:'two',run:twice}],cases:[{id:'two',input:2}]},{baseline:'one',basis:'call',samples:2,target_sample_ns:1000},nanosecondClock({name:'host',unit:'ns',now:()=>process.hrtime.bigint()}));assert.equal(oracleBench.status,'matched');assert.equal(oracleBench.cases[0].measurements[1].samples.length,2);
 const alloy=await createAlloyWasm(await readFile(new URL(import.meta.resolve('@mizchi/idealis/ralloy.wasm'))));
 const alloyInput={source:'sig N { edge: set N } fact { no iden & edge } assert Safe { no iden & ^edge } check Safe for 2 but exactly 2 N, 0 Int',command:0,maxWork:100000};
 const generated=alloy.analyze(alloyInput);assert.equal(generated.status,'counterexample');assert.equal(alloy.checkInstance(alloyInput,generated.instance).status,'mismatch');

@@ -46,6 +46,8 @@ if (process.argv[3] === "--prepare") {
       resolve(directory, `idealis-cli-${pkg.version}.crate`),
       resolve(directory, "idealis-connect.wasm"),
       resolve(directory, "idealis-connect-manifest.json"),
+      resolve(directory, "roracle.wasm"),
+      resolve(directory, "roracle-manifest.json"),
       resolve(directory, "ralloy-manifest.json"),
       resolve(directory, "rusmt.wasm"),
       resolve(directory, "rusmt-manifest.json"),

@@ -103,6 +103,28 @@ oracle-wire-build:
   cargo build --release --locked --manifest-path crates/roracle/Cargo.toml
   cargo build --release --locked --lib --target wasm32-unknown-unknown --manifest-path crates/roracle/Cargo.toml
 
+roracle-tools-test:
+  cargo fmt --manifest-path crates/roracle-cli/Cargo.toml -- --check
+  cargo clippy --all-targets --locked --manifest-path crates/roracle-cli/Cargo.toml -- -D warnings
+  cargo test --locked --manifest-path crates/roracle-cli/Cargo.toml
+  cargo fmt --manifest-path crates/roracle-ffi/Cargo.toml -- --check
+  cargo clippy --all-targets --locked --manifest-path crates/roracle-ffi/Cargo.toml -- -D warnings
+  cargo test --locked --manifest-path crates/roracle-ffi/Cargo.toml
+
+# Needs a GPU; the fixed-clock checks run in the crate tests.
+oracle-gpu output: oracle-wire-build build
+  node dist/evals/experiments/roracle-gpu/run.js {{quote(output)}}
+
+oracle-js-test: oracle-wire-build build
+  node --test dist/tests/roracle-js/contract-test.js
+
+oracle-js-browser: oracle-wire-build
+  pnpm exec playwright test --project=oracle roracle-js
+
+# CI has no Zig.
+roracle-ffi-zig-test:
+  cargo test --locked --manifest-path crates/roracle-ffi/Cargo.toml -- --ignored
+
 workspace-oracle-build: oracle-wire-build
   cargo build --release --locked --manifest-path evals/experiments/workspace-oracle/rust/Cargo.toml
 
