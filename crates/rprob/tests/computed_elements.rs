@@ -1,6 +1,6 @@
-//! `all`, `some` and `sum` over the elements of a sequence that is computed,
-//! whose integers may be outside the scope (#461), next to the reference
-//! evaluator's answers.
+//! `all`, `some` and `sum` over values that are computed, those of a sequence
+//! (#461) or of a set (#463), whose integers may be outside the scope, next
+//! to the reference evaluator's answers.
 mod support;
 
 use idealis_model::reference::Outcome;
@@ -169,4 +169,140 @@ model Deck {{
   {claims}
 }}"
     ));
+}
+
+/// A set of computed records is visited like the elements of a sequence.
+#[test]
+fn sets_of_computed_records_are_visited() {
+    let claims = invariants(&[
+        "all o: cheaper | o.price >= 0 - 3 and o.stock = 1",
+        "all o: cheaper + open | o.price < 4",
+        "some o: {Offer { price: price + 4, stock: 0 }, Offer { price: 1, stock: 2 }} | o.price > 3",
+        "sum(o: {Offer { price: price + 4, stock: 0 }, Offer { price: price + 4, stock: 0 }} | o.price) = price + 4",
+        "sum(o: {Offer { price: price + 4, stock: 0 }, Offer { price: price + 4, stock: 1 }} | o.price) = 2 * price + 8",
+        "all o: if { price > 2 } then cheaper else {Offer { price: 9, stock: 1 }} | o.price = 9 or o.price = price - 3",
+        "all o: (cheaper + {Offer { price: 9, stock: 1 }}) - cheaper | o.price = 9",
+        "all o: cheaper & open | o.price >= 0",
+        "sum(o: cheaper | fold(i: o.price..o.price, m = 9 | i)) = price - 3",
+        "all o: cheaper | all p: {o, Offer { price: o.price - 1, stock: 0 }} | p.price <= o.price",
+        "sum(o: open + {Offer { price: price - 3, stock: 1 }} | o.stock) >= 1",
+        "sum(o: {fold(i: 1..12, best = Offer { price: price, stock: 0 } | best with { price: best.price + i })} | o.price) = price + 78",
+        "fold(i: 0..2, k = price | sum(o: {Offer { price: k, stock: 1 }} | o.price)) = price",
+        "fold(i: 0..2, k = price | sum(o: {Offer { price: k, stock: 1 }} | o.price + 3)) = price + 9",
+        "all o: elements(Offers[Offer { price: price + 4, stock: 0 }]) + cheaper | o.price != price",
+    ]);
+    let answers = agreed(&format!(
+        "data Offer = {{ price: Int, stock: Int }}
+sequence Offers = Offer, max = 1
+model Shop {{
+  scope Int = 0..4
+  var price: one Nat
+  var open: set Offer
+  init {{ price = 2, open = {{}} }}
+  derive cheaper = {{Offer {{ price: price - 3, stock: 1 }}}}
+  behavior raise() {{ guard {{ price < 4 }} update {{ price = price + 1 }} }}
+  behavior sell() {{ guard {{ all o: cheaper | o.price >= 0 }} update {{ open = open + cheaper }} }}
+  invariant Paid {{ all o: open | o.price >= 0 }}
+  reachable Free {{ some o: open | o.price = 0 }}
+  {claims}
+}}"
+    ));
+    assert_eq!(outcome(&answers, "Paid"), Outcome::Holds);
+    assert_eq!(outcome(&answers, "Free"), Outcome::Reachable { depth: 2 });
+}
+
+/// Integers that have an atom each, and those that are numbered.
+#[test]
+fn sets_of_computed_integers_are_visited() {
+    for last in [4, 90] {
+        let claims = invariants(&[
+            "all k: {n - 1, n + 1} | k >= 0 - 1 and k != n",
+            "sum(k: {n - 1, n + 1} | k) = 2 * n",
+            "sum(k: {n + 5, 5 + n} | k) = n + 5",
+            "some k: {n + 100} | k > 99",
+            "all k: difference({n + 100, 1}, {n + 100}) | k = 1",
+            "sum(k: union(seen, {n + 100}) | k) >= 100",
+            "all k: if { n > 1 } then {n + 100} else {0 - n} | k > 99 or k <= 0",
+            "all k: {n - 1} | some m: {k + 1, k - 1} | m = n",
+            "all k: {n + 100} & seen | k = 0",
+            "fold(i: 0..2, k = n | sum(m: {k, k + 1} | m)) = 8 * n + 7",
+            "sum(k: {n + 100} | fold(i: 1..12, m = k | m - i)) = n + 22",
+        ]);
+        agreed(&format!(
+            "model Dice {{
+  scope Int = 0..{last}
+  var n: one Nat
+  var seen: set Digit
+  entity Digit = 0..4
+  init {{ n = 0, seen = {{}} }}
+  behavior step() {{ guard {{ n < 4, all k: {{n * 30}} | k < 100 }} update {{ n = n + 1, seen = union(seen, {{n}}) }} }}
+  {claims}
+}}"
+        ));
+    }
+}
+
+/// A sequence longer than its sort allows has no code, though its elements do.
+#[test]
+fn sequences_that_are_too_long_are_visited() {
+    let answers = agreed(&format!(
+        "enum Side = L | R
+data Plan = {{ steps: Path, cost: Int }}
+sequence Path = Side, max = 2
+model Walk {{
+  scope Int = 0..5
+  var path: one Path
+  var last: one Path
+  var plan: one Plan
+  init {{ path = Path[], last = Path[R], plan = Plan {{ steps: Path[], cost: 0 }} }}
+  behavior turn(s: Side) {{ guard {{ len(path) < 2 }} update {{ path = append(path, s) }} }}
+  invariant Short {{ all p: {{append(path, L)}} | len(p) <= 2 }}
+  {}
+}}",
+        invariants(&[
+            "all p: {append(path, L)} | len(p) = len(path) + 1",
+            "some p: {append(path, L)} | len(p) > 0",
+            "some p: {append(path, L), path} | len(p) = len(path) + 1",
+            "sum(p: {append(path, L), path} | len(p)) = 2 * len(path) + 1",
+            "all p: if { len(path) > 1 } then {append(path, R)} else {path} | len(p) != 2",
+            "all p: {take(append(path, L), 2)} | len(p) <= 2",
+            "some p: {plan with { steps: append(path, L) }} | len(p.steps) = len(path) + 1",
+            "sum(p: {fold(i: 1..12, q = path | if { len(q) < 5 } then append(q, L) else q)} | len(p)) = 5",
+            "all s: Side | some p: {append(path, s)} | at(p, len(path)) = s",
+            // A binder's sequence inside other expressions.
+            "all p: {append(path, L)} | (if { len(path) > 1 } then p else path) = path",
+            "all p: {append(path, L)} | fold(x: last, a = p | path) = path",
+            "all p: {append(path, L)} | fold(x: last, a = p | a) = p",
+            "all p: {append(path, L)} | fold(x: last, a = path | p) != path",
+            "all p: {append(path, L)} | fold(i: 1..12, a = p | if { len(a) < 5 } then append(a, R) else a) != p",
+            "all p: {append(path, L)} | p in {path, Path[L]}",
+            "all p: {append(path, L)} | #({p} + {path}) = 2",
+            "all p: {append(path, L)} | {p, path} != {path}",
+            "all p: {append(path, L)} | plan with { steps: p } != plan",
+            "all p: {append(path, L)} | (plan with { steps: p }).steps = p",
+            "all p: {append(path, L)} | some s: elements(p) | s = L",
+            "all p: {append(path, L)} | all s: elements(p) | s in elements(append(path, L))",
+        ])
+    ));
+    assert_eq!(outcome(&answers, "Short"), Outcome::Violated { depth: 2 });
+}
+
+/// `select` would drop such a sequence, so it is refused (#464), even where a
+/// guard keeps the sequence short enough.
+#[test]
+fn a_selection_of_sequences_that_are_too_long_is_refused() {
+    let model = parse(
+        "enum Side = L | R
+sequence Path = Side, max = 2
+model Walk {
+  scope Int = 0..5
+  var path: one Path
+  init { path = Path[] }
+  behavior turn(s: Side) { guard { len(path) < 2 } update { path = append(path, s) } }
+  invariant One { #select(p: {append(path, L)} | len(p) > 0) = 1 }
+}",
+    );
+    let refusal = rprob::analyze_safety(&model, STATES).err();
+    let refusal = refusal.expect("a refusal").to_string();
+    assert!(refusal.contains("longer than its sort allows"), "{refusal}");
 }

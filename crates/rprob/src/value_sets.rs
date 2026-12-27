@@ -2,7 +2,7 @@
 //! computes (#428). A value has a code only while its parts are in their
 //! domains; one without a code is held by its parts until it is stored.
 use crate::{
-    compile::{Environment, Escape, Predicate, Term},
+    compile::{Environment, Escape, IntegerOperand, Integers, Predicate, Term},
     indexed, indexed_sets,
     sequences::{self, Item},
     values,
@@ -24,6 +24,8 @@ pub(crate) enum Expression {
         Option<crate::compile::Number>,
     ),
     Part(Box<Self>, Part),
+    /// Integers, as items of a sort's coding.
+    Integers(Box<IntegerOperand>, Integers),
     Set(indexed_sets::Operation, Box<Self>, Box<Self>),
     If(Box<Predicate>, Box<Self>, Box<Self>),
 }
@@ -68,6 +70,7 @@ impl Expression {
                 seq.reads_state() || index.as_ref().is_some_and(|index| index.reads_state())
             }
             Self::Part(value, _) => value.reads_state(),
+            Self::Integers(set, _) => set.reads_state(),
             Self::Set(_, left, right) => left.reads_state() || right.reads_state(),
             Self::If(test, yes, no) => test.reads_state() || yes.reads_state() || no.reads_state(),
         }
@@ -104,6 +107,7 @@ impl Expression {
             Self::Part(value, part) => (value.evaluate(env).iter())
                 .filter_map(|value| part.of(value))
                 .collect(),
+            Self::Integers(set, own) => set.evaluate(env, *own).items(*own).collect(),
             Self::Set(op, left, right) => {
                 let (mut left, right) = (left.evaluate(env), right.evaluate(env));
                 match op {

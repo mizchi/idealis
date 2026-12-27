@@ -660,6 +660,8 @@ pub(crate) enum Number {
     Stored(Box<Term>, Integers),
     /// An integer that a fold computes, which may have no code.
     Computed(Box<Term>, Option<Integers>),
+    /// The sum over values that are visited one by one (#461).
+    Sum(Box<(value_sets::Expression, Number)>),
     /// The least or the greatest of some integers. Rows with one key hold
     /// more than one only in a step that breaks a declaration, which the
     /// reference evaluator computes on with the least (#421).
@@ -678,6 +680,7 @@ impl Number {
             Self::CountEdges(edges) => edges.reads_state(),
             Self::CountValues(set) => set.reads_state(),
             Self::Stored(term, _) | Self::Computed(term, _) => term.reads_state(),
+            Self::Sum(parts) => parts.0.reads_state() || parts.1.reads_state(),
             Self::SequenceLength(_, seq) => seq.reads_state(),
             Self::Arithmetic(_, left, right) => left.reads_state() || right.reads_state(),
             Self::If(condition, yes, no) => {
@@ -705,6 +708,11 @@ impl Number {
                     Term::Local(up) => value(env.local(*up)),
                     term => value(&term.evaluate_item(env)),
                 }
+            }
+            Self::Sum(parts) => {
+                let (values, number) = parts.as_ref();
+                let each = |value| env.with(value, |inside| number.evaluate(inside));
+                values.evaluate(env).into_iter().map(each).sum()
             }
             Self::Extreme(extremum, operand, integers) => {
                 let value = operand.evaluate(env, *integers);
@@ -770,6 +778,9 @@ pub(crate) enum Predicate {
     All(Vec<Self>),
     Any(Vec<Self>),
     Implies(Box<Self>, Box<Self>),
+    /// Whether every one of the values, or some, holds, where they are
+    /// visited one by one (#461).
+    Visited(Quantifier, Box<(value_sets::Expression, Self)>),
 }
 
 impl Predicate {
@@ -905,6 +916,7 @@ impl Predicate {
             Self::ValueMultiplicity(_, set) | Self::ValueTag(set, _) => set.reads_state(),
             Self::Not(inner) => inner.reads_state(),
             Self::All(parts) | Self::Any(parts) => parts.iter().any(Self::reads_state),
+            Self::Visited(_, parts) => parts.0.reads_state() || parts.1.reads_state(),
             Self::Implies(left, right) => left.reads_state() || right.reads_state(),
         }
     }
@@ -962,6 +974,15 @@ impl Predicate {
             Self::Not(inner) => !inner.evaluate(env),
             Self::All(parts) => parts.iter().all(|part| part.evaluate(env)),
             Self::Any(parts) => parts.iter().any(|part| part.evaluate(env)),
+            Self::Visited(kind, parts) => {
+                let (values, test) = parts.as_ref();
+                let mut values = values.evaluate(env).into_iter();
+                let mut holds = |value| env.with(value, |inside| test.evaluate(inside));
+                match kind {
+                    Quantifier::All => values.all(holds),
+                    Quantifier::Some => values.any(&mut holds),
+                }
+            }
             Self::Implies(left, right) => !left.evaluate(env) || right.evaluate(env),
         }
     }
@@ -1049,6 +1070,17 @@ impl IntegerValue {
             Some(value) => integers.item(value),
             None => Item::Code(0),
         }
+    }
+
+    pub(crate) fn items(self, integers: Integers) -> impl Iterator<Item = Item> {
+        let mut bits = self.bits;
+        let stored = std::iter::from_fn(move || {
+            let bit = bits.isolate_lowest_one();
+            bits ^= bit;
+            (bit != 0).then_some(Item::Code(bit))
+        });
+        let outside = self.outside.into_iter();
+        stored.chain(outside.map(move |value| integers.item(value)))
     }
 
     /// Whether an element of a sequence is one of the integers, which were
@@ -1323,8 +1355,6 @@ struct Compiler<'m> {
     steps: RefCell<Steps>,
     /// What each fold gives, by the name of its accumulator, which is its own.
     results: RefCell<BTreeMap<String, loops::Held<'m>>>,
-    /// How many names of carried values have been given (#461).
-    carried: Cell<usize>,
 }
 
 impl<'m> Compiler<'m> {
@@ -1369,7 +1399,6 @@ impl<'m> Compiler<'m> {
             locals: RefCell::default(),
             steps: RefCell::default(),
             results: RefCell::default(),
-            carried: Cell::new(0),
         };
         for name in &model.sigs {
             let atoms = compiler.allocate(model.scope.sizes[name])?;
@@ -3326,7 +3355,7 @@ impl<'m> Compiler<'m> {
     /// hold an integer computed from state.
     fn computed_value(&self, expression: &Expr) -> bool {
         if let Some(held) = self.held(expression) {
-            return held.open && !self.model.is_integer_sort(held.sort);
+            return held.open && !self.model.is_integer_sort(held.sort) || self.is_long(held);
         }
         match expression {
             Expr::Variant(_, Some(payload)) => {
@@ -3465,27 +3494,32 @@ impl<'m> Compiler<'m> {
                 self.value_set(yes, bound, after)?,
                 self.value_set(no, bound, after)?,
             ),
-            _ if self.computed_value(expr) || self.sequence_operation(expr) => match expr {
-                Expr::Binary(op, left, right)
-                    if let Some(op) = indexed_sets::Operation::from_op(*op) =>
-                {
-                    Set::Set(
-                        op,
-                        self.value_set(left, bound, after)?,
-                        self.value_set(right, bound, after)?,
-                    )
+            _ if self.computed_value(expr)
+                || self.sequence_operation(expr)
+                || self.lengthens(expr) =>
+            {
+                match expr {
+                    Expr::Binary(op, left, right)
+                        if let Some(op) = indexed_sets::Operation::from_op(*op) =>
+                    {
+                        Set::Set(
+                            op,
+                            self.value_set(left, bound, after)?,
+                            self.value_set(right, bound, after)?,
+                        )
+                    }
+                    Expr::Elements(seq) | Expr::Index(seq, _) => {
+                        self.sequence_items(expr, seq, bound, after)?
+                    }
+                    Expr::Field(receiver, _) | Expr::Payload(receiver, _) => {
+                        self.value_part(expr, receiver, bound, after)?
+                    }
+                    _ => Set::Built(match self.indexed_sort(expr, bound) {
+                        Some(sort) => self.indexed_term(sort, expr, bound, after, true)?,
+                        None => self.value_write(expr, false, bound, after)?,
+                    }),
                 }
-                Expr::Elements(seq) | Expr::Index(seq, _) => {
-                    self.sequence_items(expr, seq, bound, after)?
-                }
-                Expr::Field(receiver, _) | Expr::Payload(receiver, _) => {
-                    self.value_part(expr, receiver, bound, after)?
-                }
-                _ => Set::Built(match self.indexed_sort(expr, bound) {
-                    Some(sort) => self.indexed_term(sort, expr, bound, after, true)?,
-                    None => self.value_write(expr, false, bound, after)?,
-                }),
-            },
+            }
             // A part that is an atom or an integer.
             Expr::Field(receiver, _) | Expr::Payload(receiver, _)
                 if self.computed_value(receiver) =>
@@ -3658,11 +3692,12 @@ impl<'m> Compiler<'m> {
                 Box::new(self.scalar(yes, bound, after)?),
                 Box::new(self.scalar(no, bound, after)?),
             ),
-            Expr::Sum(name, sort, domain, body)
-                if let Some(sequence) = self.computed_elements(name, sort, domain) =>
-            {
-                let total = self.summed_elements((name, sort), sequence, body);
-                self.scalar(&total, bound, after)?
+            Expr::Sum(name, sort, domain, body) if self.is_visited(name, sort, domain) => {
+                let values = self.visited(sort, domain, bound, after)?;
+                let number = self.visiting((name, sort), domain, bound, |bound| {
+                    self.scalar(body, bound, after)
+                })?;
+                Number::Sum(Box::new((values, number)))
             }
             // Unrolled over the sort's atoms (plan 0166): an atom in the
             // domain adds the body's value, any other atom adds 0.
@@ -4026,10 +4061,13 @@ impl<'m> Compiler<'m> {
                 Box::new(self.predicate(right, bound, after)?),
             ),
             Formula::Quantified(kind, name, sort, Some(domain), body)
-                if let Some(sequence) = self.computed_elements(name, sort, domain) =>
+                if self.is_visited(name, sort, domain) =>
             {
-                let asked = self.quantified_elements(*kind, (name, sort), sequence, body);
-                self.predicate(&asked, bound, after)?
+                let values = self.visited(sort, domain, bound, after)?;
+                let test = self.visiting((name, sort), domain, bound, |bound| {
+                    self.predicate(body, bound, after)
+                })?;
+                Predicate::Visited(*kind, Box::new((values, test)))
             }
             Formula::Quantified(kind, name, sort, domain, body) => {
                 self.enumerable_domain(name, sort, domain.as_deref())?;
@@ -4091,6 +4129,11 @@ impl<'m> Compiler<'m> {
         if domain.is_some_and(|domain| self.computed_value(domain)) {
             return Err(Unsupported::new(format!(
                 "the domain of {name} may hold values outside the scope"
+            )));
+        }
+        if domain.is_some_and(|domain| self.may_be_too_long(name, sort, domain)) {
+            return Err(Unsupported::new(format!(
+                "the domain of {name} may hold a sequence longer than its sort allows"
             )));
         }
         if self.model.is_integer_sort(sort)

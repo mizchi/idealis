@@ -492,52 +492,44 @@ fn an_integer_domain_beyond_the_scope_is_not_truncated() {
          init { x = 0 }\n\
          invariant AllBeyond expect violated { all n: {3} | n < 3 }\n\
          reachable SomeBeyond { some n: {3} | n = 3 }\n\
-         reachable SelectBeyond { #select(n: {3} | n = 3) = 1 }\n\
          reachable SumBeyond { sum(n: {1, 3} | n) = 4 }\n\
          scope Int = 0..2\n}\n",
     );
+    assert_verdicts(
+        &path,
+        None,
+        &["reference", "explicit", "rprob"],
+        &[
+            ("AllBeyond", "violated"),
+            ("SomeBeyond", "reachable"),
+            ("SumBeyond", "reachable"),
+        ],
+    );
+    // `select` gives the integers themselves, which rprob unrolls over the
+    // scope (#464).
+    let path = write(
+        "integer-domain-beyond-scope-select",
+        "model Beyond {\n\
+         var x: one Nat\n\
+         init { x = 0 }\n\
+         reachable SelectBeyond { #select(n: {3} | n = 3) = 1 }\n\
+         scope Int = 0..2\n}\n",
+    );
+    let question = "SelectBeyond";
     let stdout = assert_verdicts(
         &path,
         None,
         &["reference", "explicit"],
-        &[
-            ("AllBeyond", "violated"),
-            ("SomeBeyond", "reachable"),
-            ("SelectBeyond", "reachable"),
-            ("SumBeyond", "reachable"),
-        ],
+        &[(question, "reachable")],
     );
-    for question in ["AllBeyond", "SomeBeyond", "SelectBeyond", "SumBeyond"] {
-        let answers = answers(&stdout, None, question);
-        assert!(
-            answers.contains(&(
-                "rprob".into(),
-                "unsupported: the domain of n may hold integers outside the integer scope".into()
-            )),
-            "{question}: {answers:?}"
-        );
-    }
-    // Each binder alone is refused, so none can be answered by truncation.
-    for formula in [
-        "all n: {3} | n < 3",
-        "some n: {3} | n = 3",
-        "#select(n: {3} | n = 3) = 1",
-        "sum(n: {1, 3} | n) = 4",
-    ] {
-        let path = write(
-            "integer-domain-beyond-scope-one",
-            &format!(
-                "model Beyond {{\nvar x: one Nat\ninit {{ x = 0 }}\n\
-                 reachable Q {{ {formula} }}\nscope Int = 0..2\n}}\n"
-            ),
-        );
-        let (_, stdout, stderr) = run(&[path.to_str().unwrap(), "--checker", "rprob"]);
-        assert!(
-            stdout.contains("outside the integer scope")
-                || stderr.contains("outside the integer scope"),
-            "{formula}: {stdout}{stderr}"
-        );
-    }
+    let answers = answers(&stdout, None, question);
+    assert!(
+        answers.contains(&(
+            "rprob".into(),
+            "unsupported: the domain of n may hold integers outside the integer scope".into()
+        )),
+        "{answers:?}"
+    );
 }
 
 #[test]
