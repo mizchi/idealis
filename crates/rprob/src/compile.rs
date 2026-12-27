@@ -1,7 +1,7 @@
 use crate::{
     Action, ActionGroup, BitmapLayout, Check, Compiled, Initial, InitialSearch,
     ParameterizedAction, Toggle, Unsupported, WordTest, WordUpdate, bits,
-    gathered::Rows,
+    gathered::{Rows, Write},
     graph::Edges,
     indexed, indexed_rows, indexed_sets,
     loops::{Frame, Loop, Visits},
@@ -152,6 +152,8 @@ pub(crate) enum Term {
     PackRows(Arc<indexed_rows::Layout>, Box<Edges>),
     /// `PackRows` of a relation of sets with bits of its own (#457).
     PackSets(Arc<set_rows::Layout>, Box<Edges>),
+    /// The same for rows of numbered values, which are gathered (#498).
+    PackCodes(Arc<indexed_rows::Layout>, Box<Write>),
     /// The values of some keys of a relation, or, for `false`, the keys that
     /// have one of some values.
     Image(Box<Edges>, Box<Term>, bool),
@@ -232,6 +234,7 @@ impl Term {
             | Self::PackSets(_, edges)
             | Self::EdgeKeys(edges)
             | Self::Pairs(edges, _) => edges.reads_state(),
+            Self::PackCodes(_, write) => write.rows.reads_state(),
             Self::KeysOf(_, rows, values, _) => rows.reads_state() || values.reads_state(),
             Self::Values(set) | Self::OnlyValue(set) => set.reads_state(),
         }
@@ -318,7 +321,7 @@ impl Term {
             Self::RowDigit(layout, value) => layout
                 .digit_of(value.evaluate(env))
                 .expect("a row that is not stored takes one value"),
-            Self::PackRows(..) | Self::PackSets(..) => {
+            Self::PackRows(..) | Self::PackSets(..) | Self::PackCodes(..) => {
                 unreachable!("rows of a relation require checked evaluation")
             }
             Self::Image(edges, set, forward) => {
@@ -384,6 +387,9 @@ impl Term {
             }
             Self::PackRows(layout, edges) => {
                 (layout.pack(&edges.store(env)?)).ok_or(Escape::Declaration)
+            }
+            Self::PackCodes(layout, write) => {
+                (layout.pack_codes(&write.pairs(env)?)).ok_or(Escape::Declaration)
             }
             Self::PackSets(layout, edges) => match edges.word(env, layout) {
                 Some(word) => Ok(word),
@@ -516,6 +522,9 @@ pub(crate) enum Escape {
     Declaration,
     /// An integer or a length leaves the scope.
     Scope,
+    /// The same of a key, whose relation may have values of a range sort, for
+    /// which `Scope` is a broken declaration (#498).
+    Key,
 }
 
 impl Escape {
@@ -4748,11 +4757,20 @@ impl<'m> Compiler<'m> {
             let words = self.stored_sets(relation, value, bound)?;
             return Ok((first..).zip(words).collect());
         }
-        let stored = self.or_by_rows(
-            self.is_relation(value, bound),
-            || self.assignment(name, value, bound),
-            || self.wide_assignment(name, value, bound),
-        );
+        if !self.is_relation(value, bound) {
+            return Ok(vec![(first, self.assignment(name, value, bound)?)]);
+        }
+        let saved = self.sparse.as_ref().map(|layout| layout.borrow().clone());
+        let stored = self.assignment(name, value, bound).or_else(|error| {
+            // The bits that it has taken are free again.
+            if let (Some(layout), Some(saved)) = (&self.sparse, saved) {
+                layout.replace(saved);
+            }
+            match self.wide_assignment(name, value, bound) {
+                Ok(stored) => stored.ok_or(error),
+                Err(later) => Err(error.or(later)),
+            }
+        });
         Ok(vec![(first, stored?)])
     }
 

@@ -1,6 +1,7 @@
 //! Expressions that read whole relations where the pairs outnumber the bits
 //! of a word (#458). They are computed row by row, as an `Edges`.
 use super::*;
+use crate::gathered::Write;
 use crate::graph::{Edges, Graph, Operation};
 
 impl Compiler<'_> {
@@ -160,14 +161,67 @@ impl Compiler<'_> {
     }
 
     /// The rows of a relation, and those that it may have. `write` has the
-    /// sort of the values where an assignment stores the rows, for which a
-    /// computed value may have no atom.
+    /// sorts of the keys and the values where an assignment stores the rows: a
+    /// computed key or value may have no atom, and what the rows may have is
+    /// not told.
     pub(super) fn edges(
         &self,
         expr: &Expr,
         bound: &Bindings,
         after: bool,
-        write: Option<&str>,
+        write: Option<(&str, &str)>,
+    ) -> Result<(Edges, Graph), Unsupported> {
+        let read = self.atom_edges(expr, bound, after, write);
+        let Some(sorts) = write else {
+            return read;
+        };
+        read.or_else(
+            |error| match self.gathered_write(expr, bound, after, sorts, self.integers) {
+                Ok(rows) => Ok((Edges::Gathered(rows), Graph::empty())),
+                Err(later) => Err(error.or(later)),
+            },
+        )
+    }
+
+    /// Rows that are gathered one by one and stored (#498), whose integers are
+    /// values of the coding `own`.
+    pub(super) fn gathered_write(
+        &self,
+        expr: &Expr,
+        bound: &Bindings,
+        after: bool,
+        (from, to): (&str, &str),
+        own: Option<Integers>,
+    ) -> Result<Box<Write>, Unsupported> {
+        let coding = |sort: &str, own| {
+            let coding = self.common_coding(sort, own);
+            coding.map(|(own, common)| (common, own))
+        };
+        Ok(Box::new(Write {
+            rows: self.gathered_rows(expr, bound, after)?,
+            keys: coding(from, self.integers),
+            values: coding(to, own),
+            // A negative integer of the scope has an atom, but not as a Nat.
+            among: match to {
+                idealis_syntax::NAT if self.numbers(to).is_none() => {
+                    self.sort(to)?.iter().fold(0, |mask, atom| mask | atom)
+                }
+                _ => u64::MAX,
+            },
+            escape: match self.model.range(to) {
+                Some(_) => Escape::Declaration,
+                None => Escape::Scope,
+            },
+        }))
+    }
+
+    /// `edges` where each key and each value that is read has an atom.
+    fn atom_edges(
+        &self,
+        expr: &Expr,
+        bound: &Bindings,
+        after: bool,
+        write: Option<(&str, &str)>,
     ) -> Result<(Edges, Graph), Unsupported> {
         self.spend()?;
         let boxed = |expr, after, write| {
@@ -176,7 +230,7 @@ impl Compiler<'_> {
         };
         let values = |values: &Expr, bound: &Bindings| match write {
             // Only a relation that is read needs to know what it may have.
-            Some(sort) => Ok((self.stored_values(sort, values, bound, after)?, 0)),
+            Some((_, sort)) => Ok((self.stored_values(sort, values, bound, after)?, 0)),
             None => {
                 let (_, term, may) = self.lower_term(values, bound, after)?;
                 Ok::<_, Unsupported>((term, may))
@@ -389,9 +443,11 @@ impl Compiler<'_> {
 
     /// What some bits stand for: the bit, the key and the value of each.
     fn entries(&self, support: u64) -> Result<Vec<(u64, u64, u64)>, Unsupported> {
-        let layout = self.sparse.as_ref().ok_or_else(indexed_expression)?;
         let entries = bits::indices(support).map(|place| {
-            let (key, value) = layout.borrow().pair(place);
+            let (key, value) = match &self.sparse {
+                Some(layout) => layout.borrow().pair(place),
+                None => (1 << (place / bits::ROW), 1 << (place % bits::ROW)),
+            };
             (1 << place, key, value)
         });
         let entries: Vec<_> = entries.collect();
@@ -399,23 +455,24 @@ impl Compiler<'_> {
         Ok(entries)
     }
 
-    /// What an assignment stores in a relation of sets. A pair without a bit
-    /// lies outside its declaration.
+    /// What an assignment stores in a relation with a bit for each pair. One
+    /// without a bit lies outside its declaration.
     pub(super) fn wide_assignment(
         &self,
         name: &str,
         value: &Expr,
         bound: &Bindings,
     ) -> Result<Option<Term>, Unsupported> {
-        let Some(Shape::Binary { to, .. }) = self.model.relation(name).map(|own| &own.shape) else {
+        let Some(Shape::Binary { from, to, .. }) = self.model.relation(name).map(|own| &own.shape)
+        else {
             return Ok(None);
         };
-        let (edges, _) = self.edges(value, bound, false, Some(to))?;
+        let (edges, _) = self.edges(value, bound, false, Some((from, to)))?;
         self.pairs(Box::new(edges), self.slots[name].2).map(Some)
     }
 
     /// The values of a row that an assignment stores.
-    fn stored_values(
+    pub(super) fn stored_values(
         &self,
         sort: &str,
         values: &Expr,
@@ -430,12 +487,16 @@ impl Compiler<'_> {
             }
             _ => self.value_write(values, false, bound, after)?,
         };
-        if sort != idealis_syntax::NAT {
+        let escape = if self.model.range(sort).is_some() {
+            Escape::Declaration
+        } else if sort == idealis_syntax::NAT {
+            // A negative integer of the scope has an atom, but not as a Nat.
+            Escape::Scope
+        } else {
             return Ok(term);
-        }
-        // A negative integer of the scope has an atom, but not as a Nat.
+        };
         let mask = self.sort(sort)?.iter().fold(0, |mask, atom| mask | atom);
-        Ok(Term::Within(Box::new(term), mask, Escape::Scope))
+        Ok(Term::Within(Box::new(term), mask, escape))
     }
 
     /// A comparison of two relations of which one is wide.

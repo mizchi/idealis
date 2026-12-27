@@ -24,7 +24,7 @@ pub(crate) struct Built {
     pub(crate) case: u64,
     pub(crate) parts: Vec<Item>,
     /// Why the value has no code, which its parts decide.
-    escape: Escape,
+    pub(crate) escape: Escape,
 }
 
 impl Item {

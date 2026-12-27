@@ -125,6 +125,21 @@ impl Layout {
         })
     }
 
+    /// The word of the pairs of a key and the code of its value, or none if a
+    /// key has two values, or lies outside its sort.
+    pub(crate) fn pack_codes(&self, pairs: &[(u64, u64)]) -> Option<u64> {
+        pairs.iter().try_fold(0, |word, &(key, code)| {
+            match self.rows.iter().find(|(own, _)| *own == key) {
+                Some(&(_, weight)) => match self.digit(word, weight) {
+                    0 => Some(word + code * weight),
+                    own => (own == code).then_some(word),
+                },
+                // Another word has its row.
+                None => (key & self.keys != 0).then_some(word),
+            }
+        })
+    }
+
     /// The pairs of a key and an atom in the rows.
     pub(crate) fn pairs(&self, word: u64) -> impl Iterator<Item = (u64, u64)> + '_ {
         (self.values(word)).map(|(key, digit)| (key, self.atom(digit)))

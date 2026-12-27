@@ -378,26 +378,30 @@ impl<'m> Compiler<'m> {
         expr: &Expr,
         bound: &Bindings,
     ) -> Result<Vec<Term>, Unsupported> {
-        let words = self.words(relation, expr, bound, false, true);
-        let words = match words {
-            // Any other relation, of which each key may have one value.
-            Err(error) if self.has_atom_rows(&relation.name) => {
-                let Shape::Binary { to, .. } = &relation.shape else {
-                    return Err(error);
-                };
-                let pack = |layout| {
-                    let (edges, _) = self.edges(expr, bound, false, Some(to))?;
-                    Ok(Term::PackRows(Arc::clone(layout), Box::new(edges)))
-                };
-                let layouts = self.indexed_rows[relation.name.as_str()].iter();
-                return layouts
-                    .map(pack)
-                    .collect::<Result<_, _>>()
-                    .map_err(|_: Unsupported| error);
-            }
-            words => words?,
+        let error = match self.words(relation, expr, bound, false, true) {
+            Ok(words) => return Ok(words.into_iter().map(|(_, term)| term).collect()),
+            Err(error) => error,
         };
-        Ok(words.into_iter().map(|(_, term)| term).collect())
+        // Any other rows, whose keys and values may have no code (#498).
+        let Shape::Binary { from, to, .. } = &relation.shape else {
+            return Err(error);
+        };
+        let has_atoms = self.has_atom_rows(&relation.name);
+        let pack = |layout: &Arc<indexed_rows::Layout>| {
+            let layout = Arc::clone(layout);
+            Ok(if has_atoms {
+                let (edges, _) = self.edges(expr, bound, false, Some((from, to)))?;
+                Term::PackRows(layout, Box::new(edges))
+            } else {
+                let own = self.numbers(to);
+                Term::PackCodes(
+                    layout,
+                    self.gathered_write(expr, bound, false, (from, to), own)?,
+                )
+            })
+        };
+        let layouts = self.indexed_rows[relation.name.as_str()].iter();
+        (layouts.map(pack).collect::<Result<_, _>>()).map_err(|later| error.or(later))
     }
 
     /// Whether the digits of a stored relation may not hold some rows, as their
@@ -544,7 +548,12 @@ impl<'m> Compiler<'m> {
         if !write && !self.at_most_one(value, bound) {
             return Err(rows_expression(relation));
         }
-        Ok(match self.indexed_field(to, value, bound, after, write)? {
+        // Rows that meet may give a key two integers, or none.
+        let atoms = match write && self.model.is_integer_sort(to) {
+            true => self.stored_values(to, value, bound, after)?,
+            false => self.indexed_field(to, value, bound, after, write)?,
+        };
+        Ok(match atoms {
             Term::Const(atoms) if let Some(digit) = layout.digit_of(atoms) => Term::Const(digit),
             atoms => Term::RowDigit(Arc::clone(layout), Box::new(atoms)),
         })

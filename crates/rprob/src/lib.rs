@@ -314,6 +314,7 @@ impl ActiveAction<'_> {
                     let value = if checked_storage {
                         match expr.evaluate_write(env) {
                             Ok(value) => value,
+                            Err(Escape::Key) => return Step::ScopeExit,
                             Err(Escape::Scope) if !domain.range => return Step::ScopeExit,
                             // Nothing holds the value. A later assignment may
                             // still leave the scope.

@@ -2,6 +2,7 @@
 //! of its own here, so the number of pairs has no limit.
 use crate::{
     compile::{Environment, Escape, Predicate, Term},
+    gathered::Write,
     indexed_rows, set_rows, values,
 };
 use idealis_syntax::Compare;
@@ -143,6 +144,9 @@ pub(crate) enum Edges {
     Closure(Box<Edges>),
     If(Box<Predicate>, Box<Edges>, Box<Edges>),
     Both(Operation, Box<Edges>, Box<Edges>),
+    /// Rows that are gathered one by one, and only stored: a key or a value of
+    /// theirs may have no atom (#498).
+    Gathered(Box<Write>),
 }
 
 impl Edges {
@@ -198,6 +202,7 @@ impl Edges {
             Self::Both(operation, left, right) => {
                 return operation.evaluate(left.evaluate(env), &right.evaluate(env));
             }
+            Self::Gathered(_) => unreachable!("rows that are only stored"),
         }
         graph
     }
@@ -272,11 +277,11 @@ impl Edges {
                 return escape.map_or(Ok(graph), Err);
             }
             Self::Product(keys, values) => {
-                let keys = keys.evaluate_write(env);
-                if keys == Ok(0) {
+                let (keys, values) = (keys.evaluate_write(env), values.evaluate_write(env));
+                if keys == Ok(0) || values == Ok(0) {
                     return Ok(Graph::empty());
                 }
-                let (keys, values) = Escape::both(keys, values.evaluate_write(env))?;
+                let (keys, values) = Escape::both(keys, values)?;
                 Graph::product(keys, values)
             }
             Self::If(condition, yes, no) => {
@@ -290,6 +295,7 @@ impl Edges {
             Self::Both(Operation::Override, left, right) => {
                 Operation::Override.evaluate(left.evaluate(env), &right.store(env)?)
             }
+            Self::Gathered(write) => return write.graph(env),
             _ => self.evaluate(env),
         })
     }
@@ -392,6 +398,7 @@ impl Edges {
                 condition.reads_state() || yes.reads_state() || no.reads_state()
             }
             Self::Both(_, left, right) => left.reads_state() || right.reads_state(),
+            Self::Gathered(write) => write.rows.reads_state(),
         }
     }
 }

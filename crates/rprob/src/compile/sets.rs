@@ -55,11 +55,11 @@ impl Compiler<'_> {
         value: &Expr,
         bound: &Bindings,
     ) -> Result<Vec<Term>, Unsupported> {
-        let Shape::Binary { to, .. } = &relation.shape else {
+        let Shape::Binary { from, to, .. } = &relation.shape else {
             return Err(indexed_expression());
         };
         let word = |layout: &Arc<set_rows::Layout>| {
-            let (edges, _) = self.edges(value, bound, false, Some(to))?;
+            let (edges, _) = self.edges(value, bound, false, Some((from, to)))?;
             Ok(match edges.within(layout.key_mask(), layout.all_keys()) {
                 Edges::Rows(rows) if rows.is_empty() => Term::Const(0),
                 Edges::Sets(mut words) if words.len() == 1 && Arc::ptr_eq(&words[0].0, layout) => {

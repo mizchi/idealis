@@ -1,8 +1,8 @@
 //! Expressions that read rows from a `map`, or from `key -> value`, whose keys
 //! or values have no atom each (#467), or a field of each value in rows (#469),
-//! as `gathered::Rows`.
+//! as `gathered::Rows`. An assignment stores such rows as well (#498).
 use super::*;
-use crate::gathered::Rows;
+use crate::gathered::{Rows, Stored};
 
 const MAY_LEAVE: &str = "the values that a map gathers may leave the scope, which is supported only where they are stored, compared, counted or visited";
 
@@ -338,15 +338,24 @@ impl<'m> Compiler<'m> {
     /// How integers of a sort get the coding of every integer, where it is
     /// another one.
     fn recoding(&self, sort: &str) -> Option<(Integers, Integers)> {
+        self.common_coding(sort, self.coding(sort))
+    }
+
+    /// `recoding` of the integers that a relation holds in the coding `own`.
+    pub(super) fn common_coding(
+        &self,
+        sort: &str,
+        own: Option<Integers>,
+    ) -> Option<(Integers, Integers)> {
         if !self.model.is_integer_sort(sort) {
             return None;
         }
-        let codings = self.coding(sort).zip(self.coding(idealis_syntax::INT));
+        let codings = own.zip(self.coding(idealis_syntax::INT));
         codings.filter(|(own, common)| own != common)
     }
 
     /// The rows of an expression that `gathers`, or that is read with one.
-    fn gathered_rows(
+    pub(super) fn gathered_rows(
         &self,
         expr: &Expr,
         bound: &Bindings,
@@ -360,17 +369,28 @@ impl<'m> Compiler<'m> {
             Expr::At(phase, inner) => {
                 return self.gathered_rows(inner, bound, *phase == Phase::After);
             }
-            // The rows of each key of its sort. No name has a space in it.
             Expr::Name(name)
-                if let Some(Shape::Binary { from, .. }) =
+                if let Some(Shape::Binary { from, to, .. }) =
                     self.model.relation(name).map(|relation| &relation.shape) =>
             {
-                let key = format!("key of {name}");
-                let row = Expr::Name(key.clone());
-                let row = Expr::Binary(SetOp::Join, Box::new(row), Box::new(expr.clone()));
-                let keys = Expr::Name(from.clone());
-                let every = Expr::Map(key, from.clone(), Box::new(keys), Box::new(row));
-                return self.gathered_rows(&every, bound, after);
+                let codes = (self.indexed_rows.get(name.as_str()))
+                    .filter(|words| words[0].atoms().is_none());
+                let stored = match codes {
+                    Some(words) => {
+                        let words = words.iter().enumerate();
+                        let stored = |(word, layout)| {
+                            (Arc::clone(layout), self.stored_word(name, word, after))
+                        };
+                        Stored::Codes(words.map(stored).collect())
+                    }
+                    None => Stored::Atoms(Box::new(self.edges(expr, bound, after, None)?.0)),
+                };
+                let atoms = |sort: &str| self.common_coding(sort, self.integers);
+                let values = match codes {
+                    Some(_) => self.common_coding(to, self.numbers(to)),
+                    None => atoms(to),
+                };
+                Rows::Stored(stored, [atoms(from), values])
             }
             Expr::If(condition, yes, no) => {
                 let condition = self.predicate(condition, bound, after)?;
