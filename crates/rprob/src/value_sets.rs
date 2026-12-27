@@ -26,6 +26,8 @@ pub(crate) enum Expression {
     Part(Box<Self>, Part),
     /// Integers, as items of a sort's coding.
     Integers(Box<IntegerOperand>, Integers),
+    /// The values whose condition holds.
+    Select(Box<(Self, Predicate)>),
     Set(indexed_sets::Operation, Box<Self>, Box<Self>),
     If(Box<Predicate>, Box<Self>, Box<Self>),
 }
@@ -71,6 +73,7 @@ impl Expression {
             }
             Self::Part(value, _) => value.reads_state(),
             Self::Integers(set, _) => set.reads_state(),
+            Self::Select(parts) => parts.0.reads_state() || parts.1.reads_state(),
             Self::Set(_, left, right) => left.reads_state() || right.reads_state(),
             Self::If(test, yes, no) => test.reads_state() || yes.reads_state() || no.reads_state(),
         }
@@ -108,6 +111,12 @@ impl Expression {
                 .filter_map(|value| part.of(value))
                 .collect(),
             Self::Integers(set, own) => set.evaluate(env, *own).items(*own).collect(),
+            Self::Select(parts) => {
+                let (values, condition) = parts.as_ref();
+                let mut values = values.evaluate(env);
+                values.retain(|value| env.with(value.clone(), |inside| condition.evaluate(inside)));
+                values
+            }
             Self::Set(op, left, right) => {
                 let (mut left, right) = (left.evaluate(env), right.evaluate(env));
                 match op {
@@ -154,6 +163,18 @@ impl Expression {
         match missing {
             Some(escape) => Err(escape),
             None => Ok((values.iter().filter_map(Item::code)).fold(0, |bits, bit| bits | bit)),
+        }
+    }
+
+    /// The number of the value, or 0 without one, for a slot that takes one
+    /// number (#464).
+    pub(crate) fn store_one(&self, env: Environment<'_>) -> Result<u64, Escape> {
+        let values = self.evaluate(env);
+        let missing = values.iter().filter_map(Item::escape).max();
+        match (missing, values.len()) {
+            (Some(escape), _) => Err(escape),
+            (None, 0 | 1) => Ok(values.first().and_then(Item::code).unwrap_or(0)),
+            (None, _) => Err(Escape::Declaration),
         }
     }
 }

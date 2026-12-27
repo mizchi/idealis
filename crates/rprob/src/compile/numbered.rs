@@ -734,6 +734,12 @@ impl<'m> Compiler<'m> {
                     Box::new(Number::Literal(values.end - 1)),
                 )
             }
+            Expr::Select(name, sort, Some(domain), condition)
+                if self.is_visited(name, sort, domain) =>
+            {
+                let chosen = self.selected((name, sort), domain, condition, bound, after)?;
+                Set::Values(Box::new(chosen), numbers.unwrap_or(own))
+            }
             Expr::Select(name, sort, domain, condition) if numbers.is_some() => {
                 self.enumerable_domain(name, sort, domain.as_deref())?;
                 let mut nested = bound.clone();

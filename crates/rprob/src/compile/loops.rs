@@ -207,6 +207,25 @@ impl<'m> Compiler<'m> {
         Ok(value_sets::Expression::Integers(integers, own))
     }
 
+    /// The values of a domain whose condition holds, which may have no code
+    /// (#464).
+    pub(super) fn selected(
+        &self,
+        element: (&str, &str),
+        domain: &Expr,
+        condition: &Formula,
+        bound: &Bindings,
+        after: bool,
+    ) -> Result<value_sets::Expression, Unsupported> {
+        let values = self.visited(element.1, domain, bound, after)?;
+        let condition = self.visiting(element, domain, bound, |bound| {
+            self.predicate(condition, bound, after)
+        })?;
+        Ok(value_sets::Expression::Select(Box::new((
+            values, condition,
+        ))))
+    }
+
     /// Reads the body of a binder that visits the values of its domain.
     pub(super) fn visiting<T>(
         &self,

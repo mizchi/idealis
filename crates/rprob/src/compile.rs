@@ -166,6 +166,8 @@ pub(crate) enum Term {
     ),
     /// Values read from those that an expression builds (#428).
     Values(Box<value_sets::Expression>),
+    /// The number of the only one of such values, for a slot that holds one.
+    OnlyValue(Box<value_sets::Expression>),
 }
 
 pub(crate) struct RowProduct {
@@ -228,7 +230,7 @@ impl Term {
             | Self::EdgeKeys(edges)
             | Self::Pairs(edges, _) => edges.reads_state(),
             Self::KeysOf(_, rows, values, _) => rows.reads_state() || values.reads_state(),
-            Self::Values(set) => set.reads_state(),
+            Self::Values(set) | Self::OnlyValue(set) => set.reads_state(),
         }
     }
 
@@ -332,6 +334,7 @@ impl Term {
                 .filter(|&(_, code)| values.holds(env, own.decode(code), *own))
                 .fold(0, |keys, (key, _)| keys | key),
             Self::Values(set) => (set.store(env)).expect("atoms read from values have a code"),
+            Self::OnlyValue(set) => (set.store_one(env)).expect("a value that is read has a code"),
         }
     }
 
@@ -396,6 +399,7 @@ impl Term {
             }
             Self::Sequence(layout, seq) => layout.store(&seq.evaluate(env, layout)),
             Self::Values(set) => set.store(env),
+            Self::OnlyValue(set) => set.store_one(env),
             Self::Local(_) | Self::Loop(_) => {
                 let value = self.evaluate_item(env);
                 (value.code()).ok_or_else(|| value.escape().unwrap_or(Escape::Scope))
@@ -475,7 +479,7 @@ impl Term {
                 let stored = layout.store(&items);
                 Item::new(stored.ok(), 0, items, || stored.unwrap_err())
             }
-            Self::Values(set) => {
+            Self::Values(set) | Self::OnlyValue(set) => {
                 let first = set.evaluate(env).into_iter().next();
                 first.unwrap_or(Item::Code(0))
             }
@@ -1988,8 +1992,11 @@ impl<'m> Compiler<'m> {
         }
         let fields = match expr {
             Expr::None => return Ok(Term::Const(0)),
-            _ if write && self.reads_computed(expr) => {
-                return Ok(Term::Values(self.value_set(expr, bound, after)?));
+            _ if write
+                && (self.reads_computed(expr)
+                    || matches!(expr, Expr::Select(..)) && self.computed_value(expr)) =>
+            {
+                return Ok(Term::OnlyValue(self.value_set(expr, bound, after)?));
             }
             Expr::Name(name) if self.indexed_sort(expr, bound) == Some(sort) => {
                 if let Some(Binding::Parameter { index, .. }) = bound.get(name) {
@@ -3323,6 +3330,9 @@ impl<'m> Compiler<'m> {
                 self.computed_integers(left) || self.computed_integers(right)
             }
             Expr::Elements(seq) | Expr::Index(seq, _) => self.computed_items(seq),
+            Expr::Select(name, sort, Some(domain), _) => {
+                self.model.is_integer_sort(sort) && self.is_visited(name, sort, domain)
+            }
             Expr::Field(receiver, _) | Expr::Payload(receiver, _) => {
                 self.computed_value(receiver)
                     && (self.value_sort(expression))
@@ -3388,6 +3398,9 @@ impl<'m> Compiler<'m> {
             }
             Expr::Elements(seq) | Expr::Index(seq, _) => {
                 self.computed_value(seq) && !self.computed_items(seq) && !self.holds_atoms(seq)
+            }
+            Expr::Select(name, sort, Some(domain), _) => {
+                !self.model.is_integer_sort(sort) && self.is_visited(name, sort, domain)
             }
             Expr::Field(receiver, _) | Expr::Payload(receiver, _) => {
                 self.computed_value(receiver)
@@ -3513,6 +3526,9 @@ impl<'m> Compiler<'m> {
                     }
                     Expr::Field(receiver, _) | Expr::Payload(receiver, _) => {
                         self.value_part(expr, receiver, bound, after)?
+                    }
+                    Expr::Select(name, sort, Some(domain), condition) => {
+                        self.selected((name, sort), domain, condition, bound, after)?
                     }
                     _ => Set::Built(match self.indexed_sort(expr, bound) {
                         Some(sort) => self.indexed_term(sort, expr, bound, after, true)?,
@@ -3808,6 +3824,10 @@ impl<'m> Compiler<'m> {
                 Expr::Field(receiver, _) | Expr::Payload(receiver, _) => {
                     let part = self.value_part(expr, receiver, bound, after)?;
                     IntegerOperand::Values(Box::new(part), own)
+                }
+                Expr::Select(name, sort, Some(domain), condition) => {
+                    let chosen = self.selected((name, sort), domain, condition, bound, after)?;
+                    IntegerOperand::Values(Box::new(chosen), own)
                 }
                 _ => IntegerOperand::Scalar(self.scalar(expr, bound, after)?),
             }
@@ -4385,8 +4405,12 @@ impl<'m> Compiler<'m> {
                     | Expr::RemoveAll(..)
                     | Expr::Fold(_)
                     | Expr::Name(_)
-            ) && (!matches!(value.as_ref(), Expr::Name(_))
-                || self.held(value).is_some()) =>
+                    | Expr::Select(..)
+            ) && match value.as_ref() {
+                Expr::Name(_) => self.held(value).is_some(),
+                Expr::Select(..) => self.computed_value(value),
+                _ => true,
+            } =>
             {
                 self.value_write(value, false, bound, false)?
             }

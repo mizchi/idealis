@@ -492,6 +492,7 @@ fn an_integer_domain_beyond_the_scope_is_not_truncated() {
          init { x = 0 }\n\
          invariant AllBeyond expect violated { all n: {3} | n < 3 }\n\
          reachable SomeBeyond { some n: {3} | n = 3 }\n\
+         reachable SelectBeyond { #select(n: {3} | n = 3) = 1 }\n\
          reachable SumBeyond { sum(n: {1, 3} | n) = 4 }\n\
          scope Int = 0..2\n}\n",
     );
@@ -502,33 +503,9 @@ fn an_integer_domain_beyond_the_scope_is_not_truncated() {
         &[
             ("AllBeyond", "violated"),
             ("SomeBeyond", "reachable"),
+            ("SelectBeyond", "reachable"),
             ("SumBeyond", "reachable"),
         ],
-    );
-    // `select` gives the integers themselves, which rprob unrolls over the
-    // scope (#464).
-    let path = write(
-        "integer-domain-beyond-scope-select",
-        "model Beyond {\n\
-         var x: one Nat\n\
-         init { x = 0 }\n\
-         reachable SelectBeyond { #select(n: {3} | n = 3) = 1 }\n\
-         scope Int = 0..2\n}\n",
-    );
-    let question = "SelectBeyond";
-    let stdout = assert_verdicts(
-        &path,
-        None,
-        &["reference", "explicit"],
-        &[(question, "reachable")],
-    );
-    let answers = answers(&stdout, None, question);
-    assert!(
-        answers.contains(&(
-            "rprob".into(),
-            "unsupported: the domain of n may hold integers outside the integer scope".into()
-        )),
-        "{answers:?}"
     );
 }
 

@@ -791,7 +791,7 @@ const PAYLOAD: &str = "model M {
   init { no items, n = 0 }
   behavior bump() { guard { n < 2 } update { n = n + 1 } }
   invariant A { no items }
-  invariant B { some select(k: Imp(n + 1) | k in items) }
+  invariant B { some map(k: Imp(n + 1) | k) }
   scope Int = 0..2
   config c { checks { A } }
 }\n";
