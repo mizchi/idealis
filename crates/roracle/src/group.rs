@@ -2,8 +2,9 @@ use crate::comparator::judge;
 use crate::report::{aggregate_cases, identities};
 use crate::{
     Case, CaseReport, CheckReport, Comparator, ComparatorSpec, Comparison, Error, Failure,
-    Measured, Observation, Status,
+    Measured, Observation, Status, Workload,
 };
+use std::collections::BTreeMap;
 
 type Plain<'a, I, O> = Box<dyn FnMut(&I) -> Observation<O> + 'a>;
 type SelfTimed<'a, I, O> = Box<dyn FnMut(&I, u32) -> Measured<O> + 'a>;
@@ -33,6 +34,7 @@ pub struct OracleGroup<'a, I, O> {
     references: Vec<Implementation<'a, I, O>>,
     pub(crate) targets: Vec<Implementation<'a, I, O>>,
     pub(crate) comparator: Option<Comparator<'a, O>>,
+    pub(crate) workloads: BTreeMap<String, Workload>,
 }
 
 impl<'a, I: Clone, O: Clone + PartialEq> OracleGroup<'a, I, O> {
@@ -43,6 +45,7 @@ impl<'a, I: Clone, O: Clone + PartialEq> OracleGroup<'a, I, O> {
             references: vec![],
             targets: vec![],
             comparator: None,
+            workloads: BTreeMap::new(),
         }
     }
 
@@ -52,6 +55,13 @@ impl<'a, I: Clone, O: Clone + PartialEq> OracleGroup<'a, I, O> {
             input,
         });
         self
+    }
+
+    /// A case with a declared size, for throughput and scaling.
+    pub fn sized_case(&mut self, id: impl Into<String>, input: I, workload: Workload) -> &mut Self {
+        let id = id.into();
+        self.workloads.insert(id.clone(), workload);
+        self.case(id, input)
     }
 
     pub fn reference(
@@ -120,6 +130,10 @@ impl<'a, I: Clone, O: Clone + PartialEq> OracleGroup<'a, I, O> {
         }
     }
 
+    pub(crate) fn run_reference(&mut self, input: &I) -> Observation<O> {
+        self.references[0].run.observe(input)
+    }
+
     pub(crate) fn reference_id(&self) -> &str {
         &self.references[0].id
     }
@@ -166,7 +180,7 @@ impl<'a, I: Clone, O: Clone + PartialEq> OracleGroup<'a, I, O> {
     }
 
     pub(crate) fn observe(&mut self, case: Case<I>) -> CaseReport<I, O> {
-        let reference = self.references[0].run.observe(&case.input);
+        let reference = self.run_reference(&case.input);
         self.compare_targets(case, reference)
     }
 
@@ -214,6 +228,21 @@ impl<'a, I: Clone, O: Clone + PartialEq> OracleGroup<'a, I, O> {
         Ok(self.report(cases))
     }
 
+    pub(crate) fn require_comparator(&self, saved: Option<&ComparatorSpec>) -> Result<(), Error> {
+        if saved != self.comparator_spec() {
+            let name = |spec: Option<&ComparatorSpec>| match spec {
+                Some(spec) => format!("{} v{} {}", spec.id, spec.version, spec.config),
+                None => "exact equality".into(),
+            };
+            return Err(Error(format!(
+                "saved report was compared with {}, but the group uses {}",
+                name(saved),
+                name(self.comparator_spec())
+            )));
+        }
+        Ok(())
+    }
+
     fn validate_replay(&self, saved: &CheckReport<I, O>) -> Result<(), Error>
     where
         I: PartialEq,
@@ -233,17 +262,7 @@ impl<'a, I: Clone, O: Clone + PartialEq> OracleGroup<'a, I, O> {
                 "saved report does not match group identities or version".into(),
             ));
         }
-        if saved.comparator.as_ref() != self.comparator_spec() {
-            let name = |spec: Option<&ComparatorSpec>| match spec {
-                Some(spec) => format!("{} v{} {}", spec.id, spec.version, spec.config),
-                None => "exact equality".into(),
-            };
-            return Err(Error(format!(
-                "saved report was compared with {}, but the group uses {}",
-                name(saved.comparator.as_ref()),
-                name(self.comparator_spec())
-            )));
-        }
+        self.require_comparator(saved.comparator.as_ref())?;
         identities(saved.cases.iter().map(|case| case.case.id.as_str()))?;
         if !self.cases.is_empty()
             && !self

@@ -1,0 +1,2065 @@
+{
+  "backwards": {
+    "cases": [
+      {
+        "id": "one",
+        "measurements": [
+          {
+            "calibration": [
+              {
+                "call_ns": 109,
+                "checked": "last",
+                "iterations": 1,
+                "kernel_ns": 100,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 758,
+                    "name": "copy",
+                    "start_ns": 753
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 858,
+                    "name": "kernel",
+                    "start_ns": 758
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 861,
+                    "name": "total",
+                    "start_ns": 753
+                  }
+                ]
+              }
+            ],
+            "id": "slow",
+            "iterations": 0,
+            "samples": [],
+            "speedup": null,
+            "statistics": null
+          },
+          {
+            "calibration": [],
+            "id": "fast",
+            "iterations": 0,
+            "samples": [],
+            "speedup": null,
+            "statistics": null
+          }
+        ],
+        "order": [],
+        "workload": {
+          "amount": 1,
+          "amount_unit": "element",
+          "size": 1,
+          "size_unit": "element"
+        }
+      },
+      {
+        "id": "three",
+        "measurements": [
+          {
+            "calibration": [],
+            "id": "slow",
+            "iterations": 0,
+            "samples": [],
+            "speedup": null,
+            "statistics": null
+          },
+          {
+            "calibration": [],
+            "id": "fast",
+            "iterations": 0,
+            "samples": [],
+            "speedup": null,
+            "statistics": null
+          }
+        ],
+        "order": [],
+        "workload": {
+          "amount": 3,
+          "amount_unit": "element",
+          "size": 3,
+          "size_unit": "element"
+        }
+      }
+    ],
+    "config": {
+      "baseline": "slow",
+      "basis": "kernel",
+      "max_evaluations": 10000,
+      "max_iterations": 64,
+      "samples": 3,
+      "scope": "kernel iterations",
+      "target_sample_ns": 1000,
+      "warmup": 1
+    },
+    "evaluations": 19,
+    "failure": {
+      "actual": {
+        "kind": "unknown",
+        "reason": "clock must advance monotonically without overflow"
+      },
+      "case": "one",
+      "implementation": "slow",
+      "iteration": 0,
+      "phase": "clock",
+      "sample": null,
+      "status": "unknown"
+    },
+    "preflight": {
+      "cases": [
+        {
+          "case": {
+            "id": "one",
+            "input": 1
+          },
+          "comparisons": [
+            {
+              "actual": {
+                "kind": "value",
+                "value": [0.5, "é"]
+              },
+              "id": "slow",
+              "status": "matched"
+            },
+            {
+              "actual": {
+                "kind": "value",
+                "value": [0.5, "é"]
+              },
+              "id": "fast",
+              "status": "matched"
+            }
+          ],
+          "reference": {
+            "kind": "value",
+            "value": [0.5, "é"]
+          }
+        },
+        {
+          "case": {
+            "id": "three",
+            "input": 3
+          },
+          "comparisons": [
+            {
+              "actual": {
+                "kind": "value",
+                "value": [1.5, "é"]
+              },
+              "id": "slow",
+              "status": "matched"
+            },
+            {
+              "actual": {
+                "kind": "value",
+                "value": [1.5, "é"]
+              },
+              "id": "fast",
+              "status": "matched"
+            }
+          ],
+          "reference": {
+            "kind": "value",
+            "value": [1.5, "é"]
+          }
+        }
+      ],
+      "group": "host-parity",
+      "implementations": ["slow", "fast"],
+      "reference": "oracle",
+      "status": "matched",
+      "version": 1
+    },
+    "status": "unknown"
+  },
+  "budget": {
+    "cases": [
+      {
+        "id": "one",
+        "measurements": [
+          {
+            "calibration": [
+              {
+                "call_ns": 109,
+                "checked": "last",
+                "iterations": 1,
+                "kernel_ns": 100,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 758,
+                    "name": "copy",
+                    "start_ns": 753
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 858,
+                    "name": "kernel",
+                    "start_ns": 758
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 861,
+                    "name": "total",
+                    "start_ns": 753
+                  }
+                ]
+              },
+              {
+                "call_ns": 1009,
+                "checked": "last",
+                "iterations": 10,
+                "kernel_ns": 1000,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 868,
+                    "name": "copy",
+                    "start_ns": 863
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 1868,
+                    "name": "kernel",
+                    "start_ns": 868
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 1871,
+                    "name": "total",
+                    "start_ns": 863
+                  }
+                ]
+              }
+            ],
+            "id": "slow",
+            "iterations": 10,
+            "samples": [
+              {
+                "call_ns": 1009,
+                "checked": "last",
+                "iterations": 10,
+                "kernel_ns": 1000,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 3548,
+                    "name": "copy",
+                    "start_ns": 3543
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 4548,
+                    "name": "kernel",
+                    "start_ns": 3548
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 4551,
+                    "name": "total",
+                    "start_ns": 3543
+                  }
+                ]
+              }
+            ],
+            "speedup": null,
+            "statistics": {
+              "max_ns": 100.0,
+              "mean_ns": 100.0,
+              "median_ns": 100.0,
+              "min_ns": 100.0
+            }
+          },
+          {
+            "calibration": [
+              {
+                "call_ns": 49,
+                "checked": "last",
+                "iterations": 1,
+                "kernel_ns": 40,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 1878,
+                    "name": "copy",
+                    "start_ns": 1873
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 1918,
+                    "name": "kernel",
+                    "start_ns": 1878
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 1921,
+                    "name": "total",
+                    "start_ns": 1873
+                  }
+                ]
+              },
+              {
+                "call_ns": 409,
+                "checked": "last",
+                "iterations": 10,
+                "kernel_ns": 400,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 1928,
+                    "name": "copy",
+                    "start_ns": 1923
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 2328,
+                    "name": "kernel",
+                    "start_ns": 1928
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 2331,
+                    "name": "total",
+                    "start_ns": 1923
+                  }
+                ]
+              },
+              {
+                "call_ns": 1209,
+                "checked": "last",
+                "iterations": 30,
+                "kernel_ns": 1200,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 2338,
+                    "name": "copy",
+                    "start_ns": 2333
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 3538,
+                    "name": "kernel",
+                    "start_ns": 2338
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 3541,
+                    "name": "total",
+                    "start_ns": 2333
+                  }
+                ]
+              }
+            ],
+            "id": "fast",
+            "iterations": 30,
+            "samples": [],
+            "speedup": null,
+            "statistics": null
+          }
+        ],
+        "order": [["slow", "fast"]],
+        "workload": {
+          "amount": 1,
+          "amount_unit": "element",
+          "size": 1,
+          "size_unit": "element"
+        }
+      },
+      {
+        "id": "three",
+        "measurements": [
+          {
+            "calibration": [],
+            "id": "slow",
+            "iterations": 0,
+            "samples": [],
+            "speedup": null,
+            "statistics": null
+          },
+          {
+            "calibration": [],
+            "id": "fast",
+            "iterations": 0,
+            "samples": [],
+            "speedup": null,
+            "statistics": null
+          }
+        ],
+        "order": [],
+        "workload": {
+          "amount": 3,
+          "amount_unit": "element",
+          "size": 3,
+          "size_unit": "element"
+        }
+      }
+    ],
+    "config": {
+      "baseline": "slow",
+      "basis": "kernel",
+      "max_evaluations": 90,
+      "max_iterations": 64,
+      "samples": 3,
+      "scope": "kernel iterations",
+      "target_sample_ns": 1000,
+      "warmup": 1
+    },
+    "evaluations": 70,
+    "failure": {
+      "actual": {
+        "kind": "unknown",
+        "reason": "iterations exceed max_evaluations"
+      },
+      "case": "one",
+      "implementation": "fast",
+      "iteration": 0,
+      "phase": "budget",
+      "sample": 0,
+      "status": "unknown"
+    },
+    "preflight": {
+      "cases": [
+        {
+          "case": {
+            "id": "one",
+            "input": 1
+          },
+          "comparisons": [
+            {
+              "actual": {
+                "kind": "value",
+                "value": [0.5, "é"]
+              },
+              "id": "slow",
+              "status": "matched"
+            },
+            {
+              "actual": {
+                "kind": "value",
+                "value": [0.5, "é"]
+              },
+              "id": "fast",
+              "status": "matched"
+            }
+          ],
+          "reference": {
+            "kind": "value",
+            "value": [0.5, "é"]
+          }
+        },
+        {
+          "case": {
+            "id": "three",
+            "input": 3
+          },
+          "comparisons": [
+            {
+              "actual": {
+                "kind": "value",
+                "value": [1.5, "é"]
+              },
+              "id": "slow",
+              "status": "matched"
+            },
+            {
+              "actual": {
+                "kind": "value",
+                "value": [1.5, "é"]
+              },
+              "id": "fast",
+              "status": "matched"
+            }
+          ],
+          "reference": {
+            "kind": "value",
+            "value": [1.5, "é"]
+          }
+        }
+      ],
+      "group": "host-parity",
+      "implementations": ["slow", "fast"],
+      "reference": "oracle",
+      "status": "matched",
+      "version": 1
+    },
+    "status": "unknown"
+  },
+  "matched": {
+    "cases": [
+      {
+        "id": "one",
+        "measurements": [
+          {
+            "calibration": [
+              {
+                "call_ns": 109,
+                "checked": "last",
+                "iterations": 1,
+                "kernel_ns": 100,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 758,
+                    "name": "copy",
+                    "start_ns": 753
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 858,
+                    "name": "kernel",
+                    "start_ns": 758
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 861,
+                    "name": "total",
+                    "start_ns": 753
+                  }
+                ]
+              },
+              {
+                "call_ns": 1009,
+                "checked": "last",
+                "iterations": 10,
+                "kernel_ns": 1000,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 868,
+                    "name": "copy",
+                    "start_ns": 863
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 1868,
+                    "name": "kernel",
+                    "start_ns": 868
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 1871,
+                    "name": "total",
+                    "start_ns": 863
+                  }
+                ]
+              }
+            ],
+            "id": "slow",
+            "iterations": 10,
+            "samples": [
+              {
+                "call_ns": 1009,
+                "checked": "last",
+                "iterations": 10,
+                "kernel_ns": 1000,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 3548,
+                    "name": "copy",
+                    "start_ns": 3543
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 4548,
+                    "name": "kernel",
+                    "start_ns": 3548
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 4551,
+                    "name": "total",
+                    "start_ns": 3543
+                  }
+                ]
+              },
+              {
+                "call_ns": 1009,
+                "checked": "last",
+                "iterations": 10,
+                "kernel_ns": 1000,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 6978,
+                    "name": "copy",
+                    "start_ns": 6973
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 7978,
+                    "name": "kernel",
+                    "start_ns": 6978
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 7981,
+                    "name": "total",
+                    "start_ns": 6973
+                  }
+                ]
+              },
+              {
+                "call_ns": 1009,
+                "checked": "last",
+                "iterations": 10,
+                "kernel_ns": 1000,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 9198,
+                    "name": "copy",
+                    "start_ns": 9193
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 10198,
+                    "name": "kernel",
+                    "start_ns": 9198
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 10201,
+                    "name": "total",
+                    "start_ns": 9193
+                  }
+                ]
+              }
+            ],
+            "speedup": 1.0,
+            "statistics": {
+              "max_ns": 100.0,
+              "mean_ns": 100.0,
+              "median_ns": 100.0,
+              "min_ns": 100.0
+            }
+          },
+          {
+            "calibration": [
+              {
+                "call_ns": 49,
+                "checked": "last",
+                "iterations": 1,
+                "kernel_ns": 40,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 1878,
+                    "name": "copy",
+                    "start_ns": 1873
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 1918,
+                    "name": "kernel",
+                    "start_ns": 1878
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 1921,
+                    "name": "total",
+                    "start_ns": 1873
+                  }
+                ]
+              },
+              {
+                "call_ns": 409,
+                "checked": "last",
+                "iterations": 10,
+                "kernel_ns": 400,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 1928,
+                    "name": "copy",
+                    "start_ns": 1923
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 2328,
+                    "name": "kernel",
+                    "start_ns": 1928
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 2331,
+                    "name": "total",
+                    "start_ns": 1923
+                  }
+                ]
+              },
+              {
+                "call_ns": 1209,
+                "checked": "last",
+                "iterations": 30,
+                "kernel_ns": 1200,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 2338,
+                    "name": "copy",
+                    "start_ns": 2333
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 3538,
+                    "name": "kernel",
+                    "start_ns": 2338
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 3541,
+                    "name": "total",
+                    "start_ns": 2333
+                  }
+                ]
+              }
+            ],
+            "id": "fast",
+            "iterations": 30,
+            "samples": [
+              {
+                "call_ns": 1209,
+                "checked": "last",
+                "iterations": 30,
+                "kernel_ns": 1200,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 4558,
+                    "name": "copy",
+                    "start_ns": 4553
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 5758,
+                    "name": "kernel",
+                    "start_ns": 4558
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 5761,
+                    "name": "total",
+                    "start_ns": 4553
+                  }
+                ]
+              },
+              {
+                "call_ns": 1209,
+                "checked": "last",
+                "iterations": 30,
+                "kernel_ns": 1200,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 5768,
+                    "name": "copy",
+                    "start_ns": 5763
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 6968,
+                    "name": "kernel",
+                    "start_ns": 5768
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 6971,
+                    "name": "total",
+                    "start_ns": 5763
+                  }
+                ]
+              },
+              {
+                "call_ns": 1209,
+                "checked": "last",
+                "iterations": 30,
+                "kernel_ns": 1200,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 7988,
+                    "name": "copy",
+                    "start_ns": 7983
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 9188,
+                    "name": "kernel",
+                    "start_ns": 7988
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 9191,
+                    "name": "total",
+                    "start_ns": 7983
+                  }
+                ]
+              }
+            ],
+            "speedup": 2.5,
+            "statistics": {
+              "max_ns": 40.0,
+              "mean_ns": 40.0,
+              "median_ns": 40.0,
+              "min_ns": 40.0
+            }
+          }
+        ],
+        "order": [
+          ["slow", "fast"],
+          ["fast", "slow"],
+          ["fast", "slow"]
+        ],
+        "workload": {
+          "amount": 1,
+          "amount_unit": "element",
+          "size": 1,
+          "size_unit": "element"
+        }
+      },
+      {
+        "id": "three",
+        "measurements": [
+          {
+            "calibration": [
+              {
+                "call_ns": 309,
+                "checked": "last",
+                "iterations": 1,
+                "kernel_ns": 300,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 10648,
+                    "name": "copy",
+                    "start_ns": 10643
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 10948,
+                    "name": "kernel",
+                    "start_ns": 10648
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 10951,
+                    "name": "total",
+                    "start_ns": 10643
+                  }
+                ]
+              },
+              {
+                "call_ns": 1209,
+                "checked": "last",
+                "iterations": 4,
+                "kernel_ns": 1200,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 10958,
+                    "name": "copy",
+                    "start_ns": 10953
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 12158,
+                    "name": "kernel",
+                    "start_ns": 10958
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 12161,
+                    "name": "total",
+                    "start_ns": 10953
+                  }
+                ]
+              }
+            ],
+            "id": "slow",
+            "iterations": 4,
+            "samples": [
+              {
+                "call_ns": 1209,
+                "checked": "last",
+                "iterations": 4,
+                "kernel_ns": 1200,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 13508,
+                    "name": "copy",
+                    "start_ns": 13503
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 14708,
+                    "name": "kernel",
+                    "start_ns": 13508
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 14711,
+                    "name": "total",
+                    "start_ns": 13503
+                  }
+                ]
+              },
+              {
+                "call_ns": 1209,
+                "checked": "last",
+                "iterations": 4,
+                "kernel_ns": 1200,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 17138,
+                    "name": "copy",
+                    "start_ns": 17133
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 18338,
+                    "name": "kernel",
+                    "start_ns": 17138
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 18341,
+                    "name": "total",
+                    "start_ns": 17133
+                  }
+                ]
+              },
+              {
+                "call_ns": 1209,
+                "checked": "last",
+                "iterations": 4,
+                "kernel_ns": 1200,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 19558,
+                    "name": "copy",
+                    "start_ns": 19553
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 20758,
+                    "name": "kernel",
+                    "start_ns": 19558
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 20761,
+                    "name": "total",
+                    "start_ns": 19553
+                  }
+                ]
+              }
+            ],
+            "speedup": 1.0,
+            "statistics": {
+              "max_ns": 300.0,
+              "mean_ns": 300.0,
+              "median_ns": 300.0,
+              "min_ns": 300.0
+            }
+          },
+          {
+            "calibration": [
+              {
+                "call_ns": 129,
+                "checked": "last",
+                "iterations": 1,
+                "kernel_ns": 120,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 12168,
+                    "name": "copy",
+                    "start_ns": 12163
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 12288,
+                    "name": "kernel",
+                    "start_ns": 12168
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 12291,
+                    "name": "total",
+                    "start_ns": 12163
+                  }
+                ]
+              },
+              {
+                "call_ns": 1209,
+                "checked": "last",
+                "iterations": 10,
+                "kernel_ns": 1200,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 12298,
+                    "name": "copy",
+                    "start_ns": 12293
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 13498,
+                    "name": "kernel",
+                    "start_ns": 12298
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 13501,
+                    "name": "total",
+                    "start_ns": 12293
+                  }
+                ]
+              }
+            ],
+            "id": "fast",
+            "iterations": 10,
+            "samples": [
+              {
+                "call_ns": 1209,
+                "checked": "last",
+                "iterations": 10,
+                "kernel_ns": 1200,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 14718,
+                    "name": "copy",
+                    "start_ns": 14713
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 15918,
+                    "name": "kernel",
+                    "start_ns": 14718
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 15921,
+                    "name": "total",
+                    "start_ns": 14713
+                  }
+                ]
+              },
+              {
+                "call_ns": 1209,
+                "checked": "last",
+                "iterations": 10,
+                "kernel_ns": 1200,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 15928,
+                    "name": "copy",
+                    "start_ns": 15923
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 17128,
+                    "name": "kernel",
+                    "start_ns": 15928
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 17131,
+                    "name": "total",
+                    "start_ns": 15923
+                  }
+                ]
+              },
+              {
+                "call_ns": 1209,
+                "checked": "last",
+                "iterations": 10,
+                "kernel_ns": 1200,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 18348,
+                    "name": "copy",
+                    "start_ns": 18343
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 19548,
+                    "name": "kernel",
+                    "start_ns": 18348
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 19551,
+                    "name": "total",
+                    "start_ns": 18343
+                  }
+                ]
+              }
+            ],
+            "speedup": 2.5,
+            "statistics": {
+              "max_ns": 120.0,
+              "mean_ns": 120.0,
+              "median_ns": 120.0,
+              "min_ns": 120.0
+            }
+          }
+        ],
+        "order": [
+          ["slow", "fast"],
+          ["fast", "slow"],
+          ["fast", "slow"]
+        ],
+        "workload": {
+          "amount": 3,
+          "amount_unit": "element",
+          "size": 3,
+          "size_unit": "element"
+        }
+      }
+    ],
+    "config": {
+      "baseline": "slow",
+      "basis": "kernel",
+      "max_evaluations": 10000,
+      "max_iterations": 64,
+      "samples": 3,
+      "scope": "kernel iterations",
+      "target_sample_ns": 1000,
+      "warmup": 1
+    },
+    "evaluations": 240,
+    "failure": null,
+    "preflight": {
+      "cases": [
+        {
+          "case": {
+            "id": "one",
+            "input": 1
+          },
+          "comparisons": [
+            {
+              "actual": {
+                "kind": "value",
+                "value": [0.5, "é"]
+              },
+              "id": "slow",
+              "status": "matched"
+            },
+            {
+              "actual": {
+                "kind": "value",
+                "value": [0.5, "é"]
+              },
+              "id": "fast",
+              "status": "matched"
+            }
+          ],
+          "reference": {
+            "kind": "value",
+            "value": [0.5, "é"]
+          }
+        },
+        {
+          "case": {
+            "id": "three",
+            "input": 3
+          },
+          "comparisons": [
+            {
+              "actual": {
+                "kind": "value",
+                "value": [1.5, "é"]
+              },
+              "id": "slow",
+              "status": "matched"
+            },
+            {
+              "actual": {
+                "kind": "value",
+                "value": [1.5, "é"]
+              },
+              "id": "fast",
+              "status": "matched"
+            }
+          ],
+          "reference": {
+            "kind": "value",
+            "value": [1.5, "é"]
+          }
+        }
+      ],
+      "group": "host-parity",
+      "implementations": ["slow", "fast"],
+      "reference": "oracle",
+      "status": "matched",
+      "version": 1
+    },
+    "status": "matched"
+  },
+  "mismatch": {
+    "cases": [
+      {
+        "id": "one",
+        "measurements": [
+          {
+            "calibration": [
+              {
+                "call_ns": 109,
+                "checked": "last",
+                "iterations": 1,
+                "kernel_ns": 100,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 758,
+                    "name": "copy",
+                    "start_ns": 753
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 858,
+                    "name": "kernel",
+                    "start_ns": 758
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 861,
+                    "name": "total",
+                    "start_ns": 753
+                  }
+                ]
+              },
+              {
+                "call_ns": 1009,
+                "checked": "last",
+                "iterations": 10,
+                "kernel_ns": 1000,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 868,
+                    "name": "copy",
+                    "start_ns": 863
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 1868,
+                    "name": "kernel",
+                    "start_ns": 868
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 1871,
+                    "name": "total",
+                    "start_ns": 863
+                  }
+                ]
+              }
+            ],
+            "id": "slow",
+            "iterations": 10,
+            "samples": [
+              {
+                "call_ns": 1009,
+                "checked": "last",
+                "iterations": 10,
+                "kernel_ns": 1000,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 3548,
+                    "name": "copy",
+                    "start_ns": 3543
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 4548,
+                    "name": "kernel",
+                    "start_ns": 3548
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 4551,
+                    "name": "total",
+                    "start_ns": 3543
+                  }
+                ]
+              },
+              {
+                "call_ns": 1009,
+                "checked": "last",
+                "iterations": 10,
+                "kernel_ns": 1000,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 6978,
+                    "name": "copy",
+                    "start_ns": 6973
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 7978,
+                    "name": "kernel",
+                    "start_ns": 6978
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 7981,
+                    "name": "total",
+                    "start_ns": 6973
+                  }
+                ]
+              }
+            ],
+            "speedup": null,
+            "statistics": {
+              "max_ns": 100.0,
+              "mean_ns": 100.0,
+              "median_ns": 100.0,
+              "min_ns": 100.0
+            }
+          },
+          {
+            "calibration": [
+              {
+                "call_ns": 49,
+                "checked": "last",
+                "iterations": 1,
+                "kernel_ns": 40,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 1878,
+                    "name": "copy",
+                    "start_ns": 1873
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 1918,
+                    "name": "kernel",
+                    "start_ns": 1878
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 1921,
+                    "name": "total",
+                    "start_ns": 1873
+                  }
+                ]
+              },
+              {
+                "call_ns": 409,
+                "checked": "last",
+                "iterations": 10,
+                "kernel_ns": 400,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 1928,
+                    "name": "copy",
+                    "start_ns": 1923
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 2328,
+                    "name": "kernel",
+                    "start_ns": 1928
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 2331,
+                    "name": "total",
+                    "start_ns": 1923
+                  }
+                ]
+              },
+              {
+                "call_ns": 1209,
+                "checked": "last",
+                "iterations": 30,
+                "kernel_ns": 1200,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 2338,
+                    "name": "copy",
+                    "start_ns": 2333
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 3538,
+                    "name": "kernel",
+                    "start_ns": 2338
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 3541,
+                    "name": "total",
+                    "start_ns": 2333
+                  }
+                ]
+              }
+            ],
+            "id": "fast",
+            "iterations": 30,
+            "samples": [
+              {
+                "call_ns": 1209,
+                "checked": "last",
+                "iterations": 30,
+                "kernel_ns": 1200,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 4558,
+                    "name": "copy",
+                    "start_ns": 4553
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 5758,
+                    "name": "kernel",
+                    "start_ns": 4558
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 5761,
+                    "name": "total",
+                    "start_ns": 4553
+                  }
+                ]
+              },
+              {
+                "call_ns": 1209,
+                "checked": "last",
+                "iterations": 30,
+                "kernel_ns": 1200,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 5768,
+                    "name": "copy",
+                    "start_ns": 5763
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 6968,
+                    "name": "kernel",
+                    "start_ns": 5768
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 6971,
+                    "name": "total",
+                    "start_ns": 5763
+                  }
+                ]
+              }
+            ],
+            "speedup": null,
+            "statistics": {
+              "max_ns": 40.0,
+              "mean_ns": 40.0,
+              "median_ns": 40.0,
+              "min_ns": 40.0
+            }
+          }
+        ],
+        "order": [
+          ["slow", "fast"],
+          ["fast", "slow"],
+          ["fast", "slow"]
+        ],
+        "workload": {
+          "amount": 1,
+          "amount_unit": "element",
+          "size": 1,
+          "size_unit": "element"
+        }
+      },
+      {
+        "id": "three",
+        "measurements": [
+          {
+            "calibration": [],
+            "id": "slow",
+            "iterations": 0,
+            "samples": [],
+            "speedup": null,
+            "statistics": null
+          },
+          {
+            "calibration": [],
+            "id": "fast",
+            "iterations": 0,
+            "samples": [],
+            "speedup": null,
+            "statistics": null
+          }
+        ],
+        "order": [],
+        "workload": {
+          "amount": 3,
+          "amount_unit": "element",
+          "size": 3,
+          "size_unit": "element"
+        }
+      }
+    ],
+    "config": {
+      "baseline": "slow",
+      "basis": "kernel",
+      "max_evaluations": 10000,
+      "max_iterations": 64,
+      "samples": 3,
+      "scope": "kernel iterations",
+      "target_sample_ns": 1000,
+      "warmup": 1
+    },
+    "evaluations": 170,
+    "failure": {
+      "actual": {
+        "kind": "value",
+        "value": [-1.0, "é"]
+      },
+      "case": "one",
+      "implementation": "fast",
+      "iteration": 29,
+      "phase": "sample",
+      "sample": 2,
+      "status": "mismatch"
+    },
+    "preflight": {
+      "cases": [
+        {
+          "case": {
+            "id": "one",
+            "input": 1
+          },
+          "comparisons": [
+            {
+              "actual": {
+                "kind": "value",
+                "value": [0.5, "é"]
+              },
+              "id": "slow",
+              "status": "matched"
+            },
+            {
+              "actual": {
+                "kind": "value",
+                "value": [0.5, "é"]
+              },
+              "id": "fast",
+              "status": "matched"
+            }
+          ],
+          "reference": {
+            "kind": "value",
+            "value": [0.5, "é"]
+          }
+        },
+        {
+          "case": {
+            "id": "three",
+            "input": 3
+          },
+          "comparisons": [
+            {
+              "actual": {
+                "kind": "value",
+                "value": [1.5, "é"]
+              },
+              "id": "slow",
+              "status": "matched"
+            },
+            {
+              "actual": {
+                "kind": "value",
+                "value": [1.5, "é"]
+              },
+              "id": "fast",
+              "status": "matched"
+            }
+          ],
+          "reference": {
+            "kind": "value",
+            "value": [1.5, "é"]
+          }
+        }
+      ],
+      "group": "host-parity",
+      "implementations": ["slow", "fast"],
+      "reference": "oracle",
+      "status": "matched",
+      "version": 1
+    },
+    "status": "mismatch"
+  },
+  "missing-span": {
+    "cases": [
+      {
+        "id": "one",
+        "measurements": [
+          {
+            "calibration": [
+              {
+                "call_ns": 109,
+                "checked": "last",
+                "iterations": 1,
+                "kernel_ns": 100,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 758,
+                    "name": "copy",
+                    "start_ns": 753
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 858,
+                    "name": "kernel",
+                    "start_ns": 758
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 861,
+                    "name": "total",
+                    "start_ns": 753
+                  }
+                ]
+              },
+              {
+                "call_ns": 1009,
+                "checked": "last",
+                "iterations": 10,
+                "kernel_ns": 1000,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 868,
+                    "name": "copy",
+                    "start_ns": 863
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 1868,
+                    "name": "kernel",
+                    "start_ns": 868
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 1871,
+                    "name": "total",
+                    "start_ns": 863
+                  }
+                ]
+              }
+            ],
+            "id": "slow",
+            "iterations": 10,
+            "samples": [],
+            "speedup": null,
+            "statistics": null
+          },
+          {
+            "calibration": [
+              {
+                "call_ns": 49,
+                "checked": "last",
+                "iterations": 1,
+                "kernel_ns": 40,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 1878,
+                    "name": "copy",
+                    "start_ns": 1873
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 1921,
+                    "name": "total",
+                    "start_ns": 1873
+                  }
+                ]
+              }
+            ],
+            "id": "fast",
+            "iterations": 0,
+            "samples": [],
+            "speedup": null,
+            "statistics": null
+          }
+        ],
+        "order": [],
+        "workload": {
+          "amount": 1,
+          "amount_unit": "element",
+          "size": 1,
+          "size_unit": "element"
+        }
+      },
+      {
+        "id": "three",
+        "measurements": [
+          {
+            "calibration": [],
+            "id": "slow",
+            "iterations": 0,
+            "samples": [],
+            "speedup": null,
+            "statistics": null
+          },
+          {
+            "calibration": [],
+            "id": "fast",
+            "iterations": 0,
+            "samples": [],
+            "speedup": null,
+            "statistics": null
+          }
+        ],
+        "order": [],
+        "workload": {
+          "amount": 3,
+          "amount_unit": "element",
+          "size": 3,
+          "size_unit": "element"
+        }
+      }
+    ],
+    "config": {
+      "baseline": "slow",
+      "basis": {
+        "span": "kernel"
+      },
+      "max_evaluations": 10000,
+      "max_iterations": 64,
+      "samples": 3,
+      "scope": "kernel iterations",
+      "target_sample_ns": 1000,
+      "warmup": 1
+    },
+    "evaluations": 20,
+    "failure": {
+      "actual": {
+        "kind": "unknown",
+        "reason": "no valid time for the basis {\"span\":\"kernel\"}"
+      },
+      "case": "one",
+      "implementation": "fast",
+      "iteration": 0,
+      "phase": "clock",
+      "sample": null,
+      "status": "unknown"
+    },
+    "preflight": {
+      "cases": [
+        {
+          "case": {
+            "id": "one",
+            "input": 1
+          },
+          "comparisons": [
+            {
+              "actual": {
+                "kind": "value",
+                "value": [0.5, "é"]
+              },
+              "id": "slow",
+              "status": "matched"
+            },
+            {
+              "actual": {
+                "kind": "value",
+                "value": [0.5, "é"]
+              },
+              "id": "fast",
+              "status": "matched"
+            }
+          ],
+          "reference": {
+            "kind": "value",
+            "value": [0.5, "é"]
+          }
+        },
+        {
+          "case": {
+            "id": "three",
+            "input": 3
+          },
+          "comparisons": [
+            {
+              "actual": {
+                "kind": "value",
+                "value": [1.5, "é"]
+              },
+              "id": "slow",
+              "status": "matched"
+            },
+            {
+              "actual": {
+                "kind": "value",
+                "value": [1.5, "é"]
+              },
+              "id": "fast",
+              "status": "matched"
+            }
+          ],
+          "reference": {
+            "kind": "value",
+            "value": [1.5, "é"]
+          }
+        }
+      ],
+      "group": "host-parity",
+      "implementations": ["slow", "fast"],
+      "reference": "oracle",
+      "status": "matched",
+      "version": 1
+    },
+    "status": "unknown"
+  },
+  "zero": {
+    "cases": [
+      {
+        "id": "one",
+        "measurements": [
+          {
+            "calibration": [
+              {
+                "call_ns": 9,
+                "checked": "last",
+                "iterations": 1,
+                "kernel_ns": 0,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 58,
+                    "name": "copy",
+                    "start_ns": 53
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 58,
+                    "name": "kernel",
+                    "start_ns": 58
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 61,
+                    "name": "total",
+                    "start_ns": 53
+                  }
+                ]
+              },
+              {
+                "call_ns": 9,
+                "checked": "last",
+                "iterations": 10,
+                "kernel_ns": 0,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 68,
+                    "name": "copy",
+                    "start_ns": 63
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 68,
+                    "name": "kernel",
+                    "start_ns": 68
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 71,
+                    "name": "total",
+                    "start_ns": 63
+                  }
+                ]
+              },
+              {
+                "call_ns": 9,
+                "checked": "last",
+                "iterations": 64,
+                "kernel_ns": 0,
+                "spans": [
+                  {
+                    "clock": "host",
+                    "end_ns": 78,
+                    "name": "copy",
+                    "start_ns": 73
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 78,
+                    "name": "kernel",
+                    "start_ns": 78
+                  },
+                  {
+                    "clock": "host",
+                    "end_ns": 81,
+                    "name": "total",
+                    "start_ns": 73
+                  }
+                ]
+              }
+            ],
+            "id": "slow",
+            "iterations": 0,
+            "samples": [],
+            "speedup": null,
+            "statistics": null
+          },
+          {
+            "calibration": [],
+            "id": "fast",
+            "iterations": 0,
+            "samples": [],
+            "speedup": null,
+            "statistics": null
+          }
+        ],
+        "order": [],
+        "workload": {
+          "amount": 1,
+          "amount_unit": "element",
+          "size": 1,
+          "size_unit": "element"
+        }
+      },
+      {
+        "id": "three",
+        "measurements": [
+          {
+            "calibration": [],
+            "id": "slow",
+            "iterations": 0,
+            "samples": [],
+            "speedup": null,
+            "statistics": null
+          },
+          {
+            "calibration": [],
+            "id": "fast",
+            "iterations": 0,
+            "samples": [],
+            "speedup": null,
+            "statistics": null
+          }
+        ],
+        "order": [],
+        "workload": {
+          "amount": 3,
+          "amount_unit": "element",
+          "size": 3,
+          "size_unit": "element"
+        }
+      }
+    ],
+    "config": {
+      "baseline": "slow",
+      "basis": "kernel",
+      "max_evaluations": 10000,
+      "max_iterations": 64,
+      "samples": 3,
+      "scope": "kernel iterations",
+      "target_sample_ns": 1000,
+      "warmup": 1
+    },
+    "evaluations": 83,
+    "failure": {
+      "actual": {
+        "kind": "unknown",
+        "reason": "the whole sample took 0 ns"
+      },
+      "case": "one",
+      "implementation": "slow",
+      "iteration": 0,
+      "phase": "clock",
+      "sample": null,
+      "status": "unknown"
+    },
+    "preflight": {
+      "cases": [
+        {
+          "case": {
+            "id": "one",
+            "input": 1
+          },
+          "comparisons": [
+            {
+              "actual": {
+                "kind": "value",
+                "value": [0.5, "é"]
+              },
+              "id": "slow",
+              "status": "matched"
+            },
+            {
+              "actual": {
+                "kind": "value",
+                "value": [0.5, "é"]
+              },
+              "id": "fast",
+              "status": "matched"
+            }
+          ],
+          "reference": {
+            "kind": "value",
+            "value": [0.5, "é"]
+          }
+        },
+        {
+          "case": {
+            "id": "three",
+            "input": 3
+          },
+          "comparisons": [
+            {
+              "actual": {
+                "kind": "value",
+                "value": [1.5, "é"]
+              },
+              "id": "slow",
+              "status": "matched"
+            },
+            {
+              "actual": {
+                "kind": "value",
+                "value": [1.5, "é"]
+              },
+              "id": "fast",
+              "status": "matched"
+            }
+          ],
+          "reference": {
+            "kind": "value",
+            "value": [1.5, "é"]
+          }
+        }
+      ],
+      "group": "host-parity",
+      "implementations": ["slow", "fast"],
+      "reference": "oracle",
+      "status": "matched",
+      "version": 1
+    },
+    "status": "unknown"
+  }
+}

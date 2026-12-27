@@ -18,11 +18,13 @@ fn config(basis: TimingBasis) -> MeasuredConfig {
 
 /// A kernel that takes `per_ns` for each iteration.
 fn kernel(per_ns: u64) -> impl FnMut(&u32, u32) -> Measured<u32> {
-    move |input, iterations| Measured {
-        observation: Observation::value(input + 1),
-        elapsed_ns: per_ns * u64::from(iterations),
-        iterations: iterations.into(),
-        checked: CheckedOutput::Last,
+    move |input, iterations| {
+        Measured::new(
+            Observation::value(input + 1),
+            per_ns * u64::from(iterations),
+            iterations.into(),
+            CheckedOutput::Last,
+        )
     }
 }
 
@@ -89,11 +91,13 @@ fn different_iteration_counts_are_compared_per_iteration() {
 
 #[test]
 fn averages_below_one_nanosecond_are_kept() {
-    let report = group(|input, iterations| Measured {
-        observation: Observation::value(input + 1),
-        elapsed_ns: u64::from(iterations / 4),
-        iterations: iterations.into(),
-        checked: CheckedOutput::Last,
+    let report = group(|input, iterations| {
+        Measured::new(
+            Observation::value(input + 1),
+            u64::from(iterations / 4),
+            iterations.into(),
+            CheckedOutput::Last,
+        )
     })
     .bench_measured_with_clock(config(TimingBasis::Kernel), ticking(1))
     .unwrap();
@@ -135,12 +139,12 @@ fn the_iteration_cap_holds_for_a_fixed_duration() {
     let seen = Cell::new(0);
     let report = group(|input, iterations| {
         seen.set(seen.get().max(iterations));
-        Measured {
-            observation: Observation::value(input + 1),
-            elapsed_ns: 7,
-            iterations: iterations.into(),
-            checked: CheckedOutput::Last,
-        }
+        Measured::new(
+            Observation::value(input + 1),
+            7,
+            iterations.into(),
+            CheckedOutput::Last,
+        )
     })
     .bench_measured_with_clock(limited, ticking(1))
     .unwrap();
@@ -158,11 +162,13 @@ fn zero_time_zero_iterations_and_overflow_give_no_ratio() {
     ] {
         let mut limited = config(TimingBasis::Kernel);
         limited.max_iterations = 100;
-        let report = group(move |input, iterations| Measured {
-            observation: Observation::value(input + 1),
-            elapsed_ns,
-            iterations: reported.unwrap_or(iterations.into()),
-            checked: CheckedOutput::Last,
+        let report = group(move |input, iterations| {
+            Measured::new(
+                Observation::value(input + 1),
+                elapsed_ns,
+                reported.unwrap_or(iterations.into()),
+                CheckedOutput::Last,
+            )
         })
         .bench_measured_with_clock(limited, ticking(1))
         .unwrap();
@@ -211,12 +217,12 @@ fn a_mismatch_in_any_phase_keeps_the_failing_value() {
         let calls = Cell::new(0);
         group(move |input, iterations| {
             calls.set(calls.get() + 1);
-            Measured {
-                observation: Observation::value(input + if calls.get() < bad_from { 1 } else { 2 }),
-                elapsed_ns: 2000,
-                iterations: iterations.into(),
-                checked: CheckedOutput::Last,
-            }
+            Measured::new(
+                Observation::value(input + if calls.get() < bad_from { 1 } else { 2 }),
+                2000,
+                iterations.into(),
+                CheckedOutput::Last,
+            )
         })
         .bench_measured_with_clock(config(TimingBasis::Kernel), ticking(1))
         .unwrap()

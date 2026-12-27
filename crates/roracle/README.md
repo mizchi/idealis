@@ -122,9 +122,9 @@ report.assert_matched();
 
 測るのはcallback呼び出しと出力構築。入力登録・出力の比較・破棄は時計の外に置く。SUT初期化をcallback内で行えば、その費用も含む。[Criterionのtiming loop](https://bheisler.github.io/criterion.rs/book/user_guide/timing_loops.html)とは計測境界が異なるため、比較時は`scope`へ条件を記録する。
 
-sampleごとに開始実装を回し、隣のsampleで順序を逆にする。reportには実行順と、固定iterationsの合計nsを保存する。mean/median/min/maxは1呼び出し当たりのns。速度比は`baselineのmedian / 対象のmedian`で、対象が速いほど1を超える。信頼区間や有意差は出さない。`max_evaluations`はreference・preflight・warmupを含む予定呼び出し数の上限で、壁時計のtimeoutではない。
+sampleごとに開始実装を回し、隣のsampleで順序を逆にする。reportには実行順と、固定iterationsの合計nsを保存する。mean/median/min/maxは1呼び出し当たりのns。速度比は`baselineのmedian / 対象のmedian`で、対象が速いほど1を超える。信頼区間は`paired`で別に求める。`max_evaluations`はreference・preflight・warmupを含む予定呼び出し数の上限で、壁時計のtimeoutではない。
 
-nativeの`bench`は`Instant`を使う。Wasmは`bench_with_clock(config, clock)`へ単調増加するns時計を渡す。0時間・逆行・累積時間overflowは`unknown`にし、速度比を返さない。JSON ABIは観測batchの照合を扱う。benchmarkのcallbackとclockのJS bindingは提供しない。実行例は[comparison.rs](examples/comparison.rs)、外部実装比較は[評価アダプタ](../../evals/experiments/oracle-comparison)を参照。
+nativeの`bench`は`Instant`を使う。Wasmは`bench_with_clock(config, clock)`へ単調増加するns時計を渡す。0時間・逆行・累積時間overflowは`unknown`にし、速度比を返さない。JSON ABIは観測batchの照合を扱う。実行例は[comparison.rs](examples/comparison.rs)、外部実装比較は[評価アダプタ](../../evals/experiments/oracle-comparison)を参照。
 
 ### 実装が測った時間を使う
 
@@ -135,12 +135,7 @@ use roracle::{CheckedOutput, Measured, MeasuredConfig, TimingBasis};
 
 group.measured_function("native", |input, iterations| {
     let (output, elapsed_ns) = run_native(input, iterations);
-    Measured {
-        observation: Observation::value(output),
-        elapsed_ns,
-        iterations: iterations.into(),
-        checked: CheckedOutput::Last,
-    }
+    Measured::new(Observation::value(output), elapsed_ns, iterations.into(), CheckedOutput::Last)
 });
 let report = group.bench_measured(MeasuredConfig {
     baseline: "native".into(),
@@ -155,9 +150,73 @@ let report = group.bench_measured(MeasuredConfig {
 
 不一致のほか、sample全体が0 ns、0周、時計の逆行、`max_evaluations`の超過では、全caseの速度比を取り消す。`max_evaluations`は実装内部の周回数も数える。実装が申告した時間・周回数・`checked`の正しさは検証しない。実行例は[measured.rs](examples/measured.rs)。
 
+### 入力サイズ・スループット
+
+`group.sized_case(id, input, Workload::bytes(n))`のように、caseへ論理的なサイズと処理量を付けられる。`elements`・`bytes`・`square_matrix`のほか、`Workload`を直接作れば任意の単位を使える。入力は登録時に渡すので、準備の時間は計測に入らない。
+
+`scaling(&report.timings())`は、サイズの順に中央値・毎秒の処理量・速度比・1つ小さいサイズからの変化を返す。変化は測った2点の比で、計算量の推定ではない。処理量0のスループットと、サイズ0からの変化は出さない。
+
+### GPUと区間ごとの時間
+
+`Measured`の`spans`へ、`submit`・`device`・`wait`・`readback`・`total`のような区間を、時計の名前と開始・終了時刻で記録できる。区間は重なってよい。`covered_ns`は同じ時計の区間を、重なりを1回だけ数えて合計する。
+
+`TimingBasis::Span("device".into())`は、その名前の区間だけで較正と速度比を計算する。取得できなかった区間は`spans`へ入れない。区間のないsampleは失敗になり、CPU側の時間では代用しない。デバイスの喪失は`Observation::Error`で返す。WebGPUの例は[roracle-gpu](../../evals/experiments/roracle-gpu/README.md)。
+
+## 統計と回帰検出
+
+`report.timings()`は、`BenchReport`と`MeasuredReport`を観測を含まない共通の形へ変換する。
+
+`paired(&rounds, case, target, &config)`は、同じround・同じsampleで測ったbaselineと対象の比を集める。中央値、中央絶対偏差（MAD、正規分布の係数は掛けない）、どちらを先に実行したかで分けた中央値を返す。照合に失敗したround、条件や入力が違うround、片方の時間がないsampleは除き、除いた理由と件数を残す。
+
+区間は中央値のpercentile bootstrapで求める。1回の再標本化で、roundを復元抽出し、選んだ各roundの中でpairを復元抽出する。seedが同じなら結果も同じになる。pairが`min_pairs`（既定10）より少なければ区間を出さない。roundが少ないと、round間のばらつきを小さく見積もる。
+
+`compare_performance(&before, &after, &config)`は、group・case・実装IDで対応付けて1周当たりの時間を比べる。相対と絶対の両方のしきい値に達した変化だけを改善・回帰にする。sample不足やばらつきの大きい行は`undecided`、入力・計測範囲・実行環境が違う行は`incomparable`とし、理由を付ける。照合に失敗した計測は`failed`で、性能の回帰とは分ける。全実装がそろって遅くなったcaseは、速度比が変わらなくても`slower_overall`に入る。
+
+## 実行条件の記録
+
+`Recorded::new(provenance, report)`で、seed・生成器と入力の版・Git SHA・実装の版・compiler・build flag・OS・CPU・GPU・runtimeをreportに付けて保存する。ホストが渡した項目だけを保存し、環境変数などを自動では集めない。`Recorded::from_json`は、条件のない従来のreportも読める。
+
+`differences`は目的ごとに必要な条件だけを比べる。`SameInputs`は入力の由来、`SamePerformance`はそれに加えて実行環境を対象にする。両方とも未記録の項目は、一致とはみなさず`unrecorded`として返す。
+
+## 反例の保存
+
+`FailureSignature::of(&failure)`は、実装ID・status・エラーメッセージで失敗の種類を表す。`group.reproduce(&input, &signature)`は、別の入力で同じ失敗が起きるかを調べる。別種の失敗と、referenceが値を返せない入力は区別する。メッセージに入力ごとの値が入る場合は`any_message`で緩める。
+
+`group.capture(...)`は、縮小後の入力でreferenceを取り直し、同じ失敗を再現できたときだけ`Counterexample`にする。再現しなければ元の入力を使う。`group.replay_counterexample(&saved)`は対象の実装だけを実行するので、修正前は同じ失敗、修正後は一致になる。
+
+生成と縮小は[`idealis-connect`](../idealis-connect/README.md#roracleと組み合わせる)の`roracle` featureを使う。
+
+## JSとWasmから使う
+
+npmの`@mizchi/idealis/oracle`は、JSの実装を登録して照合・計測・再生する。実装と時計はホストで動き、判定には`@mizchi/idealis/oracle.wasm`を使うので、Rust版と同じ結果になる。
+
+```ts
+import {
+  benchGroup,
+  createOracleWasm,
+  nanosecondClock,
+} from "@mizchi/idealis/oracle";
+
+const oracle = await createOracleWasm(wasmBytes);
+const clock = nanosecondClock({
+  name: "host",
+  unit: "ms",
+  now: () => performance.now(),
+});
+const report = await benchGroup(oracle, group, { baseline: "current" }, clock);
+```
+
+- 実装には`run`（観測だけを返す）か`measure`（周回数と内部の経過時間も返す）を登録する。どちらも非同期にできる
+- 時計には単位を必ず書く。reportにはナノ秒の整数で記録する
+- 初期化・境界コピー・処理本体は、`createSpanRecorder`で別々の区間として記録する
+- 観測と入力はJSONとして複製するので、実装が出力の領域を使い回しても記録は変わらない。NaNや`undefined`はエラーになる
+- 0 nsや逆行した時計は`unknown`になり、速度比を出さない。`performance.now()`の刻みは環境によって粗いので、`measure`で周回をまとめて測る
+
+`checkGroup`は照合だけ、`replayGroup`は保存したreferenceに対する再実行を行う。reportはRust版と同じ形式で、`roracle-cli`でも表示できる。
+
 ## 対応範囲
 
-[`idealis-connect`](../idealis-connect)は有限生成器・feedback・縮小を管理する。このcrateは固定入力に対する実装登録・照合・測定・reportを担当する。生成したcaseを`case`へ登録して併用できる。自動PBT、縮小、並列実行、プロセス隔離、任意言語のbindingはこのcrateには含まない。[対応チェックリスト](SUPPORT.md)を参照。
+[`idealis-connect`](../idealis-connect)は有限生成器・feedback・縮小を管理する。このcrateは固定入力に対する実装登録・照合・測定・reportを担当する。生成したcaseを`case`へ登録して併用できる。自動PBT、縮小、並列実行、プロセス隔離、任意言語のbindingはこのcrateには含まない。外部プロセスとreportの表示は[`roracle-cli`](../roracle-cli)、C ABIは[`roracle-ffi`](../roracle-ffi)、JSとWasmは`@mizchi/idealis/oracle`が担当する。[対応チェックリスト](SUPPORT.md)を参照。
 
 ## 観測batchのJSON境界
 
@@ -165,7 +224,7 @@ let report = group.bench_measured(MeasuredConfig {
 
 入力は16 MiB、4096 cases、256 implementationsまで。caseと実装は空にできず、IDの重複と観測数のずれを拒否する。JSONの構文と入れ子の制限もserde_jsonに従う。観測は`kind`とvariantに必要なfieldだけを受理する。公開Observationのserdeと同じ`[kind, payload]`形式も受理する。wire専用visitorでpayloadを一度だけ読み、公開ObservationのDeserialize実装は変えない。不正なvariantに対するmessageの詳細は旧版と変わる場合がある。この境界は収集済み観測の照合であり、実装関数の実行や計測は行わない。
 
-Wasmは`oracle_abi_version`、`oracle_input_resize`、`oracle_dispatch`、`oracle_output_ptr/len`とmemoryをexportする。inputへUTF-8 JSONを書き、dispatch後にoutputをコピーする。過大なresizeは0を返して前のinputを消す。bufferは次のresize/dispatchで無効になり、runtimeへの呼び出しは直列にする。JS bindingはworkspaceの[eval adapter](../../evals/experiments/workspace-oracle/README.md)へ置き、npm公開APIには追加していない。
+Wasmは`oracle_abi_version`、`oracle_input_resize`、`oracle_dispatch`、`oracle_output_ptr/len`とmemoryをexportする。inputへUTF-8 JSONを書き、dispatch後にoutputをコピーする。過大なresizeは0を返して前のinputを消す。bufferは次のresize/dispatchで無効になり、runtimeへの呼び出しは直列にする。JSからは上記の`@mizchi/idealis/oracle`を使う。
 
 `dispatch_value(serde_json::Value)`も同じRequestとOracleGroupを使う。文字列を返すホストは `dispatch_value_to_json` を使うと、検査済みの応答を直接 JSON に書き出せる。どちらもcanonical serializationで16 MiBを検査し、深すぎる入れ子は再帰的にdropせず拒否する。文字列表現や重複fieldを保持する必要がある場合はbytes APIを使う。
 

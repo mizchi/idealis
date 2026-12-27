@@ -2,6 +2,8 @@ mod compare;
 mod engine;
 mod generator;
 mod limits;
+#[cfg(feature = "roracle")]
+pub mod oracle;
 mod schedule;
 mod session;
 mod shrink;

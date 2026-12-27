@@ -3,8 +3,8 @@ use crate::comparator::judge;
 use crate::diagnose::assert_matched;
 use crate::group::{Callback, Implementation};
 use crate::{
-    BenchFailure, CheckReport, Comparator, Error, Failure, Observation, OracleGroup, Statistics,
-    Status,
+    BenchFailure, CheckReport, Comparator, Error, Failure, Observation, OracleGroup, Span,
+    Statistics, Status, Workload, covered_ns,
 };
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;
@@ -12,6 +12,7 @@ use std::fmt::Debug;
 /// Which outputs of the repeated kernel the returned observation stands for.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum CheckedOutput {
     Every,
     First,
@@ -27,20 +28,43 @@ pub struct Measured<O> {
     /// Iterations that were really executed. It may differ from the requested number.
     pub iterations: u64,
     pub checked: CheckedOutput,
+    /// Named intervals inside the call. Leave out what could not be measured.
+    pub spans: Vec<Span>,
+}
+
+impl<O> Measured<O> {
+    pub fn new(
+        observation: Observation<O>,
+        elapsed_ns: u64,
+        iterations: u64,
+        checked: CheckedOutput,
+    ) -> Self {
+        Self {
+            observation,
+            elapsed_ns,
+            iterations,
+            checked,
+            spans: vec![],
+        }
+    }
 }
 
 /// The duration that calibration and statistics use.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum TimingBasis {
     /// The whole call on the host clock, including the cost of crossing the boundary.
     Call,
     /// The time that the implementation reports. Every target must be a `measured_function`.
     Kernel,
+    /// The spans with this name, such as `device`. A sample without it is a failure, not a zero.
+    Span(String),
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct MeasuredConfig {
     pub baseline: String,
     pub scope: String,
@@ -49,10 +73,12 @@ pub struct MeasuredConfig {
     /// Calls with one iteration for each target before calibration.
     pub warmup: u32,
     /// Calibration raises the iterations until one call takes this long.
+    #[cfg_attr(feature = "typescript", ts(type = "number"))]
     pub target_sample_ns: u64,
     /// Calibration stops here even if the target time is not reached.
     pub max_iterations: u32,
     /// Limit on iterations over all cases, including the reference, preflight, warmup and calibration.
+    #[cfg_attr(feature = "typescript", ts(type = "number"))]
     pub max_evaluations: u64,
 }
 
@@ -73,26 +99,46 @@ impl Default for MeasuredConfig {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct MeasuredSample {
+    #[cfg_attr(feature = "typescript", ts(type = "number"))]
     pub iterations: u64,
     /// Host clock time of the call. For a plain function, the sum over its iterations.
+    #[cfg_attr(feature = "typescript", ts(type = "number"))]
     pub call_ns: u64,
     /// Time reported by the implementation. `None` for a plain function.
+    #[cfg_attr(feature = "typescript", ts(type = "number | null"))]
     pub kernel_ns: Option<u64>,
     pub checked: CheckedOutput,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "typescript", ts(as = "Option<Vec<Span>>", optional))]
+    pub spans: Vec<Span>,
 }
 
 impl MeasuredSample {
-    fn basis_ns(&self, basis: TimingBasis) -> u64 {
+    fn basis_ns(&self, basis: &TimingBasis) -> Option<u64> {
         match basis {
-            TimingBasis::Call => self.call_ns,
-            TimingBasis::Kernel => self.kernel_ns.unwrap_or(0),
+            TimingBasis::Call => Some(self.call_ns),
+            TimingBasis::Kernel => self.kernel_ns,
+            TimingBasis::Span(name) => {
+                let named = || self.spans.iter().filter(|span| span.name == *name);
+                let clock = &named().next()?.clock;
+                if named().any(|span| span.clock != *clock) {
+                    return None;
+                }
+                covered_ns(named(), clock)
+            }
         }
+    }
+
+    pub(crate) fn per_iteration_ns(&self, basis: &TimingBasis) -> Option<f64> {
+        Some(self.basis_ns(basis)? as f64 / self.iterations as f64)
     }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct MeasuredTarget {
     pub id: String,
     /// Iterations requested for each sample. Zero until calibration finishes.
@@ -107,19 +153,25 @@ pub struct MeasuredTarget {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct MeasuredCase {
     pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub workload: Option<Workload>,
     pub order: Vec<Vec<String>>,
     pub measurements: Vec<MeasuredTarget>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct MeasuredReport<I, O> {
     pub preflight: CheckReport<I, O>,
     pub config: MeasuredConfig,
     pub status: Status,
     /// Executed iterations, as reported by the implementations.
+    #[cfg_attr(feature = "typescript", ts(type = "number"))]
     pub evaluations: u64,
     pub cases: Vec<MeasuredCase>,
     pub failure: Option<BenchFailure<O>>,
@@ -222,6 +274,7 @@ impl<C: FnMut() -> u64> Meter<C> {
                     call_ns,
                     kernel_ns: None,
                     checked: CheckedOutput::Every,
+                    spans: vec![],
                 })
             }
             Callback::Measured(run) => {
@@ -245,6 +298,7 @@ impl<C: FnMut() -> u64> Meter<C> {
                     call_ns: elapsed.ok_or_else(|| unmeasured("clock", 0, CLOCK))?,
                     kernel_ns: Some(measured.elapsed_ns),
                     checked: measured.checked,
+                    spans: measured.spans,
                 })
             }
         }
@@ -297,6 +351,7 @@ impl<I: Clone, O: Clone + PartialEq> OracleGroup<'_, I, O> {
             .iter()
             .map(|case| MeasuredCase {
                 id: case.id.clone(),
+                workload: self.workloads.get(&case.id).cloned(),
                 order: vec![],
                 measurements: self
                     .target_ids()
@@ -331,9 +386,7 @@ impl<I: Clone, O: Clone + PartialEq> OracleGroup<'_, I, O> {
                     target
                         .samples
                         .iter()
-                        .map(|sample| {
-                            sample.basis_ns(config.basis) as f64 / sample.iterations as f64
-                        })
+                        .filter_map(|sample| sample.per_iteration_ns(&config.basis))
                         .collect(),
                 );
             }
@@ -374,7 +427,7 @@ impl<I: Clone, O: Clone + PartialEq> OracleGroup<'_, I, O> {
                     .into(),
             ));
         }
-        if config.basis == TimingBasis::Kernel
+        if config.basis != TimingBasis::Call
             && let Some(plain) = self
                 .targets
                 .iter()
@@ -416,7 +469,7 @@ impl<I: Clone, O: Clone + PartialEq> OracleGroup<'_, I, O> {
             case: &case.id,
             sample,
         };
-        let no_time = |implementation: &str, sample| BenchFailure {
+        let no_time = |implementation: &str, sample, elapsed: Option<u64>| BenchFailure {
             phase: "clock".into(),
             case: case.id.clone(),
             implementation: implementation.into(),
@@ -424,7 +477,13 @@ impl<I: Clone, O: Clone + PartialEq> OracleGroup<'_, I, O> {
             iteration: 0,
             status: Status::Unknown,
             actual: Observation::Unknown {
-                reason: "the whole sample took 0 ns".into(),
+                reason: match elapsed {
+                    Some(_) => "the whole sample took 0 ns".into(),
+                    None => format!(
+                        "no valid time for the basis {}",
+                        serde_json::json!(config.basis)
+                    ),
+                },
             },
         };
         for _ in 0..config.warmup {
@@ -442,14 +501,17 @@ impl<I: Clone, O: Clone + PartialEq> OracleGroup<'_, I, O> {
                     requested,
                     step("calibration", None),
                 )?;
-                let elapsed = sample.basis_ns(config.basis);
+                let basis_ns = sample.basis_ns(&config.basis);
                 measurement.calibration.push(sample);
+                let Some(elapsed) = basis_ns else {
+                    return Err(no_time(&target.id, None, None));
+                };
                 if elapsed >= config.target_sample_ns {
                     break;
                 }
                 if requested == config.max_iterations {
                     if elapsed == 0 {
-                        return Err(no_time(&target.id, None));
+                        return Err(no_time(&target.id, None, Some(0)));
                     }
                     break;
                 }
@@ -475,8 +537,9 @@ impl<I: Clone, O: Clone + PartialEq> OracleGroup<'_, I, O> {
                     measurement.iterations,
                     step("sample", Some(sample)),
                 )?;
-                if measured.basis_ns(config.basis) == 0 {
-                    return Err(no_time(&target.id, Some(sample)));
+                let elapsed = measured.basis_ns(&config.basis);
+                if elapsed.is_none_or(|elapsed| elapsed == 0) {
+                    return Err(no_time(&target.id, Some(sample), elapsed));
                 }
                 measurement.samples.push(measured);
             }

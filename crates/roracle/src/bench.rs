@@ -1,6 +1,6 @@
 use crate::comparator::judge;
 use crate::diagnose::{assert_matched, case_failures};
-use crate::{CheckReport, Error, Failure, Observation, OracleGroup, Status};
+use crate::{CheckReport, Error, Failure, Observation, OracleGroup, Status, Workload};
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;
 
@@ -30,6 +30,7 @@ impl Default for BenchConfig {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Statistics {
     pub mean_ns: f64,
     pub median_ns: f64,
@@ -53,12 +54,15 @@ pub struct Measurement {
 #[serde(deny_unknown_fields)]
 pub struct BenchCase {
     pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workload: Option<Workload>,
     pub order: Vec<Vec<String>>,
     pub measurements: Vec<Measurement>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct BenchFailure<O> {
     pub phase: String,
     pub case: String,
@@ -149,6 +153,7 @@ impl<I: Clone, O: Clone + PartialEq> OracleGroup<'_, I, O> {
                 .iter()
                 .map(|case| BenchCase {
                     id: case.id.clone(),
+                    workload: self.workloads.get(&case.id).cloned(),
                     order: vec![],
                     measurements: self
                         .targets

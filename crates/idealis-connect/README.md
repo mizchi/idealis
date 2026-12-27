@@ -82,3 +82,20 @@ cargo run --release --manifest-path crates/idealis-connect/Cargo.toml --features
 手書きのテストアダプタに `tla::Driver` の reset / step を実装し、固定操作列には `tla::check_driver`、生成・縮小には `Generator::from_finite_model` と `tla::check` を使う。非決定的な観測後に操作を続けられない列は invalid として扱う。確認した mismatch は反例の操作列・失敗位置・許容観測・実測値を返す。
 
 `report.counterexample_actions` は保存された反例の全操作を `Option<Vec<tla::Value>>` で返す。reset だけの反例は `Some(vec![])`、保存された反例がなければ `None` になる。確認できた不一致の実測値と許容観測は `report.counterexample` から取得する。
+
+## roracleと組み合わせる
+
+`roracle` featureを有効にすると、[`roracle`](../roracle/README.md)の`OracleGroup`をそのまま使って入力を生成・縮小できる。groupにはreferenceと実装だけを登録し、caseは登録しない。結果の`counterexample`は、生成器の版・seed・元の入力・縮小後の入力・両方の観測を持ち、`OracleGroup::replay_counterexample`で対象の実装だけを再実行できる。
+
+- `oracle::check_property(&mut group, plan, decode)`は、`Plan`で生成したcaseを`decode`で入力に変え、最初の失敗を縮小する
+- `oracle::shrink_input(&mut group, signature, original, origin, candidates, max_checks)`は、生成器を使わず、ホストが列挙した小さい候補で縮小する。候補は望ましい順に並べる
+
+どちらも、同じ実装が同じ種類の失敗をした候補だけを採用する。採用しなかった候補は、一致・別種の失敗・referenceの失敗に分けて`rejections`で数える。予算切れや`unknown`の候補があった縮小は`Bounded`で、それまでに見つけた最小の反例を返す。
+
+自作の縮小ループから移すときは、候補を作る関数（`smaller`など）を`candidates`に渡し、比較の関数（`verify`など）をgroupの登録に置き換える。[shrink_input](examples/shrink_input.rs)に例がある。
+
+```sh
+cargo run --manifest-path crates/idealis-connect/Cargo.toml --features roracle --example shrink_input
+```
+
+縮小中の入力ではreferenceも前提条件を満たさないことがある。`roracle`はpanicを捕まえないので、referenceがpanicしうる候補は、ホストが先に除くか`Observation::Invalid`か`Error`を返す。

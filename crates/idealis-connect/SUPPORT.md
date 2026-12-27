@@ -14,10 +14,11 @@
 - [x] version付きCase、JSONのsafe integer、protocol/resource上限とwork予算。
 - [x] 構造の上限 `Limits` (case の action 数・セッションの case 数・Generator の状態数と遷移数・trial 記録) を Plan / shrink / replay と wire の `limits` で設定する。既定値は従来値、固定の上限 `Limits::CEILING` を超える値と 0 は拒否する。超過は `limit` (name / configured / actual / ceiling) 付きの resource error で、変更方法を message に含める。
 - [x] serde/serde_jsonを使う独立Rustライブラリ、nativeのEngine::dispatchとホストimport不要のWasm ABI v1。
+- [x] `roracle` featureによる、OracleGroupを使った生成と、ホストが列挙した候補での任意の型の入力の縮小。同じ実装・同じ種類の失敗だけを採用し、別種の失敗とreferenceの失敗を分けて数える。
 
 ## 非対応・対象外
 
-- [ ] scalar値の縮小、任意の高階Strategy、Proptest/fast-checkのStrategyやseedとの互換性。
+- [ ] 生成器によるscalar値の縮小、任意の高階Strategy、Proptest/fast-checkのStrategyやseedとの互換性。
 - [ ] thread/awaitの自動計装、ブロッキング、weak memoryのモデル化、SUTの自動実行。
 - [ ] 外部solverの内蔵、任意言語の静的検証、PBTのpassedからのモデル完全探索の証明。
 - [ ] 一つのruntime内の並列セッション。workerごとに別runtimeを使う。

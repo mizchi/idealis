@@ -11,12 +11,12 @@ fn repeat(input: &[f64], iterations: u32, kernel: impl Fn(&[f64]) -> f64) -> Mea
     for _ in 0..iterations {
         last = black_box(kernel(black_box(input)));
     }
-    Measured {
-        observation: Observation::value(last),
-        elapsed_ns: start.elapsed().as_nanos() as u64,
-        iterations: iterations.into(),
-        checked: CheckedOutput::Last,
-    }
+    Measured::new(
+        Observation::value(last),
+        start.elapsed().as_nanos() as u64,
+        iterations.into(),
+        CheckedOutput::Last,
+    )
 }
 
 fn main() -> Result<(), roracle::Error> {
