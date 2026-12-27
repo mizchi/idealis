@@ -33,6 +33,8 @@ pub(crate) enum Expression {
     /// those that hold one of some values (#467).
     Gathered(Box<(Rows, Self)>),
     Keys(Box<Rows>, Option<Box<Self>>),
+    /// Some values, and those that the rows lead to from them (#469).
+    Reached(Box<(Rows, Self)>),
     Set(indexed_sets::Operation, Box<Self>, Box<Self>),
     If(Box<Predicate>, Box<Self>, Box<Self>),
 }
@@ -51,7 +53,7 @@ pub(crate) enum Projection {
 }
 
 impl Part {
-    fn of(&self, value: &Item) -> Option<Item> {
+    pub(crate) fn of(&self, value: &Item) -> Option<Item> {
         match value {
             Item::Built(built) => {
                 (built.case == self.case).then(|| built.parts[self.index].clone())
@@ -79,7 +81,9 @@ impl Expression {
             Self::Part(value, _) => value.reads_state(),
             Self::Integers(set, _) => set.reads_state(),
             Self::Select(parts) => parts.0.reads_state() || parts.1.reads_state(),
-            Self::Gathered(parts) => parts.0.reads_state() || parts.1.reads_state(),
+            Self::Gathered(parts) | Self::Reached(parts) => {
+                parts.0.reads_state() || parts.1.reads_state()
+            }
             Self::Keys(rows, values) => {
                 rows.reads_state() || values.as_ref().is_some_and(|values| values.reads_state())
             }
@@ -128,6 +132,7 @@ impl Expression {
             }
             Self::Gathered(parts) => parts.0.values_of(env, &parts.1),
             Self::Keys(rows, values) => rows.keys(env, values.as_deref()),
+            Self::Reached(parts) => parts.0.reachable(env, &parts.1),
             Self::Set(op, left, right) => {
                 let (mut left, right) = (left.evaluate(env), right.evaluate(env));
                 match op {

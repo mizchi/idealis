@@ -562,6 +562,235 @@ model Walk {{
     assert_eq!(outcome(&answers, "Claim13"), Outcome::Holds);
 }
 
+/// Values of every kind that a field may hold: atoms, integers, records and
+/// sequences.
+const FIELDS: &str = "enum Place = Bin | Cart | Shelf
+enum Level = A | B | C | D | F
+data Grade = { oral: Level, written: Level, term: Level }
+data Slot = { left: Int, held: Int, kept: Int }
+data Box = { slot: Slot, who: Place }
+sequence Log = Int, max = 2
+data Page = { log: Log, at: Place }
+sequence Slots = Slot, max = 2
+model Store {
+  scope Int = 0..HIGH
+  var size: one Nat
+  var grade: lone Grade
+  var prior: one Grade
+  var best: Level -> lone Grade
+  var slot: one Slot
+  var slots: Place -> one Slot
+  var spare: Place -> lone Slot
+  var boxes: Place -> one Box
+  var pages: Place -> one Page
+  var list: one Slots
+  init {
+    size = 0, grade = none, prior = Grade { oral: A, written: B, term: A }, best = {}
+    slot = Slot { left: 0, held: 1, kept: 0 }, slots = Place -> Slot { left: 0, held: 0, kept: 0 }
+    spare = {}, boxes = Place -> Box { slot: Slot { left: 0, held: 0, kept: 0 }, who: Bin }
+    pages = Place -> Page { log: Log[1], at: Shelf }, list = Slots[]
+  }
+  behavior put(to: Place, x: Level) {
+    guard { size < 2 }
+    update {
+      size = size + 1, grade = Grade { oral: x, written: B, term: A }
+      prior = Grade { oral: B, written: x, term: x }, best[x] = Grade { oral: x, written: B, term: A }
+      slot = Slot { left: size, held: 1, kept: 0 }, slots[to] = Slot { left: 1, held: size, kept: 0 }
+      spare[to] = to.slots, boxes[to] = Box { slot: slot, who: Cart }
+      pages[to] = Page { log: Log[size, 1], at: to }, list = append(list, slot)
+    }
+  }";
+
+/// Asks each claim about the steps of a model whose integers have atoms, and
+/// of one whose integers have none.
+fn agreed_on(model: &str, action: &str, claims: &[&str]) {
+    for high in ["6", "100"] {
+        for claims in claims.chunks(16) {
+            let claims: String = (claims.iter().enumerate())
+                .map(|(place, claim)| {
+                    format!("transition Claim{place} on {action} {{ {claim} }}\n")
+                })
+                .collect();
+            let answers = agreed(&format!("{}\n{claims}}}", model.replace("HIGH", high)));
+            let checked = |(_, answer): &(String, Outcome)| {
+                matches!(answer, Outcome::Holds | Outcome::Violated { .. })
+            };
+            assert!(answers.iter().all(checked), "{answers:?}");
+        }
+    }
+}
+
+/// A field of each value of a set, the values of which are numbered (#469).
+#[test]
+fn a_field_of_each_value_in_a_set_is_read() {
+    agreed_on(
+        FIELDS,
+        "put",
+        &[
+            "(grade + prior).oral = {A}",
+            "some (grade + prior).written",
+            "#(grade + prior).oral > 1",
+            "x in (grade + prior).oral",
+            "all l: (grade + prior).oral | l != C",
+            "(grade + prior).oral - {A} != {}",
+            "Level.best.oral = {A}",
+            "Level.best.oral = {x}",
+            "(if { size > 0 } then grade + prior else prior).oral = {A}",
+            "(slot + to.slots).left = {0}",
+            "#(slot + to.slots).left = 2",
+            "1 in (slot + to.slots).left",
+            "all i: (slot + to.slots).left | i < 1",
+            "max((slot + to.slots).left) in {1, 2}",
+            "sum(i: (slot + to.slots).left | i) > 1",
+            "Place.slots.left = {0}",
+            "elements(list).left = {0}",
+            "sum(i: elements(list).held | i) > 1",
+            "select(s: elements(list) | s.left > 0).held = {1}",
+            "(after(slot) + slot).left = {0}",
+            "(slot + Slot { left: size + 3, held: 0, kept: 0 }).left = {0, 3}",
+            "all s: Box { slot: Slot { left: size + 99, held: 1, kept: 0 }, who: to }.slot | s.left > 99",
+            "some select(s: Box { slot: Slot { left: size + 99, held: 1, kept: 0 }, who: to }.slot + slot | s.left < 99)",
+            "all s: keys(Slot { left: size + 99, held: 1, kept: 0 } -> x) | s.left > 99",
+            "all s: (Slot { left: size + 99, held: 1, kept: 0 } -> x).{x} | s.left > 99",
+            "all s: reachableFrom(slot, slot -> Slot { left: size + 99, held: 1, kept: 0 }) - slot | s.left > 99",
+            "Place.boxes.slot = {slot}",
+            "#(Place.boxes.slot) > 1",
+            "slot in Place.boxes.slot",
+            "all s: Place.boxes.slot | s.left < 1",
+            "Place.boxes.slot.left = {0}",
+            "Place.boxes.who = {Bin}",
+            "Place.pages.log = {Log[1]}",
+            "#(Place.pages.log) > 1",
+            "some l: Place.pages.log | len(l) = 2",
+            "Place.pages.at = {Shelf}",
+        ],
+    );
+}
+
+/// A field of each value in the rows of a relation (#469).
+#[test]
+fn a_field_of_each_value_in_rows_is_read() {
+    agreed_on(
+        FIELDS,
+        "put",
+        &[
+            "some best.oral",
+            "one best.oral",
+            "#best.oral > 1",
+            "best.oral = Level -> A",
+            "best.oral in Level -> {A, B}",
+            "x.(best.oral) = {x}",
+            "x.(best.oral) = x.best.oral",
+            "(best.oral).{A} = {A}",
+            "keys(best.oral) = keys(best)",
+            "some best.oral & x -> x",
+            "#(best.oral ++ x -> A) > 1",
+            "#(best.oral + x -> A) > 1",
+            "withoutKeys(best.oral, x) = {}",
+            "all l: Level.(best.oral) | l = A",
+            "select(l: Level | l.(best.oral) = l) = {A}",
+            "best.oral = map(l: Level | l.best.oral)",
+            "slots.left = Place -> 0",
+            "#slots.left = 3",
+            "to.(slots.left) = 1",
+            "(slots.left).{0} = Place",
+            "sum(i: Place.(slots.left) | i) > 1",
+            "slots.left = spare.left",
+            "slots.left != after(slots).left",
+            "after(slots.left) = slots.left",
+            "#(spare.left ++ to -> size) > 1",
+            "boxes.slot = slots",
+            "boxes.slot != Place -> slot",
+            "to.(boxes.slot) = slot",
+            "#boxes.slot > 3",
+            "boxes.slot.left = Place -> 0",
+            "boxes.who = Place -> Bin",
+            "pages.log = Place -> Log[1]",
+            "to.(pages.log) = Log[1]",
+            "(slots ++ to -> Slot { left: size + 3, held: 0, kept: 0 }).left = slots.left",
+            "(slots + to -> Slot { left: size + 3, held: 0, kept: 0 }).left != slots.left",
+            "map(s: Place | s.slots).left = slots.left",
+            "some map(g: grade | g).oral",
+            "grade.(map(g: grade | g).oral) = grade.oral",
+            "map(g: grade + prior | g).oral.{A} != {}",
+            "map(s: slot + to.slots | s).left = map(s: slot + to.slots | s.left)",
+            "map(g: grade | g).oral.(map(l: Level | l)) = map(g: grade | g.oral)",
+            "map(i: {size + 200} | slot).left = {}",
+            "map(s: Place | s.boxes).slot.left = Place -> 0",
+            "some map(s: Place | elements(list)).left",
+            "map(s: Place | s.boxes.who).slots.left = Place -> 0",
+            "boxes.who.slots.left.{0} = Place",
+            "max(Place.(slots.left)) in {1}",
+            "all s: Place.(map(p: Place | Box { slot: Slot { left: size + 99, held: 1, kept: 0 }, who: p }).slot) | s.left > 99",
+            "all s: to.((to -> Box { slot: Slot { left: size + 99, held: 1, kept: 0 }, who: to }).slot) | s.left > 99",
+        ],
+    );
+}
+
+/// Paths through rows that a key outside its sort is taken from, or whose
+/// values have no atoms (#469).
+#[test]
+fn paths_through_gathered_rows_are_followed() {
+    let up = "map(a: Tile | select(b: Tile | b = a + 1))";
+    let cut = format!("withoutKeys({up}, {{at + 3}})");
+    let claims = [
+        format!("some closure({cut})"),
+        format!("#closure({cut}) = 10"),
+        format!("closure({cut}) = closure({up})"),
+        format!("at.closure({cut}) = at.closure({up})"),
+        format!("keys(closure({cut})) = 1..4"),
+        format!("(closure({cut})).{{5}} = {{4}}"),
+        format!("all b: at.closure({cut}) | b > at"),
+        format!("closure(closure({cut})) = closure({up})"),
+        format!("t in at.closure({cut} ++ t -> at)"),
+        format!("closure(next - withoutKeys({up}, {{size + 7}})) = next"),
+        format!("closure(if {{ size > 0 }} then {cut} else next) = next"),
+        format!("#closure(next.({cut})) = 0"),
+        "closure(withoutKeys(map(a: Tile | a.next), {at + 3})) = next".to_owned(),
+        "closure(next ++ map(a: {at + 1} & Tile | at)) != {}".to_owned(),
+        "t.(heard.from) = {at}".to_owned(),
+        "t.(map(a: Tile | Note { from: a, loud: size, long: 0 }).from) = {t}".to_owned(),
+        "(heard.from).{at} = {t}".to_owned(),
+        "sum(a: Tile.(heard.from) | a) > 2".to_owned(),
+        "#(heard.from.(Tile -> t.heard)) = 1".to_owned(),
+        "closure(heard.from) = heard.from".to_owned(),
+        "at.closure(heard.from) = {}".to_owned(),
+        "at in at.closure(heard.from)".to_owned(),
+        "closure(map(a: Tile | a.heard.from).heard.from) = {}".to_owned(),
+        format!("reachableFrom(at, {cut}) = at..5"),
+        format!("#reachableFrom(at, {cut}) > 2"),
+        format!("all b: reachableFrom(at, {cut}) | b < 5"),
+        "some b: reachableFrom(at, withoutKeys(map(a: Tile | a.next), {at + 3})) | b != at"
+            .to_owned(),
+        "reachableFrom(at, heard.from) = {at}".to_owned(),
+        "reachableFrom(t.heard, t.heard -> at.heard) = t.heard + at.heard".to_owned(),
+        "#reachableFrom(t.heard, map(n: Tile.heard | Tile.heard)) = 2".to_owned(),
+        "all n: reachableFrom(t.heard, t.heard -> at.heard) | n.loud < 2".to_owned(),
+        "reachableFrom(t.heard, t.heard -> at.heard).loud = {0}".to_owned(),
+    ];
+    let claims: Vec<_> = claims.iter().map(String::as_str).collect();
+    agreed_on(
+        "entity Tile = 1..5
+data Note = { from: Tile, loud: Int, long: Int }
+model Walk {
+  scope Int = 0..HIGH
+  var size: one Nat
+  var at: one Tile
+  var next: Tile -> lone Tile
+  var heard: Tile -> lone Note
+  init { size = 0, at = 1, next = {}, heard = {} }
+  behavior go(t: Tile) {
+    guard { size < 2 }
+    update {
+      size = size + 1, at = t, next[t] = at
+      heard[t] = Note { from: at, loud: size, long: size }
+    }
+  }",
+        "go",
+        &claims,
+    );
+}
+
 /// A stored relation needs an atom for each key.
 #[test]
 fn gathered_rows_are_not_stored() {

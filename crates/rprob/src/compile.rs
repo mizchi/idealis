@@ -1940,7 +1940,9 @@ impl<'m> Compiler<'m> {
         }
         match expr {
             Expr::Name(_) => self.whole_sort(expr, bound),
-            Expr::Keys(_) | Expr::Binary(SetOp::Join, ..) if self.reads_gathered(expr, bound) => {
+            Expr::Keys(_) | Expr::Binary(SetOp::Join, ..) | Expr::ReachableFrom(..)
+                if self.reads_gathered(expr, bound) =>
+            {
                 self.gathered_index(expr, bound)
             }
             Expr::Elements(seq) => self.indexed_element_sort(seq, bound),
@@ -1959,6 +1961,11 @@ impl<'m> Compiler<'m> {
                     return None;
                 };
                 self.indexed.contains_key(to.as_str()).then_some(to)
+            }
+            // A field of each value in a set (#469).
+            Expr::Field(receiver, field) => {
+                let sort = self.field_sort(self.indexed_set_sort(receiver, bound)?, field)?;
+                self.indexed.contains_key(sort).then_some(sort)
             }
             Expr::At(_, inner) => self.indexed_set_sort(inner, bound),
             Expr::If(_, a, b) => self
@@ -2007,6 +2014,9 @@ impl<'m> Compiler<'m> {
                 self.indexed_set(sort, yes, bound, after)?,
                 self.indexed_set(sort, no, bound, after)?,
             ),
+            Expr::Field(receiver, _) if self.indexed_set_sort(expr, bound) == Some(sort) => {
+                Set::Values(Box::new(self.value_part(expr, receiver, bound, after)?))
+            }
             _ if self.whole_sort(expr, bound) == Some(sort) => self.every_value(sort)?,
             _ if let Some(values) = self.gathered_set(expr, bound, after)? => {
                 Set::Values(Box::new(values))
@@ -2391,7 +2401,7 @@ impl<'m> Compiler<'m> {
             if self.indexed.contains_key(held.sort) {
                 return Err(indexed_expression());
             }
-            let atoms = match self.model.is_integer_sort(held.sort) {
+            let atoms = match self.model.is_integer_sort(held.sort) && !held.stays {
                 true => self.integer_atoms()?,
                 false => self.raw_sort(held.sort)?.to_vec(),
             };
@@ -2598,6 +2608,10 @@ impl<'m> Compiler<'m> {
                     && !self.model.is_integer_sort(sort) =>
             {
                 let support = self.sort(sort)?.iter().fold(0, |mask, atom| mask | atom);
+                let set = self.value_set(expr, bound, after)?;
+                Ok((Width::Unary, Term::Values(set), support))
+            }
+            Expr::Field(..) if let Some(support) = self.atoms_of_parts(expr, bound) => {
                 let set = self.value_set(expr, bound, after)?;
                 Ok((Width::Unary, Term::Values(set), support))
             }
@@ -3398,7 +3412,9 @@ impl<'m> Compiler<'m> {
                 self.computed_integers(left) || self.computed_integers(right)
             }
             Expr::Elements(seq) | Expr::Index(seq, _) => self.computed_items(seq),
-            Expr::Keys(_) | Expr::Binary(SetOp::Join, ..) => self.gathers_integers(expression),
+            Expr::Keys(_) | Expr::Binary(SetOp::Join, ..) | Expr::ReachableFrom(..) => {
+                self.gathers_integers(expression)
+            }
             Expr::Select(name, sort, domain, _) => {
                 self.model.is_integer_sort(sort) && self.is_visited(name, sort, domain.as_deref())
             }
@@ -3474,7 +3490,9 @@ impl<'m> Compiler<'m> {
             Expr::Elements(seq) | Expr::Index(seq, _) => {
                 self.computed_value(seq) && !self.computed_items(seq) && !self.holds_atoms(seq)
             }
-            Expr::Keys(_) | Expr::Binary(SetOp::Join, ..) => self.gathers_values(expression),
+            Expr::Keys(_) | Expr::Binary(SetOp::Join, ..) | Expr::ReachableFrom(..) => {
+                self.gathers_values(expression)
+            }
             Expr::Select(name, sort, domain, _) => {
                 !self.model.is_integer_sort(sort) && self.is_visited(name, sort, domain.as_deref())
             }
@@ -3544,9 +3562,10 @@ impl<'m> Compiler<'m> {
             | Expr::Take(inner, _)
             | Expr::RemoveAt(inner, _)
             | Expr::RemoveAll(inner, _) => self.value_sort(inner),
-            Expr::Keys(_) | Expr::Binary(SetOp::Join, ..) => {
+            Expr::Keys(_) | Expr::Binary(SetOp::Join, ..) | Expr::ReachableFrom(..) => {
                 self.declared_sort(self.sort_of(expression, &Bindings::new())?)
             }
+            Expr::Select(_, sort, ..) => self.declared_sort(sort),
             Expr::If(_, left, right) | Expr::Binary(_, left, right) => {
                 self.value_sort(left).or_else(|| self.value_sort(right))
             }
@@ -3632,7 +3651,11 @@ impl<'m> Compiler<'m> {
                         }
                         // Rows that are gathered for other values of what is
                         // bound (#468).
-                        None if matches!(expr, Expr::Keys(_) | Expr::Binary(SetOp::Join, ..)) => {
+                        None if matches!(
+                            expr,
+                            Expr::Keys(_) | Expr::Binary(SetOp::Join, ..) | Expr::ReachableFrom(..)
+                        ) =>
+                        {
                             stored()?
                         }
                         None => Set::Built(self.value_write(expr, false, bound, after)?),
@@ -3641,7 +3664,8 @@ impl<'m> Compiler<'m> {
             }
             // A part that is an atom or an integer.
             Expr::Field(receiver, _) | Expr::Payload(receiver, _)
-                if self.computed_value(receiver) =>
+                if self.computed_value(receiver)
+                    || self.indexed_set_sort(receiver, bound).is_some() =>
             {
                 self.value_part(expr, receiver, bound, after)?
             }
@@ -3665,6 +3689,44 @@ impl<'m> Compiler<'m> {
         Ok(value_sets::Expression::Items(layout, Box::new(seq), index))
     }
 
+    /// The atoms that a field may be of each value in a set, where the values
+    /// have codes and no atoms (#469).
+    fn atoms_of_parts(&self, expr: &Expr, bound: &Bindings) -> Option<u64> {
+        let Expr::Field(receiver, field) = expr else {
+            return None;
+        };
+        let sort = self.field_sort(self.indexed_set_sort(receiver, bound)?, field)?;
+        if self.indexed.contains_key(sort) {
+            return None;
+        }
+        let atoms = self.sort(sort).ok()?;
+        Some(atoms.iter().fold(0, |mask, atom| mask | atom))
+    }
+
+    /// A field of the records of a sort.
+    fn field_part(&self, sort: &str, field: &str) -> Result<value_sets::Part, Unsupported> {
+        use value_sets::Projection;
+        let record = self.model.record(sort).ok_or_else(indexed_expression)?;
+        let index = record.field_index(field).ok_or_else(indexed_expression)?;
+        let stored = if let Some(layout) = self.indexed.get(sort) {
+            let (projection, _) = layout.project(field).ok_or_else(indexed_expression)?;
+            Projection::Numbered(projection)
+        } else {
+            let (_, layout) = &self.records[sort];
+            let parts = layout.values.iter().enumerate();
+            Projection::Bits(
+                parts
+                    .map(|(rank, &value)| (value, layout.field(rank, index)))
+                    .collect(),
+            )
+        };
+        Ok(value_sets::Part {
+            case: 0,
+            index,
+            stored,
+        })
+    }
+
     /// A field or a payload of values that hold computed integers.
     fn value_part(
         &self,
@@ -3685,27 +3747,9 @@ impl<'m> Compiler<'m> {
             }
             Expr::Field(_, field) => {
                 let sort = (self.value_sort(receiver))
-                    .or_else(|| self.sort_of(receiver, bound).filter(|_| self.numbered))
+                    .or_else(|| self.sort_of(receiver, bound))
                     .ok_or_else(indexed_expression)?;
-                let record = self.model.record(sort).ok_or_else(indexed_expression)?;
-                let index = record.field_index(field).ok_or_else(indexed_expression)?;
-                let stored = if let Some(layout) = self.indexed.get(sort) {
-                    let (projection, _) = layout.project(field).ok_or_else(indexed_expression)?;
-                    Projection::Numbered(projection)
-                } else {
-                    let (_, layout) = &self.records[sort];
-                    let parts = layout.values.iter().enumerate();
-                    Projection::Bits(
-                        parts
-                            .map(|(rank, &value)| (value, layout.field(rank, index)))
-                            .collect(),
-                    )
-                };
-                value_sets::Part {
-                    case: 0,
-                    index,
-                    stored,
-                }
+                self.field_part(sort, field)?
             }
             _ => return Err(indexed_expression()),
         };

@@ -1,5 +1,6 @@
 //! Expressions that read rows from a `map`, or from `key -> value`, whose keys
-//! or values have no atom each (#467), as `gathered::Rows`.
+//! or values have no atom each (#467), or a field of each value in rows (#469),
+//! as `gathered::Rows`.
 use super::*;
 use crate::gathered::Rows;
 
@@ -11,6 +12,8 @@ enum Read<'e> {
     Values(&'e Expr, &'e Expr),
     /// `keys(rows)`, or `rows.values`
     Keys(&'e Expr, Option<&'e Expr>),
+    /// `reachableFrom(roots, rows)`
+    Reached(&'e Expr, &'e Expr),
 }
 
 /// A question about the keys or the values of rows.
@@ -37,7 +40,9 @@ impl<'m> Compiler<'m> {
         })
     }
 
-    /// Whether a key may have no atom. The keys of a stored relation have one.
+    /// Whether rows are gathered whatever they are read with: a key may have no
+    /// atom, which one of a stored relation has, or a field is taken from
+    /// values that have no atoms.
     fn lacks_keys(&self, rows: &Expr, bound: &Bindings) -> bool {
         match rows {
             Expr::Map(name, sort, domain, _) => {
@@ -47,6 +52,9 @@ impl<'m> Compiler<'m> {
             Expr::Binary(SetOp::Product, keys, _) => self.may_lack_atoms(keys, bound),
             Expr::Binary(SetOp::WithoutKeys, inner, keys) => {
                 self.gathers_for(inner, keys, bound) || self.lacks_keys(inner, bound)
+            }
+            Expr::Field(inner, _) => {
+                self.leads_to_codes(inner, bound) || self.gathers(inner, bound)
             }
             _ => self.any_rows(rows, bound, &|rows| self.lacks_keys(rows, bound)),
         }
@@ -113,6 +121,12 @@ impl<'m> Compiler<'m> {
         })
     }
 
+    /// Whether any of the rows that others are made of have such values.
+    fn leads_to_codes(&self, rows: &Expr, bound: &Bindings) -> bool {
+        self.holds_codes(rows)
+            || self.any_rows(rows, bound, &|rows| self.leads_to_codes(rows, bound))
+    }
+
     fn reading<'e>(&self, expr: &'e Expr, bound: &Bindings) -> Option<Read<'e>> {
         let gathers = |rows, set| self.gathers(rows, bound) || self.gathers_for(rows, set, bound);
         match expr {
@@ -127,6 +141,9 @@ impl<'m> Compiler<'m> {
                         .then_some(Read::Keys(left, Some(right))),
                     (true, true) => None,
                 }
+            }
+            Expr::ReachableFrom(roots, rows) => {
+                gathers(rows, roots).then_some(Read::Reached(roots, rows))
             }
             _ => None,
         }
@@ -153,9 +170,12 @@ impl<'m> Compiler<'m> {
                 Expr::Binary(SetOp::Product, ..) => ask(values, bound),
                 _ => self.of_values(values, bound, ask),
             },
-            Expr::At(_, inner) | Expr::Binary(SetOp::WithoutKeys, inner, _) => {
-                self.of_values(inner, bound, ask)
-            }
+            Expr::At(_, inner)
+            | Expr::Closure(inner)
+            | Expr::Binary(SetOp::WithoutKeys, inner, _) => self.of_values(inner, bound, ask),
+            Expr::Field(inner, field) => self.of_values(inner, bound, &|values, bound| {
+                ask(&Expr::Field(Box::new(values.clone()), field.clone()), bound)
+            }),
             Expr::If(_, left, right) | Expr::Binary(_, left, right) => {
                 (self.of_values(left, bound, ask)).or_else(|| self.of_values(right, bound, ask))
             }
@@ -171,7 +191,10 @@ impl<'m> Compiler<'m> {
                 Shape::Binary { from, .. } => ask(&Expr::Name(from.clone()), bound),
                 Shape::Unary { .. } => None,
             },
-            Expr::At(_, inner) | Expr::Binary(SetOp::WithoutKeys | SetOp::Join, inner, _) => {
+            Expr::At(_, inner)
+            | Expr::Closure(inner)
+            | Expr::Field(inner, _)
+            | Expr::Binary(SetOp::WithoutKeys | SetOp::Join, inner, _) => {
                 self.of_keys(inner, bound, ask)
             }
             Expr::If(_, left, right) | Expr::Binary(_, left, right) => {
@@ -187,6 +210,9 @@ impl<'m> Compiler<'m> {
         Some(match self.reading(expr, bound)? {
             Read::Values(_, rows) => self.of_values(rows, bound, ask),
             Read::Keys(rows, _) => self.of_keys(rows, bound, ask),
+            Read::Reached(roots, rows) => {
+                ask(roots, bound).or_else(|| self.of_values(rows, bound, ask))
+            }
         })
     }
 
@@ -222,10 +248,11 @@ impl<'m> Compiler<'m> {
 
     /// The sort of the values in such a set.
     pub(super) fn gathered_sort(&self, expr: &Expr, bound: &Bindings) -> Option<&'m str> {
-        let own = |set: &Expr, bound: &Bindings| {
-            (self.sort_of(set, bound)).and_then(|sort| self.declared_sort(sort))
-        };
-        self.of_gathered(expr, bound, &own)?
+        self.of_gathered(expr, bound, &|set, bound| self.sort_in(set, bound))?
+    }
+
+    fn sort_in(&self, set: &Expr, bound: &Bindings) -> Option<&'m str> {
+        self.declared_sort(self.sort_of(set, bound)?)
     }
 
     /// A set that is read from gathered rows.
@@ -249,6 +276,10 @@ impl<'m> Compiler<'m> {
                     .transpose()?
                     .map(Box::new);
                 Set::Keys(Box::new(self.gathered_rows(rows, bound, after)?), values)
+            }
+            Read::Reached(roots, rows) => {
+                let rows = self.gathered_rows(rows, bound, after)?;
+                Set::Reached(Box::new((rows, self.items(roots, bound, after)?)))
             }
         }))
     }
@@ -304,6 +335,16 @@ impl<'m> Compiler<'m> {
         self.visited(sort, Some(set), bound, after)
     }
 
+    /// How integers of a sort get the coding of every integer, where it is
+    /// another one.
+    fn recoding(&self, sort: &str) -> Option<(Integers, Integers)> {
+        if !self.model.is_integer_sort(sort) {
+            return None;
+        }
+        let codings = self.coding(sort).zip(self.coding(idealis_syntax::INT));
+        codings.filter(|(own, common)| own != common)
+    }
+
     /// The rows of an expression that `gathers`, or that is read with one.
     fn gathered_rows(
         &self,
@@ -336,18 +377,12 @@ impl<'m> Compiler<'m> {
                 Rows::If(Box::new((condition, rows(yes)?, rows(no)?)))
             }
             Expr::Map(name, sort, domain, values) => {
-                let coding = match self.model.is_integer_sort(sort) {
-                    true => self.coding(sort).zip(self.coding(idealis_syntax::INT)),
-                    false => None,
-                };
+                let coding = self.recoding(sort);
                 let keys = self.visited(sort, Some(domain), bound, after)?;
                 let values = self.visiting((name, sort), Some(domain), bound, |bound| {
                     self.items(values, bound, after)
                 })?;
-                Rows::Map(
-                    Box::new((keys, values)),
-                    coding.filter(|(own, common)| own != common),
-                )
+                Rows::Map(Box::new((keys, values)), coding)
             }
             Expr::Binary(SetOp::Product, keys, values) => {
                 Rows::Product(Box::new((items(keys)?, items(values)?)))
@@ -368,11 +403,15 @@ impl<'m> Compiler<'m> {
             {
                 Rows::Set(op, Box::new((rows(left)?, rows(right)?)))
             }
-            _ => {
-                return Err(Unsupported::new(
-                    "the rows of a map whose keys or values have no atom each are not followed by a closure, nor read as a field of each value",
-                ));
+            Expr::Closure(inner) => Rows::Closure(Box::new(rows(inner)?)),
+            Expr::Field(inner, field) => {
+                let own = |values: &Expr, bound: &Bindings| self.sort_in(values, bound);
+                let sort = (self.of_values(inner, bound, &own)).ok_or_else(indexed_expression)?;
+                let part = self.field_part(sort, field)?;
+                let coding = (self.field_sort(sort, field)).and_then(|sort| self.recoding(sort));
+                Rows::Part(Box::new(rows(inner)?), part, coding)
             }
+            _ => return Err(indexed_expression()),
         })
     }
 
@@ -432,7 +471,10 @@ impl<'m> Compiler<'m> {
         // Every part of the set is asked, unless one of them is refused.
         let support = Cell::new(0);
         let atoms = |set: &Expr, bound: &Bindings| {
-            let may = self.lower_term(set, bound, after).map(|(.., may)| may);
+            let may = match self.atoms_of_parts(set, bound) {
+                Some(may) => Ok(may),
+                None => self.lower_term(set, bound, after).map(|(.., may)| may),
+            };
             may.map(|may| support.set(support.get() | may)).err()
         };
         if let Some(refused) = self.of_gathered(expr, bound, &atoms).flatten() {

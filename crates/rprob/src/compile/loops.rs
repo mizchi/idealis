@@ -12,6 +12,8 @@ pub(super) struct Held<'m> {
     /// Whether the value, or a part of it, may have no code, because an
     /// integer or the length of a sequence in it may leave its sort.
     pub(super) open: bool,
+    /// Whether it is surely a value of its sort.
+    pub(super) stays: bool,
     /// At most how long it is, where it is a sequence. One that is longer
     /// than its sort allows has no code either.
     pub(super) length: usize,
@@ -104,6 +106,7 @@ impl<'m> Compiler<'m> {
         Held {
             sort,
             open,
+            stays: within(sort),
             length: usize::try_from(holding.length).unwrap_or(usize::MAX),
         }
     }
@@ -244,7 +247,8 @@ impl<'m> Compiler<'m> {
         domain: Option<&Expr>,
     ) -> Option<(Held<'m>, Steps)> {
         let inside = (self.steps.borrow()).binder(self.model, (name, sort), domain)?;
-        let held = self.holding(self.declared_sort(sort)?, inside.name(name)?);
+        let mut held = self.holding(self.declared_sort(sort)?, inside.name(name)?);
+        held.stays |= domain.is_none_or(|set| matches!(set, Expr::Name(whole) if whole == sort));
         Some((held, inside))
     }
 

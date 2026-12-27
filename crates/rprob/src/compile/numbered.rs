@@ -330,7 +330,7 @@ impl<'m> Compiler<'m> {
         }
     }
 
-    fn field_sort(&self, record: &str, field: &str) -> Option<&'m str> {
+    pub(super) fn field_sort(&self, record: &str, field: &str) -> Option<&'m str> {
         let fields = &self.model.record(record)?.fields;
         let (_, sort) = fields.iter().find(|(name, _)| name == field)?;
         Some(sort)
@@ -406,7 +406,7 @@ impl<'m> Compiler<'m> {
                 self.is_number(left, bound) || self.is_number(right, bound)
             }
             Expr::Name(name) if matches!(bound.get(name), Some(Binding::Integer(_))) => true,
-            Expr::Keys(_) | Expr::Binary(SetOp::Join, ..)
+            Expr::Keys(_) | Expr::Binary(SetOp::Join, ..) | Expr::ReachableFrom(..)
                 if let Some(numbers) = self.gathers_numbers(expr, bound) =>
             {
                 numbers

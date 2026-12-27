@@ -5,7 +5,7 @@ use crate::{
     compile::{Environment, Integers, Predicate},
     indexed_sets::Operation,
     sequences::Item,
-    value_sets::Expression as Values,
+    value_sets::{Expression as Values, Part},
 };
 use idealis_syntax::Compare;
 use std::collections::{BTreeMap, BTreeSet};
@@ -23,10 +23,37 @@ pub(crate) enum Rows {
     Join(Box<(Self, Self)>),
     Set(Operation, Box<(Self, Self)>),
     If(Box<(Predicate, Self, Self)>),
+    /// The rows with a part of each value (#469). Integers are given in another
+    /// coding.
+    Part(Box<Self>, Part, Option<(Integers, Integers)>),
+    /// From each key to what the rows lead to in any number of steps.
+    Closure(Box<Self>),
 }
 
 /// The values of each key that has any.
 type Table = BTreeMap<Item, BTreeSet<Item>>;
+
+/// An integer in the second coding, or any value as it is.
+fn recoded(value: Item, coding: &Option<(Integers, Integers)>) -> Item {
+    match coding {
+        Some((own, common)) => own.recoded(value, *common),
+        None => value,
+    }
+}
+
+/// What the rows lead to from some keys, in one step or more.
+fn reached<'a>(table: &'a Table, keys: impl Iterator<Item = &'a Item>) -> BTreeSet<Item> {
+    let mut found = BTreeSet::new();
+    let mut open: Vec<_> = keys.collect();
+    while let Some(key) = open.pop() {
+        for value in table.get(key).into_iter().flatten() {
+            if found.insert(value.clone()) {
+                open.push(value);
+            }
+        }
+    }
+    found
+}
 
 impl Rows {
     pub(crate) fn reads_state(&self) -> bool {
@@ -42,6 +69,7 @@ impl Rows {
             Self::If(parts) => {
                 parts.0.reads_state() || parts.1.reads_state() || parts.2.reads_state()
             }
+            Self::Part(rows, ..) | Self::Closure(rows) => rows.reads_state(),
         }
     }
 
@@ -53,10 +81,7 @@ impl Rows {
             Self::Map(parts, coding) => {
                 let (domain, values) = parts.as_ref();
                 let row = |value: Item| {
-                    let key = match coding {
-                        Some((own, common)) => own.recoded(value.clone(), *common),
-                        None => value.clone(),
-                    };
+                    let key = recoded(value.clone(), coding);
                     asked(&key).then(|| (key, env.with(value, |inside| values.evaluate(inside))))
                 };
                 domain.each(env).filter_map(row).collect()
@@ -110,6 +135,19 @@ impl Rows {
                 let branch = if test.evaluate(env) { yes } else { no };
                 branch.evaluate(env, among)
             }
+            Self::Part(rows, part, coding) => {
+                let mut table = rows.evaluate(env, among);
+                for values in table.values_mut() {
+                    let parts = values.iter().filter_map(|value| part.of(value));
+                    *values = parts.map(|part| recoded(part, coding)).collect();
+                }
+                table
+            }
+            Self::Closure(rows) => {
+                let table = rows.evaluate(env, None);
+                let keys = table.keys().filter(|key| asked(key));
+                (keys.map(|key| (key.clone(), reached(&table, std::iter::once(key))))).collect()
+            }
         };
         table.retain(|_, values| !values.is_empty());
         table
@@ -119,6 +157,17 @@ impl Rows {
     pub(crate) fn values_of(&self, env: Environment<'_>, keys: &Values) -> BTreeSet<Item> {
         let rows = self.evaluate(env, Some(&keys.evaluate(env)));
         rows.into_values().flatten().collect()
+    }
+
+    /// `reachableFrom(roots, rows)`: the roots, and what the rows lead to from
+    /// them (#469).
+    pub(crate) fn reachable(&self, env: Environment<'_>, roots: &Values) -> BTreeSet<Item> {
+        let mut roots = roots.evaluate(env);
+        if !roots.is_empty() {
+            let further = reached(&self.evaluate(env, None), roots.iter());
+            roots.extend(further);
+        }
+        roots
     }
 
     /// `keys(rows)`, or `rows.values`.

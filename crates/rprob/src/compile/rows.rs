@@ -117,10 +117,14 @@ pub(super) fn composed(rows: &Expr) -> Option<(Expr, Expr)> {
 /// Whether the form of the values in a row shows that they may be several.
 fn lists_values(values: &Expr) -> bool {
     match values {
-        Expr::At(_, inner) => lists_values(inner),
+        Expr::At(_, inner) | Expr::Field(inner, _) => lists_values(inner),
         Expr::If(_, left, right) => lists_values(left) || lists_values(right),
         Expr::Binary(SetOp::Join, ..) => false,
-        Expr::Binary(..) | Expr::Elements(_) | Expr::Select(..) | Expr::Keys(_) => true,
+        Expr::Binary(..)
+        | Expr::Elements(_)
+        | Expr::Select(..)
+        | Expr::Keys(_)
+        | Expr::ReachableFrom(..) => true,
         _ => false,
     }
 }
