@@ -52,7 +52,12 @@ pub(crate) enum Visits {
     },
     /// The elements of a sequence, which the step reads after the
     /// accumulator.
-    Items(sequences::Encoding, Box<(sequences::Expression, Term)>),
+    Items {
+        layout: sequences::Encoding,
+        /// Whether equal elements are visited once, as those of a set.
+        once: bool,
+        parts: Box<(sequences::Expression, Term)>,
+    },
 }
 
 impl Loop {
@@ -64,7 +69,7 @@ impl Loop {
                         || ends.1.reads_state()
                         || steps.iter().any(Term::reads_state)
                 }
-                Visits::Items(_, parts) => parts.0.reads_state() || parts.1.reads_state(),
+                Visits::Items { parts, .. } => parts.0.reads_state() || parts.1.reads_state(),
             }
     }
 
@@ -88,9 +93,18 @@ impl Loop {
                     held = step.evaluate_item(inside(env, &frame));
                 }
             }
-            Visits::Items(layout, parts) => {
+            Visits::Items {
+                layout,
+                once,
+                parts,
+            } => {
                 let (sequence, step) = parts.as_ref();
-                for item in sequence.evaluate(env, layout) {
+                let items = sequence.evaluate(env, layout);
+                for (position, item) in items.iter().enumerate() {
+                    if *once && items[..position].contains(item) {
+                        continue;
+                    }
+                    let item = item.clone();
                     let item = env.frame(item);
                     let env = inside(env, &item);
                     let frame = env.frame(held);

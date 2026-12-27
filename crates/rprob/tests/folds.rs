@@ -168,6 +168,28 @@ model Store {{
     ));
 }
 
+/// A record whose fields all have atoms holds integers where one is of a range
+/// sort, which a computed record may leave (#461).
+#[test]
+fn a_step_reads_a_field_that_leaves_its_range() {
+    let answers = agreed(
+        "data Card = { power: Digit }
+sequence Hand = Card, max = 3
+model Deck {
+  scope Int = 0..5
+  entity Digit = 0..3
+  var hand: one Hand
+  init { hand = Hand[] }
+  derive drawn = append(hand, Card { power: len(hand) * 4 + 2 })
+  derive most(k: Int) = fold(c: drawn, m = k | if { c.power > m } then c.power else if { c.power = m } then m else if { c.power + m > 9 } then m else m)
+  behavior draw() { guard { len(hand) < 1 } update { hand = drawn } }
+  invariant Far { fold(i: 1..20, n = 0 | if { n > 3 } then n - most(n) else if { n = 1 } then n + most(n) else n + 1) <= 9 }
+  invariant Near { fold(i: 1..20, n = 0 | if { most(n) > 3 } then 0 else if { n > 2 } then n - 2 else n + 1) <= 2 }
+}",
+    );
+    assert_eq!(outcome(&answers, "Near"), Outcome::Holds);
+}
+
 /// A step that leaves the scope or the range of a sort is refused where it
 /// is stored, as elsewhere.
 #[test]

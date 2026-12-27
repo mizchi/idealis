@@ -305,12 +305,29 @@ impl Unroller<'_> {
                 if let Some(domain) = domain {
                     self.expression(domain, phase)?;
                 }
-                self.sorts.push((name.clone(), sort.clone()));
-                let result = self.formula(body, phase);
-                self.sorts.pop();
-                result
+                self.binder(name, sort, domain.as_deref(), |own| {
+                    own.formula(body, phase)
+                })
             }
         }
+    }
+
+    /// Reads what is inside a binder.
+    fn binder(
+        &mut self,
+        name: &str,
+        sort: &str,
+        domain: Option<&Expr>,
+        read: impl FnOnce(&mut Self) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let inside = (self.steps.binder(self.model, (name, sort), domain))
+            .ok_or_else(|| format!("the domain of {name} is not bounded"))?;
+        let outside = std::mem::replace(&mut self.steps, inside);
+        self.sorts.push((name.to_owned(), sort.to_owned()));
+        let result = read(self);
+        self.sorts.pop();
+        self.steps = outside;
+        result
     }
 
     fn expression(&mut self, expression: &mut Expr, phase: Phase) -> Result<(), String> {
@@ -371,17 +388,13 @@ impl Unroller<'_> {
                 if let Some(domain) = domain {
                     self.expression(domain, phase)?;
                 }
-                self.sorts.push((name.clone(), sort.clone()));
-                let result = self.formula(predicate, phase);
-                self.sorts.pop();
-                result
+                self.binder(name, sort, domain.as_deref(), |own| {
+                    own.formula(predicate, phase)
+                })
             }
             Expr::Sum(name, sort, domain, body) | Expr::Map(name, sort, domain, body) => {
                 self.expression(domain, phase)?;
-                self.sorts.push((name.clone(), sort.clone()));
-                let result = self.expression(body, phase);
-                self.sorts.pop();
-                result
+                self.binder(name, sort, Some(domain), |own| own.expression(body, phase))
             }
             Expr::Binary(SetOp::Join, key, relation) => {
                 self.expression(key, phase)?;

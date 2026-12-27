@@ -371,15 +371,22 @@ fn a_field_outside_its_range_equals_no_stored_value() {
     }
 }
 
-/// Unrolling a binder over the sort would drop an element without a code.
+/// A binder visits the elements of a computed sequence one by one (#461).
+/// Unrolling it over the sort would drop an element without a code, so
+/// `select`, which gives the elements themselves, is refused.
 #[test]
-fn a_binder_over_computed_values_is_refused() {
-    let source = store(
-        false,
-        "if { some e: elements(log') | e.left = 2 } then 3 else 1",
-        "after(count) != count",
+fn a_binder_visits_computed_values() {
+    let counted = |condition: &str| {
+        let next = format!("if {{ {condition} }} then 3 else 1");
+        store(false, &next, "after(count) != count")
+    };
+    agree(
+        "binder",
+        &counted("some e: elements(log') | e.left = 2"),
+        &["Three reachable 1", "Noted holds null"],
     );
-    let found = answers("binder", &source, "rprob");
+    let source = counted("some select(e: elements(log') | e.left = 2)");
+    let found = answers("selected", &source, "rprob");
     assert!(
         found.len() == 1 && found[0].contains("the domain of e may hold values outside the scope"),
         "{found:?}"

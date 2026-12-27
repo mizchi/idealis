@@ -110,6 +110,21 @@ impl Steps {
         })
     }
 
+    /// What the body of a quantifier, `sum`, `select` or map reads, whose
+    /// variable may be outside the scope where its domain is computed (#461).
+    pub fn binder(
+        &self,
+        model: &Model,
+        (name, sort): (&str, &str),
+        domain: Option<&Expr>,
+    ) -> Option<Self> {
+        let body = self.arithmetic(model).binder(name, sort, domain).ok()?;
+        Some(Self {
+            bound: body.bound,
+            lengths: body.lengths,
+        })
+    }
+
     /// What one of the names holds.
     pub fn name(&self, name: &str) -> Option<Holding> {
         let (_, integers) = self.bound.iter().rev().find(|(own, _)| own == name)?;
@@ -395,9 +410,11 @@ impl<'a> Arithmetic<'a> {
         length: Long,
     ) -> Result<Self, Error> {
         let range = match domain {
-            // A record of atoms holds no integer (#385).
+            // A record of atoms holds no integer (#385), unless one of them is
+            // of a range sort, which a computed record may leave (#461).
             Some(domain)
-                if self.model.sort_atoms(sort).is_none() && !self.model.is_finite_record(sort) =>
+                if self.model.sort_atoms(sort).is_none()
+                    && (!self.model.is_finite_record(sort) || self.model.holds_range(sort)) =>
             {
                 self.element_bounds(domain)?
             }
@@ -1102,12 +1119,19 @@ impl<'a> Arithmetic<'a> {
             // Between none and every atom of the sort is bound, and each
             // binding adds a value in the body's range.
             Expr::Sum(name, sort, domain, body) => {
-                let (lo, hi) = self.binder(name, sort, Some(domain))?.bounds(body)?;
+                let inside = self.binder(name, sort, Some(domain))?;
+                let (lo, hi) = inside.bounds(body)?;
                 let bindings = match self.model.sort_atoms(sort) {
                     Some(atoms) => atoms.len() as i128,
                     None => {
                         let distinct = self.distinct_bound(domain, sort);
-                        match self.element_bounds(domain)? {
+                        // Not computed twice, as the domain may hold a sum
+                        // whose own domain holds one, and so on (#461).
+                        let elements = match inside.bound.last() {
+                            Some((_, Some(range))) => Some(*range),
+                            _ => self.element_bounds(domain)?,
+                        };
+                        match elements {
                             Some((low, high)) if crate::syntax::numeric_sort(sort) => {
                                 distinct.min(high - low + 1)
                             }

@@ -5,6 +5,12 @@ use idealis_syntax::{Fold, Holding};
 
 pub(super) const MAY_LEAVE: &str = "a value that a fold computes may leave its sort, which is supported only where it is stored, compared or counted";
 
+/// Names of the values that a quantifier or a `sum` carries over the elements
+/// of a computed sequence (#461). They cannot be written in a model.
+const CARRIED: &str = "carried value";
+/// As `CARRIED`, over a set: equal elements are visited once.
+const CARRIED_OVER_SET: &str = "carried value over a set";
+
 /// What is known of a value that a fold binds or gives.
 #[derive(Clone, Copy)]
 pub(super) struct Held<'m> {
@@ -133,6 +139,77 @@ impl<'m> Compiler<'m> {
         }
     }
 
+    pub(super) fn is_local(&self, name: &str) -> bool {
+        (self.locals.borrow().iter()).any(|local| local.name == name)
+    }
+
+    /// The sequence whose elements a binder of `sort` visits one by one
+    /// (#461), since they may have no code to unroll the binder over. A copy
+    /// of a binder, inside another one that does, visits them as well.
+    pub(super) fn computed_elements(&self, name: &str, sort: &str, domain: &Expr) -> Option<Expr> {
+        let sequence = match domain {
+            Expr::Elements(sequence) => sequence.as_ref().clone(),
+            Expr::At(phase, inner) => {
+                Expr::At(*phase, Box::new(self.computed_elements(name, sort, inner)?))
+            }
+            _ => return None,
+        };
+        let computed = self.is_local(name)
+            || self.computed_value(domain)
+            || self.model.is_integer_sort(sort) && self.computed_integers(domain);
+        computed.then_some(sequence)
+    }
+
+    /// Whether the body holds for every element, or for one: a fold that
+    /// carries 1 once it has found an element that decides the answer.
+    pub(super) fn quantified_elements(
+        &self,
+        kind: Quantifier,
+        (name, sort): (&str, &str),
+        sequence: Expr,
+        body: &Formula,
+    ) -> Formula {
+        let carried = self.carried(CARRIED);
+        let (kept, found) = (
+            Box::new(Expr::Name(carried.clone())),
+            Box::new(Expr::Literal(1)),
+        );
+        let (yes, no, answer) = match kind {
+            Quantifier::All => (kept, found, 0),
+            Quantifier::Some => (found, kept, 1),
+        };
+        let step = Expr::If(Box::new(body.clone()), yes, no);
+        Formula::Ints(
+            IntCompare::Equal,
+            Int::Value(over_elements((name, sort), carried, sequence, step)),
+            Int::Value(Expr::Literal(answer)),
+        )
+    }
+
+    /// The sum of the body over the elements, equal ones counted once.
+    pub(super) fn summed_elements(
+        &self,
+        element: (&str, &str),
+        sequence: Expr,
+        body: &Expr,
+    ) -> Expr {
+        let carried = self.carried(CARRIED_OVER_SET);
+        let step = Expr::Arith(
+            Arith::Add,
+            Box::new(Expr::Name(carried.clone())),
+            Box::new(body.clone()),
+        );
+        over_elements(element, carried, sequence, step)
+    }
+
+    /// A name of its own, since what is known of a fold is kept by the name
+    /// of its accumulator.
+    fn carried(&self, purpose: &str) -> String {
+        let number = self.carried.get();
+        self.carried.set(number + 1);
+        format!("{purpose} {number}")
+    }
+
     /// The fold with the values that facts fix in the ends of its range.
     fn pinned_ends(&self, fold: &Fold) -> Fold {
         let mut fold = fold.clone();
@@ -217,10 +294,21 @@ impl<'m> Compiler<'m> {
             let sort = (self.declared_sort(&fold.element_sort)).ok_or_else(indexed_expression)?;
             let mut element = local(&fold.element, sort)?;
             // The elements of a sequence that is stored have codes.
-            let computed = self.computed_items(&fold.domain) || self.computed_value(&fold.domain);
+            let computed = self.computed_items(&fold.domain)
+                || self.computed_value(&fold.domain)
+                || self.model.holds_range(sort) && builds_record(&fold.domain);
             element.held.open &= computed;
-            let step = self.computing(vec![element, accumulator], &inside, || step(&fold.body))?;
-            Visits::Items(layout, Box::new((items, step)))
+            // A binder around this one may have the same name.
+            let mut nested = bound.clone();
+            nested.remove(&fold.element);
+            let step = self.computing(vec![element, accumulator], &inside, || {
+                self.accumulator(held.sort, &fold.body, &nested, after)
+            })?;
+            Visits::Items {
+                layout,
+                once: fold.accumulator.starts_with(CARRIED_OVER_SET),
+                parts: Box::new((items, step)),
+            }
         };
         Ok(Term::Loop(Box::new(Loop { init, visits })))
     }
@@ -255,4 +343,29 @@ impl<'m> Compiler<'m> {
         }
         self.indexed_field(sort, expr, bound, after, true)
     }
+}
+
+/// `fold(name: sequence, carried = 0 | step)`.
+fn over_elements((name, sort): (&str, &str), carried: String, sequence: Expr, step: Expr) -> Expr {
+    Expr::Fold(Box::new(Fold {
+        element: name.to_owned(),
+        element_sort: sort.to_owned(),
+        accumulator: carried,
+        accumulator_sort: idealis_syntax::INT.to_owned(),
+        accumulator_type: None,
+        domain: sequence,
+        init: Expr::Literal(0),
+        body: step,
+    }))
+}
+
+/// Whether a part of an expression is a record given with its integers, which
+/// may be outside the range sorts of its fields.
+fn builds_record(expr: &Expr) -> bool {
+    let mut built = false;
+    idealis_syntax::walk::expressions(&mut expr.clone(), &mut |part| {
+        built |= matches!(part, Expr::Record(..));
+        !built
+    });
+    built
 }

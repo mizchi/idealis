@@ -1323,6 +1323,8 @@ struct Compiler<'m> {
     steps: RefCell<Steps>,
     /// What each fold gives, by the name of its accumulator, which is its own.
     results: RefCell<BTreeMap<String, loops::Held<'m>>>,
+    /// How many names of carried values have been given (#461).
+    carried: Cell<usize>,
 }
 
 impl<'m> Compiler<'m> {
@@ -1367,6 +1369,7 @@ impl<'m> Compiler<'m> {
             locals: RefCell::default(),
             steps: RefCell::default(),
             results: RefCell::default(),
+            carried: Cell::new(0),
         };
         for name in &model.sigs {
             let atoms = compiler.allocate(model.scope.sizes[name])?;
@@ -3329,7 +3332,15 @@ impl<'m> Compiler<'m> {
             Expr::Variant(_, Some(payload)) => {
                 self.computed_integers(payload) || self.computed_value(payload)
             }
-            Expr::Record(_, items) | Expr::Sequence(_, items) => items
+            Expr::Record(name, items) => {
+                let fields = self.model.record(name).map(|own| &own.fields);
+                items.iter().enumerate().any(|(index, item)| {
+                    self.computed_integers(item)
+                        || self.computed_value(item)
+                        || fields.is_some_and(|fields| self.leaves_range(&fields[index].1, item))
+                })
+            }
+            Expr::Sequence(_, items) => items
                 .iter()
                 .any(|item| self.computed_integers(item) || self.computed_value(item)),
             Expr::Append(seq, item) => {
@@ -3357,6 +3368,19 @@ impl<'m> Compiler<'m> {
             }
             _ => false,
         }
+    }
+
+    /// Whether an integer of the scope may be outside the range sort of the
+    /// field that it is given to (#461).
+    fn leaves_range(&self, sort: &str, item: &Expr) -> bool {
+        let Some((low, high)) = self.model.range_bounds(sort) else {
+            return false;
+        };
+        let known = matches!(item, Expr::Literal(_))
+            || (self.value_sort(item)).is_some_and(|own| own != sort);
+        known
+            && (self.steps.borrow().integer_bounds(self.model, item))
+                .is_none_or(|(least, most)| least < i128::from(low) || i128::from(high) < most)
     }
 
     /// Whether the elements of a sequence are atoms. Each has a code, though
@@ -3634,6 +3658,12 @@ impl<'m> Compiler<'m> {
                 Box::new(self.scalar(yes, bound, after)?),
                 Box::new(self.scalar(no, bound, after)?),
             ),
+            Expr::Sum(name, sort, domain, body)
+                if let Some(sequence) = self.computed_elements(name, sort, domain) =>
+            {
+                let total = self.summed_elements((name, sort), sequence, body);
+                self.scalar(&total, bound, after)?
+            }
             // Unrolled over the sort's atoms (plan 0166): an atom in the
             // domain adds the body's value, any other atom adds 0.
             Expr::Sum(name, sort, domain, body) => {
@@ -3995,6 +4025,12 @@ impl<'m> Compiler<'m> {
                 Box::new(self.predicate(left, bound, after)?),
                 Box::new(self.predicate(right, bound, after)?),
             ),
+            Formula::Quantified(kind, name, sort, Some(domain), body)
+                if let Some(sequence) = self.computed_elements(name, sort, domain) =>
+            {
+                let asked = self.quantified_elements(*kind, (name, sort), sequence, body);
+                self.predicate(&asked, bound, after)?
+            }
             Formula::Quantified(kind, name, sort, domain, body) => {
                 self.enumerable_domain(name, sort, domain.as_deref())?;
                 let mut nested = bound.clone();
@@ -4046,6 +4082,12 @@ impl<'m> Compiler<'m> {
         sort: &str,
         domain: Option<&Expr>,
     ) -> Result<(), Unsupported> {
+        // Its name would be read as that of the binder around it.
+        if self.is_local(name) {
+            return Err(Unsupported::new(format!(
+                "the domain of {name} may hold values outside the scope at another step of a fold"
+            )));
+        }
         if domain.is_some_and(|domain| self.computed_value(domain)) {
             return Err(Unsupported::new(format!(
                 "the domain of {name} may hold values outside the scope"
