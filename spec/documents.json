@@ -199,6 +199,50 @@
       "topic": "idealis の語彙（用語集）の定義・避ける語と、この文書での語の使い方"
     },
     {
+      "id": "terms-crates-roracle-cli-readme-md",
+      "mode": "terminology",
+      "reference": {
+        "source": "docs-glossary-md"
+      },
+      "target": {
+        "source": "crates-roracle-cli-readme-md"
+      },
+      "topic": "idealis の語彙（用語集）の定義・避ける語と、この文書での語の使い方"
+    },
+    {
+      "id": "terms-crates-roracle-cli-support-md",
+      "mode": "terminology",
+      "reference": {
+        "source": "docs-glossary-md"
+      },
+      "target": {
+        "source": "crates-roracle-cli-support-md"
+      },
+      "topic": "idealis の語彙（用語集）の定義・避ける語と、この文書での語の使い方"
+    },
+    {
+      "id": "terms-crates-roracle-ffi-readme-md",
+      "mode": "terminology",
+      "reference": {
+        "source": "docs-glossary-md"
+      },
+      "target": {
+        "source": "crates-roracle-ffi-readme-md"
+      },
+      "topic": "idealis の語彙（用語集）の定義・避ける語と、この文書での語の使い方"
+    },
+    {
+      "id": "terms-crates-roracle-ffi-support-md",
+      "mode": "terminology",
+      "reference": {
+        "source": "docs-glossary-md"
+      },
+      "target": {
+        "source": "crates-roracle-ffi-support-md"
+      },
+      "topic": "idealis の語彙（用語集）の定義・避ける語と、この文書での語の使い方"
+    },
+    {
       "id": "terms-crates-roracle-readme-md",
       "mode": "terminology",
       "reference": {
@@ -880,6 +924,22 @@
       "path": "crates/ralloy/SUPPORT.md",
       "role": "document"
     },
+    "crates-roracle-cli-readme-md": {
+      "path": "crates/roracle-cli/README.md",
+      "role": "document"
+    },
+    "crates-roracle-cli-support-md": {
+      "path": "crates/roracle-cli/SUPPORT.md",
+      "role": "document"
+    },
+    "crates-roracle-ffi-readme-md": {
+      "path": "crates/roracle-ffi/README.md",
+      "role": "document"
+    },
+    "crates-roracle-ffi-support-md": {
+      "path": "crates/roracle-ffi/SUPPORT.md",
+      "role": "document"
+    },
     "crates-roracle-readme-md": {
       "path": "crates/roracle/README.md",
       "role": "document"
@@ -1036,6 +1096,10 @@
     "crates/idealis-syntax/SUPPORT.md",
     "crates/ralloy/README.md",
     "crates/ralloy/SUPPORT.md",
+    "crates/roracle-cli/README.md",
+    "crates/roracle-cli/SUPPORT.md",
+    "crates/roracle-ffi/README.md",
+    "crates/roracle-ffi/SUPPORT.md",
     "crates/roracle/README.md",
     "crates/roracle/SUPPORT.md",
     "crates/rprob/README.md",
