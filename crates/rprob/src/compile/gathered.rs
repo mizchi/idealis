@@ -18,10 +18,23 @@ type Ask<'a, T> = &'a dyn Fn(&Expr, &Bindings) -> Option<T>;
 
 impl<'m> Compiler<'m> {
     /// Whether an expression gives rows that are gathered one by one. A stored
-    /// relation of numbered values is read, and compared, by its own words.
+    /// relation of numbered values is read, and compared, by its own words
+    /// where they hold the rows.
     pub(super) fn gathers(&self, rows: &Expr, bound: &Bindings) -> bool {
-        self.lacks_keys(rows, bound)
-            || self.lacks_values(rows, bound) && self.indexed_relation(rows).is_none()
+        self.gathers_any(&[rows], bound)
+    }
+
+    /// Whether any of these rows, which are read together, are gathered.
+    fn gathers_any(&self, sides: &[&Expr], bound: &Bindings) -> bool {
+        let stored = sides.iter().find_map(|side| self.indexed_relation(side));
+        let stored = stored.filter(|own| !self.has_atom_rows(&own.name));
+        sides.iter().any(|side| {
+            self.lacks_keys(side, bound)
+                || match stored {
+                    Some(relation) => self.scatters(relation, side, bound),
+                    None => self.lacks_values(side, bound),
+                }
+        })
     }
 
     /// Whether a key may have no atom. The keys of a stored relation have one.
@@ -89,6 +102,17 @@ impl<'m> Compiler<'m> {
             })
     }
 
+    /// Whether the values of a stored relation have codes and no atoms. Its
+    /// words give the row of a key, but not the keys of a value (#468).
+    fn holds_codes(&self, rows: &Expr) -> bool {
+        self.indexed_relation(rows).is_some_and(|relation| {
+            let Shape::Binary { to, .. } = &relation.shape else {
+                return false;
+            };
+            !self.has_atom_rows(&relation.name) && !self.model.is_integer_sort(to)
+        })
+    }
+
     fn reading<'e>(&self, expr: &'e Expr, bound: &Bindings) -> Option<Read<'e>> {
         let gathers = |rows, set| self.gathers(rows, bound) || self.gathers_for(rows, set, bound);
         match expr {
@@ -99,7 +123,8 @@ impl<'m> Compiler<'m> {
                     self.is_relation(right, bound),
                 ) {
                     (false, _) => gathers(right, left).then_some(Read::Values(left, right)),
-                    (true, false) => gathers(left, right).then_some(Read::Keys(left, Some(right))),
+                    (true, false) => (gathers(left, right) || self.holds_codes(left))
+                        .then_some(Read::Keys(left, Some(right))),
                     (true, true) => None,
                 }
             }
@@ -357,15 +382,9 @@ impl<'m> Compiler<'m> {
         formula: &Formula,
         bound: &Bindings,
         after: bool,
-        forced: bool,
     ) -> Result<Option<Predicate>, Unsupported> {
         let rows = |expr| self.gathered_rows(expr, bound, after).map(Box::new);
-        let gathers = |sides: &[&Expr]| {
-            let any = |ask: &dyn Fn(&Expr) -> bool| sides.iter().any(|side| ask(side));
-            any(&|side| self.lacks_keys(side, bound))
-                || (forced || !any(&|side| self.indexed_relation(side).is_some()))
-                    && any(&|side| self.lacks_values(side, bound))
-        };
+        let gathers = |sides: &[&Expr]| self.gathers_any(sides, bound);
         Ok(Some(match formula {
             Formula::Compare(op, left, right) if gathers(&[left, right]) => {
                 Predicate::Gathered(*op, rows(left)?, rows(right)?)

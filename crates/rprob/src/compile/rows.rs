@@ -6,6 +6,17 @@
 //! relation is computed from the words of the same keys.
 use super::*;
 
+/// How many answers about rows are kept.
+const KNOWN: usize = 64;
+
+/// Whether the digits of a relation may not hold some rows.
+pub(super) struct Scattered {
+    relation: String,
+    rows: Expr,
+    bound: Bindings,
+    answer: bool,
+}
+
 fn rows_expression(relation: &idealis_syntax::Relation) -> Unsupported {
     Unsupported::new(format!(
         "the values of {} are numbered, which supports rows built with \
@@ -16,7 +27,7 @@ fn rows_expression(relation: &idealis_syntax::Relation) -> Unsupported {
 
 fn key_outside(relation: &idealis_syntax::Relation) -> Unsupported {
     Unsupported::new(format!(
-        "a key of {} may lie outside its sort, which is supported only in an assignment",
+        "a key of {} may lie outside its sort, which is not supported in this expression",
         relation.name
     ))
 }
@@ -100,6 +111,17 @@ pub(super) fn composed(rows: &Expr) -> Option<(Expr, Expr)> {
             Some((through.as_ref().clone(), rows.as_ref().clone()))
         }
         _ => None,
+    }
+}
+
+/// Whether the form of the values in a row shows that they may be several.
+fn lists_values(values: &Expr) -> bool {
+    match values {
+        Expr::At(_, inner) => lists_values(inner),
+        Expr::If(_, left, right) => lists_values(left) || lists_values(right),
+        Expr::Binary(SetOp::Join, ..) => false,
+        Expr::Binary(..) | Expr::Elements(_) | Expr::Select(..) | Expr::Keys(_) => true,
+        _ => false,
     }
 }
 
@@ -374,6 +396,131 @@ impl<'m> Compiler<'m> {
         Ok(words.into_iter().map(|(_, term)| term).collect())
     }
 
+    /// Whether the digits of a stored relation may not hold some rows, as their
+    /// form shows: a key may have two values, or it or its value lie outside
+    /// its sort (#468). Rows inside others are asked about once for each of
+    /// these, so the last answers are kept.
+    pub(super) fn scatters(
+        &self,
+        relation: &idealis_syntax::Relation,
+        rows: &Expr,
+        bound: &Bindings,
+    ) -> bool {
+        if let Expr::Name(_) | Expr::None = rows {
+            return false;
+        }
+        let known = |known: &&Scattered| {
+            known.relation == relation.name && known.rows == *rows && known.bound == *bound
+        };
+        if let Some(known) = self.scattered.borrow().iter().rev().find(known) {
+            return known.answer;
+        }
+        let answer = self.may_scatter(relation, rows, bound);
+        let mut answers = self.scattered.borrow_mut();
+        if answers.len() == KNOWN {
+            answers.clear();
+        }
+        answers.push(Scattered {
+            relation: relation.name.clone(),
+            rows: rows.clone(),
+            bound: bound.clone(),
+            answer,
+        });
+        answer
+    }
+
+    /// Whether the form of some keys shows that they are of the sort of a
+    /// relation, without reading them.
+    fn keeps_to_keys(
+        &self,
+        relation: &idealis_syntax::Relation,
+        keys: &Expr,
+        bound: &Bindings,
+    ) -> bool {
+        let Shape::Binary { from, .. } = &relation.shape else {
+            return false;
+        };
+        if let Expr::Keys(rows) = keys
+            && let Some(other) = self.indexed_relation(rows)
+            && !self.has_atom_rows(&other.name)
+            && matches!(&other.shape, Shape::Binary { from: own, .. } if own == from)
+        {
+            return !self.scatters(other, rows, bound);
+        }
+        !self.model.is_integer_sort(from)
+            && !self.refined.contains_key(from.as_str())
+            && self.sort_of(keys, bound) == Some(from.as_str())
+    }
+
+    fn may_scatter(
+        &self,
+        relation: &idealis_syntax::Relation,
+        rows: &Expr,
+        bound: &Bindings,
+    ) -> bool {
+        let layout = &self.indexed_rows[relation.name.as_str()][0];
+        let scattered = |rows| self.scatters(relation, rows, bound);
+        // Where nothing is bound, a parameter cannot be read, and the form of
+        // an expression tells whether what it computes may leave its sort.
+        let nothing_bound = bound.is_empty();
+        let stays = |expr: &Expr| {
+            nothing_bound
+                && !self.lengthens(expr)
+                && !self.computed_value(expr)
+                && !self.computed_integers(expr)
+        };
+        let has_digit = |value: &Expr, bound: &Bindings| {
+            !lists_values(value)
+                && (self
+                    .row_value(relation, layout, value, bound, false, false)
+                    .is_ok()
+                    || stays(value))
+        };
+        match rows {
+            Expr::At(_, inner) | Expr::Binary(SetOp::WithoutKeys, inner, _) => scattered(inner),
+            Expr::Map(name, sort, _, value) => {
+                let mut nested = bound.clone();
+                let atoms = self.sort(sort).unwrap_or_default();
+                !atoms.iter().all(|&atom| {
+                    nested.insert(name.clone(), Binding::Constant(atom));
+                    atom & !layout.all_keys() == 0 && has_digit(value, &nested)
+                })
+            }
+            Expr::Binary(SetOp::Product, keys, value) => {
+                let within = || {
+                    let (_, own, support) = self.lower_keys(keys, bound, false, false).ok()?;
+                    Some(!self.keys_outside(layout, keys, &own, support, bound))
+                };
+                let within =
+                    self.keeps_to_keys(relation, keys, bound) || within().unwrap_or(stays(keys));
+                !within || !has_digit(value, bound)
+            }
+            Expr::Binary(SetOp::Union, left, right) => {
+                scattered(left)
+                    || scattered(right)
+                    || !(self.rows_apart(left, right, bound, false)).unwrap_or_default()
+            }
+            Expr::If(_, left, right) | Expr::Binary(_, left, right) => {
+                scattered(left) || scattered(right)
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether some of the keys of `->` may lie outside the sort of a
+    /// relation.
+    fn keys_outside(
+        &self,
+        layout: &indexed_rows::Layout,
+        keys: &Expr,
+        own: &Term,
+        support: u64,
+        bound: &Bindings,
+    ) -> bool {
+        support & !layout.all_keys() != 0
+            || self.lacks_atom(keys, bound) && !matches!(own, Term::Const(1..))
+    }
+
     /// The digit of a value that a row takes.
     fn row_value(
         &self,
@@ -568,9 +715,7 @@ impl<'m> Compiler<'m> {
                 let (op, left, right) = match op {
                     SetOp::Product => {
                         let (_, keys, support) = self.lower_keys(left, bound, after, write)?;
-                        let outside = support & !layout.all_keys() != 0
-                            || self.lacks_atom(left, bound) && !matches!(keys, Term::Const(1..));
-                        if outside && !write {
+                        if !write && self.keys_outside(layout, left, &keys, support, bound) {
                             return Err(key_outside(relation));
                         }
                         (
@@ -583,7 +728,7 @@ impl<'m> Compiler<'m> {
                         if !write && !self.rows_apart(left, right, bound, after)? {
                             return Err(Unsupported::new(format!(
                                 "the rows of {} that + joins may give one key two values, \
-                                 which is supported only in an assignment",
+                                 which is not supported in this expression",
                                 relation.name
                             )));
                         }

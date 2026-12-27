@@ -378,6 +378,7 @@ impl<'m> Compiler<'m> {
                 for (body, read, folds) in each {
                     // What the folds inside give may depend on the integer.
                     (self.results.borrow_mut()).retain(|name, _| !folds.contains(name));
+                    self.scattered.borrow_mut().clear();
                     steps.push(step(&body)?);
                     if !read {
                         break;
@@ -416,7 +417,9 @@ impl<'m> Compiler<'m> {
         let around = self.locals.borrow().len();
         self.locals.borrow_mut().extend(locals);
         let steps = self.steps.replace(inside.clone());
+        self.scattered.borrow_mut().clear();
         let result = read();
+        self.scattered.borrow_mut().clear();
         self.steps.replace(steps);
         self.locals.borrow_mut().truncate(around);
         result

@@ -352,77 +352,56 @@ fn a_row_outside_the_range_of_the_keys_breaks_the_declaration() {
     }
 }
 
-/// A key may have two values where such rows are compared as a whole (#467).
+/// A key may have two values where such rows are compared as a whole (#467),
+/// counted, joined or visited (#468).
 #[test]
-fn rows_that_give_a_key_two_values_are_compared() {
-    let rows = "withoutKeys(logs, to + b) + to -> Log[1] + b -> Log[2]";
+fn rows_that_give_a_key_two_values_are_read() {
+    let rows = "(withoutKeys(logs, to + b) + to -> Log[1] + b -> Log[2])";
     for (test, found) in [
-        ("after(logs) !=", "Moved holds null"),
-        ("after(logs) in", "Moved violated 1"),
+        ("after(logs) != ROWS", "Moved holds null"),
+        ("after(logs) in ROWS", "Moved violated 1"),
+        ("#ROWS > 2", "Moved holds null"),
+        ("#ROWS > 3", "Moved violated 1"),
+        ("keys(ROWS) = Place", "Moved holds null"),
+        ("Log[1] in to.ROWS", "Moved holds null"),
+        ("ROWS.{Log[1]} = {to}", "Moved violated 2"),
+        ("all l: to.ROWS | len(l) < 2", "Moved holds null"),
+        ("one b.ROWS", "Moved violated 1"),
     ] {
         let source = logs(
             "one",
             "logs[to] = append(to.logs, 1)",
-            &format!("transition Moved on put {{ {test} {rows} }}"),
+            &format!(
+                "transition Moved on put {{ {} }}",
+                test.replace("ROWS", rows)
+            ),
         );
-        agree("compared", &source, &[found]);
+        agree("two-values", &source, &[found]);
     }
 }
 
 /// So may a key outside its sort be there.
 #[test]
-fn rows_with_a_key_outside_its_sort_are_compared() {
-    let rows = "slots ++ 3 -> Slot { left: 1, held: 0, kept: 0 }";
+fn rows_with_a_key_outside_its_sort_are_read() {
+    let rows = "(slots ++ 3 -> Slot { left: 1, held: 0, kept: 0 })";
     for (test, found) in [
-        ("after(slots) !=", "T holds null"),
-        ("after(slots) in", "T violated 1"),
+        ("after(slots) != ROWS", "T holds null"),
+        ("after(slots) in ROWS", "T violated 1"),
+        ("#ROWS = 3", "T holds null"),
+        ("keys(ROWS) = {1, 2, 3}", "T holds null"),
+        ("keys(ROWS) = 1..2", "T violated 1"),
+        ("all s: 3.ROWS | s.left = 1", "T holds null"),
     ] {
         let update = "slots[1] = Slot { left: 1, held: 0, kept: 0 }";
         let source = slots("entity Place = 1..2", "one", update, 4).replace(
             "  scope Int",
-            &format!("  transition T on put {{ {test} {rows} }}\n  scope Int"),
+            &format!(
+                "  transition T on put {{ {} }}\n  scope Int",
+                test.replace("ROWS", rows)
+            ),
         );
         agree("outside", &source, &[found]);
     }
-}
-
-/// A digit holds one value, so a relation that is only read must not need
-/// two for a key.
-#[test]
-fn a_refused_relation_is_named() {
-    let refused = |name: &str, source: &str, reason: &str| {
-        let found = answers(name, source, "rprob");
-        assert!(
-            found.len() == 1 && found[0].contains(reason),
-            "{name}: {found:?}"
-        );
-    };
-    let property = |text: &str| {
-        logs(
-            "one",
-            "logs[to] = append(to.logs, 1)",
-            &format!("transition Moved on put {{ {text} }}"),
-        )
-    };
-    refused(
-        "two-values",
-        &property("#(withoutKeys(logs, to + b) + to -> Log[1] + b -> Log[2]) > 3"),
-        "the rows of logs that + joins may give one key two values",
-    );
-    refused(
-        "outside",
-        &slots(
-            "entity Place = 1..2",
-            "one",
-            "slots[1] = Slot { left: 1, held: 0, kept: 0 }",
-            4,
-        )
-        .replace(
-            "  scope Int",
-            "  transition T on put { #(slots ++ 3 -> Slot { left: 1, held: 0, kept: 0 }) = 3 }\n  scope Int",
-        ),
-        "a key of slots may lie outside its sort",
-    );
 }
 
 /// The trace of a step that gives one key two values ends in both rows,

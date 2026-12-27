@@ -1324,7 +1324,7 @@ fn compare(op: Compare, same_width: bool, a: u64, b: u64) -> bool {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 enum Binding {
     Constant(u64),
     /// An integer that is a number, not an atom.
@@ -1380,6 +1380,9 @@ struct Compiler<'m> {
     steps: RefCell<Steps>,
     /// What each fold gives, by the name of its accumulator, which is its own.
     results: RefCell<BTreeMap<String, loops::Held<'m>>>,
+    /// The last answers about the rows of a relation that its digits may not
+    /// hold, inside the binders around the expression.
+    scattered: RefCell<Vec<rows::Scattered>>,
 }
 
 impl<'m> Compiler<'m> {
@@ -1424,6 +1427,7 @@ impl<'m> Compiler<'m> {
             locals: RefCell::default(),
             steps: RefCell::default(),
             results: RefCell::default(),
+            scattered: RefCell::default(),
         };
         for name in &model.sigs {
             let atoms = compiler.allocate(model.scope.sizes[name])?;
@@ -1872,7 +1876,8 @@ impl<'m> Compiler<'m> {
             | Expr::Take(seq, _)
             | Expr::RemoveAt(seq, _)
             | Expr::RemoveAll(seq, _) => {
-                return self.indexed_sort(seq, bound);
+                // The row of a key may be a value that has no code (#468).
+                return (self.indexed_sort(seq, bound)).or_else(|| self.gathered_index(seq, bound));
             }
             Expr::Index(seq, _) => &self.model.sequence(self.indexed_sort(seq, bound)?)?.element,
             Expr::Binary(SetOp::Join, _, rows) if self.gathers(rows, bound) => return None,
@@ -1900,7 +1905,20 @@ impl<'m> Compiler<'m> {
     }
 
     fn indexed_element_sort(&self, seq: &Expr, bound: &Bindings) -> Option<&'m str> {
-        let sequence = self.model.sequence(self.indexed_sort(seq, bound)?)?;
+        self.indexed_element(self.indexed_sort(seq, bound)?)
+    }
+
+    /// The sort of the elements that a sequence holds by their codes.
+    fn numbered_elements(&self, sequence: &sequences::Encoding) -> Option<&'m str> {
+        let sequences::Encoding::Ordinal(layout) = sequence else {
+            return None;
+        };
+        let own = (self.indexed.iter()).find(|(_, own)| Arc::ptr_eq(own, layout));
+        self.indexed_element(own?.0)
+    }
+
+    fn indexed_element(&self, sequence: &str) -> Option<&'m str> {
+        let sequence = self.model.sequence(sequence)?;
         self.indexed
             .get_key_value(sequence.element.as_str())
             .map(|(&name, _)| name)
@@ -2890,15 +2908,16 @@ impl<'m> Compiler<'m> {
                     Expr::RemoveAt(_, index) => {
                         (Seq::RemoveAt(seq, self.scalar(index, bound, after)?), len)
                     }
-                    Expr::RemoveAll(original, excluded) => {
+                    Expr::RemoveAll(_, excluded) => {
+                        let numbered = self.numbered_elements(&layout);
                         let updated = if self.computed_value(excluded) {
                             Seq::RemoveValues(seq, self.value_set(excluded, bound, after)?)
-                        } else if let Some(sort) = self.indexed_element_sort(original, bound)
+                        } else if let Some(sort) = numbered
                             && let Some(integers) = self.numbers(sort)
                         {
                             let excluded = self.integer_operand(excluded, bound, after)?;
                             Seq::RemoveIntegers(seq, excluded, integers)
-                        } else if let Some(sort) = self.indexed_element_sort(original, bound) {
+                        } else if let Some(sort) = numbered {
                             Seq::RemoveIndexed(seq, self.indexed_set(sort, excluded, bound, after)?)
                         } else if let Some(integers) = self.integers
                             && self.computed_integers(excluded)
@@ -2914,15 +2933,16 @@ impl<'m> Compiler<'m> {
                 };
                 Ok((layout, seq, len))
             }
-            // A part of a value that may have no code, as a fold gives it.
+            // A part of a value that may have no code, as a fold gives it, or
+            // the row of a key (#468).
             _ if computed
-                && self.reads_computed(expr)
-                && let Some(sort) = self.value_sort(expr) =>
+                && let Some(sort) = match self.reads_computed(expr) {
+                    true => self.value_sort(expr),
+                    false => self.gathered_sort(expr, bound),
+                } =>
             {
-                let layout = match (indexed, self.sequences.get(sort)) {
-                    (Some(sort), _) => {
-                        sequences::Encoding::Ordinal(Arc::clone(&self.indexed[sort]))
-                    }
+                let layout = match (self.indexed.get(sort), self.sequences.get(sort)) {
+                    (Some(layout), _) => sequences::Encoding::Ordinal(Arc::clone(layout)),
                     (None, Some(layout)) => sequences::Encoding::Bits(Arc::clone(layout)),
                     (None, None) => return Err(Unsupported::new("expected a sequence")),
                 };
@@ -3381,9 +3401,12 @@ impl<'m> Compiler<'m> {
 
     /// Whether a sequence holds integers computed from state.
     fn computed_items(&self, sequence: &Expr) -> bool {
+        let of_integers = |sort: &str| {
+            let element = self.model.sequence(sort).map(|own| &own.element);
+            element.is_some_and(|sort| self.model.is_integer_sort(sort))
+        };
         if let Some(held) = self.held(sequence) {
-            let element = self.model.sequence(held.sort).map(|own| &own.element);
-            return held.open && element.is_some_and(|sort| self.model.is_integer_sort(sort));
+            return held.open && of_integers(held.sort);
         }
         match sequence {
             Expr::Sequence(_, items) => items.iter().any(|item| self.computed_integers(item)),
@@ -3394,7 +3417,10 @@ impl<'m> Compiler<'m> {
             | Expr::RemoveAt(seq, _)
             | Expr::RemoveAll(seq, _) => self.computed_items(seq),
             Expr::If(_, yes, no) => self.computed_items(yes) || self.computed_items(no),
-            _ => false,
+            // The row of a key, or a part of such a value (#468).
+            _ => {
+                self.computed_value(sequence) && self.value_sort(sequence).is_some_and(of_integers)
+            }
         }
     }
 
@@ -3506,6 +3532,9 @@ impl<'m> Compiler<'m> {
             | Expr::Take(inner, _)
             | Expr::RemoveAt(inner, _)
             | Expr::RemoveAll(inner, _) => self.value_sort(inner),
+            Expr::Keys(_) | Expr::Binary(SetOp::Join, ..) => {
+                self.declared_sort(self.sort_of(expression, &Bindings::new())?)
+            }
             Expr::If(_, left, right) | Expr::Binary(_, left, right) => {
                 self.value_sort(left).or_else(|| self.value_sort(right))
             }
@@ -3539,6 +3568,19 @@ impl<'m> Compiler<'m> {
         if let Some(set) = self.gathered_set(expr, bound, after)? {
             return Ok(Box::new(set));
         }
+        let stored = || {
+            let numbered = self.indexed_set_sort(expr, bound);
+            Ok(match numbered.or_else(|| self.indexed_sort(expr, bound)) {
+                Some(sort) => Set::Numbered(self.indexed_set(sort, expr, bound, after)?),
+                None => {
+                    let (width, term) = self.term(expr, bound, after)?;
+                    if matches!(width, Width::Binary) {
+                        return Err(Unsupported::new("expected a set of values"));
+                    }
+                    Set::Bits(term)
+                }
+            })
+        };
         Ok(Box::new(match expr {
             Expr::At(phase, inner) => {
                 return self.value_set(inner, bound, *phase == Phase::After);
@@ -3572,10 +3614,17 @@ impl<'m> Compiler<'m> {
                         let domain = domain.as_deref();
                         self.selected((name, sort), domain, condition, bound, after)?
                     }
-                    _ => Set::Built(match self.indexed_sort(expr, bound) {
-                        Some(sort) => self.indexed_term(sort, expr, bound, after, true)?,
-                        None => self.value_write(expr, false, bound, after)?,
-                    }),
+                    _ => match self.indexed_sort(expr, bound) {
+                        Some(sort) => {
+                            Set::Built(self.indexed_term(sort, expr, bound, after, true)?)
+                        }
+                        // Rows that are gathered for other values of what is
+                        // bound (#468).
+                        None if matches!(expr, Expr::Keys(_) | Expr::Binary(SetOp::Join, ..)) => {
+                            stored()?
+                        }
+                        None => Set::Built(self.value_write(expr, false, bound, after)?),
+                    },
                 }
             }
             // A part that is an atom or an integer.
@@ -3584,18 +3633,7 @@ impl<'m> Compiler<'m> {
             {
                 self.value_part(expr, receiver, bound, after)?
             }
-            _ => match (self.indexed_set_sort(expr, bound))
-                .or_else(|| self.indexed_sort(expr, bound))
-            {
-                Some(sort) => Set::Numbered(self.indexed_set(sort, expr, bound, after)?),
-                None => {
-                    let (width, term) = self.term(expr, bound, after)?;
-                    if matches!(width, Width::Binary) {
-                        return Err(Unsupported::new("expected a set of values"));
-                    }
-                    Set::Bits(term)
-                }
-            },
+            _ => stored()?,
         }))
     }
 
@@ -3917,21 +3955,9 @@ impl<'m> Compiler<'m> {
         after: bool,
     ) -> Result<Predicate, Unsupported> {
         self.spend()?;
-        if let Some(test) = self.gathered_test(formula, bound, after, false)? {
+        if let Some(test) = self.gathered_test(formula, bound, after)? {
             return Ok(test);
         }
-        self.test_by_words(formula, bound, after).or_else(|error| {
-            let gathered = self.gathered_test(formula, bound, after, true);
-            gathered.ok().flatten().ok_or(error)
-        })
-    }
-
-    fn test_by_words(
-        &self,
-        formula: &Formula,
-        bound: &Bindings,
-        after: bool,
-    ) -> Result<Predicate, Unsupported> {
         if let Some(test) = self.numbered_test(formula, bound, after)? {
             return Ok(test);
         }

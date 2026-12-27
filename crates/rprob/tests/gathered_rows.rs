@@ -302,6 +302,209 @@ model Walk {{
     assert_eq!(outcome(&answers, "Claim9"), Outcome::Holds);
 }
 
+const STORE: &str = "enum Place = Bin | Cart | Shelf
+sequence Log = Int, max = 3
+data Slot = { left: Int, held: Int, kept: Int }
+model Store {
+  scope Int = 0..100
+  var size: one Nat
+  var logs: Place -> one Log
+  var spare: Place -> lone Log
+  var count: Place -> one Nat
+  init { size = 0, logs = Place -> Log[], spare = {}, count = Place -> 1 }
+  behavior put(to: Place) {
+    guard { size < 2 }
+    update { size = size + 1, logs[to] = Log[1], spare[to] = to.logs, count[to] = size + 2 }
+  }";
+
+/// A key may have two values where `+` joins rows to a stored relation of
+/// numbered values (#468).
+#[test]
+fn rows_that_give_a_key_two_values_are_read() {
+    let tests = [
+        "#({rows}) = 3",
+        "#({rows}) > 3",
+        "keys({rows}) = Place",
+        "#keys({rows}) > 1",
+        "#(to.({rows})) < 2",
+        "to.({rows}) = {value}",
+        "{value} in Place.({rows})",
+        "({rows}).{{value}} = {to}",
+        "all p: Place - to | p.({rows}) = p.({stored})",
+        "sum(p: keys({rows}) | 1) = #keys({rows})",
+        "lone Bin.({rows})",
+        "({rows}) = {stored}",
+        "withoutKeys({rows}, to) = withoutKeys({stored}, to)",
+        "after({stored}) in ({rows})",
+        "#(after({rows})) = 3",
+    ];
+    for (stored, value) in [("logs", "Log[1]"), ("spare", "Log[]"), ("count", "3")] {
+        for rows in [
+            format!("{stored} + to -> {value}"),
+            format!("withoutKeys({stored}, Bin) + to -> {value}"),
+            format!("{stored} ++ to -> {value} + Bin -> {value}"),
+            format!("{stored} + (if {{ size > 0 }} then to -> {value} else {{}})"),
+            format!("{stored} + {stored}"),
+        ] {
+            let claims: Vec<_> = (tests.iter().enumerate())
+                .map(|(place, test)| {
+                    let test = test
+                        .replace("{rows}", &rows)
+                        .replace("{stored}", stored)
+                        .replace("{value}", value);
+                    format!("transition Claim{place} on put {{ {test} }}")
+                })
+                .collect();
+            agreed(&format!("{STORE}\n  {}\n}}", claims.join("\n  ")));
+        }
+    }
+}
+
+/// What a step computes may be outside the scope there, since nothing stores
+/// it.
+#[test]
+fn values_outside_the_scope_are_added_to_stored_rows() {
+    let claims = [
+        "#(logs + to -> append(append(append(to.logs, 2), 2), 2)) > 3",
+        "all l: to.(logs + to -> append(append(append(to.logs, 2), 2), 2)) | len(l) < 4",
+        "all v: to.(count + to -> (size + 100)) | v < 101",
+        "keys(count + to -> (size + 100)) = Place",
+        "#(count + to -> (size + 100)) = 4",
+        "(count + to -> (size + 100)).{size + 100} = {to}",
+        "to.(logs ++ to -> {Log[1], Log[2]}) = {Log[1], Log[2]}",
+        "#(count ++ to -> {size, size + 100}) = 4",
+        "some p: Place | #(p.(count + to -> (size + 100))) = 1",
+        "select(p: Place | 1 in p.(count + to -> 2)) != Place",
+    ];
+    let claims: Vec<_> = (claims.iter().enumerate())
+        .map(|(place, test)| format!("transition Claim{place} on put {{ {test} }}"))
+        .collect();
+    let answers = agreed(&format!("{STORE}\n  {}\n}}", claims.join("\n  ")));
+    assert_eq!(outcome(&answers, "Claim0"), Outcome::Holds);
+    assert_eq!(outcome(&answers, "Claim2"), Outcome::Violated { depth: 2 });
+    assert_eq!(outcome(&answers, "Claim3"), Outcome::Holds);
+}
+
+/// The row of a key is one value, which is read further as any other is.
+#[test]
+fn the_row_of_a_key_is_read_as_one_value() {
+    let log = [
+        "len({row}) > 1",
+        "append({row}, 1) != Log[]",
+        "{row} = append(to.logs, 1)",
+        "removeAll({row}, 1) = Log[]",
+        "removeAll({row}, elements(b.logs)) = Log[]",
+        "removeAll(append({row}, 2), 2) = {row}",
+        "take({row}, 1) = Log[1]",
+        "elements({row}) = {{1}}",
+        "sum(i: elements({row}) | i) = 1",
+        "all i: elements({row}) | i < 2",
+        "fold(i: {row}, sum = 0 | sum + i) = 1",
+        "fold(i: b.logs, left = {row} | removeAll(left, i)) = Log[]",
+        "#(logs ++ b -> append({row}, 1)) = 3",
+        "Slot {{ left: len({row}), held: 0, kept: 0 }} != to.slots",
+    ];
+    let slot = [
+        "{row}.left > 1",
+        "{row}.left = {row}.held + 1",
+        "{row} != to.slots",
+        "({row} with {{ held: 0 }}) != to.slots",
+        "Log[{row}.left] != to.logs",
+        "#{{{row}, to.slots}} = 2",
+        "#(slots ++ b -> {row}) = 3",
+    ];
+    let computed = "Slot { left: size + 3, held: size, kept: 0 }";
+    let rows: [(&[&str], [String; 2]); 2] = [
+        (
+            &log,
+            [
+                "to.(logs ++ to -> append(to.logs, 1))".to_owned(),
+                "to.map(p: Place | append(p.logs, 1))".to_owned(),
+            ],
+        ),
+        (
+            &slot,
+            [
+                format!("to.(slots ++ to -> {computed})"),
+                format!("to.map(p: Place | if {{ p = to }} then {computed} else p.slots)"),
+            ],
+        ),
+    ];
+    // How values and integers are held depends on how many they are.
+    for (high, max) in [(4, 2), (4, 3), (100, 3)] {
+        for (tests, rows) in &rows {
+            for row in rows {
+                let claims: Vec<_> = (tests.iter().enumerate())
+                    .map(|(place, test)| {
+                        let test = test
+                            .replace("{{", "{")
+                            .replace("}}", "}")
+                            .replace("{row}", row);
+                        format!("transition Claim{place} on put {{ {test} }}")
+                    })
+                    .collect();
+                agreed(&format!(
+                    "enum Place = Bin | Cart | Shelf
+sequence Log = Int, max = {max}
+data Slot = {{ left: Int, held: Int, kept: Int }}
+model Store {{
+  scope Int = 0..{high}
+  var size: one Nat
+  var logs: Place -> one Log
+  var slots: Place -> one Slot
+  init {{
+    size = 0, logs = Place -> Log[]
+    slots = Place -> Slot {{ left: 0, held: 0, kept: 0 }}
+  }}
+  behavior put(to: Place, b: Place) {{
+    guard {{ size < 2 }}
+    update {{
+      size = size + 1, logs[to] = Log[1]
+      slots[to] = Slot {{ left: 1, held: size, kept: 0 }}
+    }}
+  }}
+  {}
+}}",
+                    claims.join("\n  ")
+                ));
+            }
+        }
+    }
+}
+
+/// A key that the sort of the relation lacks has a row as well.
+#[test]
+fn rows_with_a_key_outside_its_sort_are_read() {
+    let claims = invariants(&[
+        "#(slots ++ 3 -> Slot { left: 1, held: 0, kept: 0 }) = 3",
+        "keys(slots ++ 3 -> Slot { left: 1, held: 0, kept: 0 }) = {1, 2, 3}",
+        "#(slots ++ (size + 1) -> Slot { left: 1, held: 0, kept: 0 }) = 2",
+        "(size + 1).(slots ++ (size + 1) -> Slot { left: 1, held: 0, kept: 0 }) != {}",
+        "all k: keys(slots ++ (size + 2) -> Slot { left: 1, held: 0, kept: 0 }) | k < 4",
+        "all s: 3.(slots ++ 3 -> Slot { left: 1, held: 0, kept: 0 }) | s.left = 1",
+        "#(slots - 3 -> Slot { left: 1, held: 0, kept: 0 }) = 2",
+        "1 in keys(withoutKeys(slots ++ 3 -> Slot { left: 1, held: 0, kept: 0 }, size))",
+        "all s: 2.slots | #((slots ++ 3 -> s).{s}) > 1",
+    ]);
+    let answers = agreed(&format!(
+        "data Slot = {{ left: Int, held: Int, kept: Int }}
+model Store {{
+  scope Int = 0..4
+  entity Place = 1..2
+  var size: one Nat
+  var slots: Place -> one Slot
+  init {{ size = 0, slots = Place -> Slot {{ left: 0, held: 0, kept: 0 }} }}
+  behavior put(to: Place) {{
+    guard {{ size < 2 }}
+    update {{ size = size + 1, slots[to] = Slot {{ left: 1, held: size, kept: 0 }} }}
+  }}
+  {claims}
+}}"
+    ));
+    assert_eq!(outcome(&answers, "Claim0"), Outcome::Holds);
+    assert_eq!(outcome(&answers, "Claim1"), Outcome::Holds);
+}
+
 /// A stored relation needs an atom for each key.
 #[test]
 fn gathered_rows_are_not_stored() {
