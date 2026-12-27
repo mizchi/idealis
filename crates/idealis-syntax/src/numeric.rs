@@ -323,9 +323,9 @@ struct Arithmetic<'a> {
     /// Only a fold's accumulator outgrows a stored sequence (#386).
     lengths: Vec<(String, Long)>,
     /// The relations and sets that the folds around the expression carry
-    /// (#440), with the integers in their keys and the most rows of each.
-    /// The integers in their values are in `bound`.
-    carried: Vec<(String, Option<Range>, i128)>,
+    /// (#440), with the integers in their keys, the most rows of each, and
+    /// whether the rows have keys. The integers in their values are in `bound`.
+    carried: Vec<(String, Option<Range>, i128, bool)>,
     /// Where `validate_divisors` collects its finding; the other walks run
     /// before a config pins the consts and do not look.
     divisors: Option<&'a BadDivisor>,
@@ -518,7 +518,7 @@ impl<'a> Arithmetic<'a> {
                     .map(|(_, length)| length.clone()),
                 (self.carried.iter().rev())
                     .find(|(bound, ..)| bound == name)
-                    .map(|(_, keys, rows)| (*keys, *rows)),
+                    .map(|(_, keys, rows, _)| (*keys, *rows)),
             )
         });
         Some((fold, around.collect()))
@@ -596,8 +596,10 @@ impl<'a> Arithmetic<'a> {
         };
         step.bound.push((name.clone(), held.values));
         step.lengths.push((name.clone(), held.length.clone()));
-        if fold.carries_rows().is_some() {
-            step.carried.push((name.clone(), held.keys, held.rows));
+        if let Some(shape) = fold.carries_rows() {
+            let keyed = matches!(shape, Shape::Binary { .. });
+            step.carried
+                .push((name.clone(), held.keys, held.rows, keyed));
         }
         step
     }
@@ -682,16 +684,44 @@ impl<'a> Arithmetic<'a> {
         (record.fields.iter()).fold(1, |most, (_, field)| times(most, self.most(field, range)))
     }
 
-    /// Whether a relation or a set is, or is built from, what a fold carries:
-    /// its integers may be outside the scope (#440).
+    /// Whether a relation or a set is, or is built from, what a fold carries
+    /// or a map gathers: its integers may be outside the scope (#440, #467).
     fn carries(&self, relation: &Expr) -> bool {
         match relation {
             Expr::Name(name) => self.carried.iter().any(|(carried, ..)| carried == name),
             Expr::Fold(fold) => fold.carries_rows().is_some(),
+            Expr::Map(..) => true,
             Expr::At(_, inner) | Expr::Keys(inner) | Expr::Closure(inner) => self.carries(inner),
-            Expr::If(_, left, right)
-            | Expr::Binary(_, left, right)
-            | Expr::Map(_, _, left, right) => self.carries(left) || self.carries(right),
+            Expr::If(_, left, right) | Expr::Binary(_, left, right) => {
+                self.carries(left) || self.carries(right)
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether a relation gives the keys of `relation.set`, whose integers may
+    /// be outside the scope.
+    fn carries_keys(&self, relation: &Expr, values: &Expr) -> bool {
+        self.carries(relation) && self.has_rows(relation) && !self.has_rows(values)
+    }
+
+    /// Whether an expression gives rows from a key to a value, and no set.
+    fn has_rows(&self, expression: &Expr) -> bool {
+        match expression {
+            Expr::Name(name) => match self.carried.iter().rev().find(|(own, ..)| own == name) {
+                Some((.., keyed)) => *keyed,
+                None => (self.model.relation(name))
+                    .is_some_and(|own| matches!(own.shape, Shape::Binary { .. })),
+            },
+            Expr::Fold(fold) => matches!(fold.carries_rows(), Some(Shape::Binary { .. })),
+            Expr::Map(..)
+            | Expr::Closure(_)
+            | Expr::Binary(SetOp::Product | SetOp::Override | SetOp::WithoutKeys, ..) => true,
+            Expr::At(_, inner) => self.has_rows(inner),
+            Expr::Binary(SetOp::Join, left, right) => self.has_rows(left) && self.has_rows(right),
+            Expr::If(_, left, right) | Expr::Binary(_, left, right) => {
+                self.has_rows(left) || self.has_rows(right)
+            }
             _ => false,
         }
     }
@@ -718,7 +748,7 @@ impl<'a> Arithmetic<'a> {
         Ok(match relation {
             Expr::None => (None, None),
             Expr::Name(name) => {
-                if let Some((_, keys, _)) =
+                if let Some((_, keys, ..)) =
                     (self.carried.iter().rev()).find(|(carried, ..)| carried == name)
                 {
                     (*keys, self.bound_range(relation))
@@ -743,16 +773,19 @@ impl<'a> Arithmetic<'a> {
             Expr::Binary(SetOp::Product, keys, values) => {
                 (read(wanted.0, keys)?, read(wanted.1, values)?)
             }
+            Expr::Binary(SetOp::Join, left, right) if self.carries_keys(left, right) => {
+                (None, self.columns(left, (wanted.1, false))?.0)
+            }
             Expr::Binary(SetOp::Join, left, right) => (
                 self.columns(left, (wanted.0, false))?.0,
                 self.columns(right, (false, wanted.1))?.1,
             ),
-            Expr::Map(name, sort, keys, body) => (
-                read(wanted.0, keys)?,
-                self.binder(name, sort, Some(keys))?
-                    .columns(body, (false, wanted.1))?
-                    .1,
-            ),
+            Expr::Map(name, sort, keys, body) => {
+                let inside = self.binder(name, sort, Some(keys))?;
+                let keys = inside.bound.last().and_then(|(_, range)| *range);
+                let (_, values) = inside.columns(body, (false, wanted.1))?;
+                (keys.filter(|_| wanted.0), values)
+            }
             Expr::Closure(edges) => {
                 let (from, to) = self.columns(edges, wanted)?;
                 (hull(from, to), hull(from, to))
@@ -861,7 +894,7 @@ impl<'a> Arithmetic<'a> {
         match expression {
             Expr::None => 0,
             Expr::Name(name)
-                if let Some((.., rows)) =
+                if let Some((_, _, rows, _)) =
                     self.carried.iter().rev().find(|(held, ..)| held == name) =>
             {
                 *rows
@@ -1143,6 +1176,9 @@ impl<'a> Arithmetic<'a> {
                 ((bindings * lo).min(0), (bindings * hi).max(0))
             }
             Expr::Fold(fold) => self.steps(fold)?.1.values.unwrap_or((0, 0)),
+            Expr::Binary(SetOp::Join, keys, relation) if self.carries_keys(keys, relation) => {
+                (self.columns(keys, (true, false))?.0).unwrap_or((0, 0))
+            }
             Expr::Binary(SetOp::Join, _, relation) if self.carries(relation) => {
                 (self.columns(relation, (false, true))?.1).unwrap_or((0, 0))
             }

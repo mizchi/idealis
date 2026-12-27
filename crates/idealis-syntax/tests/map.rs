@@ -91,3 +91,31 @@ fn map_is_still_a_name_where_no_binding_follows() {
 }\n";
     idealis_syntax::parse(source).unwrap();
 }
+
+/// The integers in the rows of a map are computed, and may be outside the
+/// scope (#467).
+#[test]
+fn the_integers_in_the_rows_are_bounded() {
+    let far = 9_223_372_036_854_775_000_i64;
+    for property in [
+        format!("sum(v: 1.map(k: {{1}} | k + {far}) | v) > 0"),
+        format!("all k: keys(map(k: {{{far}}} | W1)) | k + 1 > 0"),
+        format!("all k: map(k: {{{far}}} | W1).{{W1}} | k + 1 > 0"),
+        "all v: {1}.map(k: {1} | k + 100) | v + 1 > 0".to_owned(),
+    ] {
+        let parsed = idealis_syntax::parse(&model(&property));
+        assert!(parsed.is_ok(), "{property}: {:?}", parsed.err());
+    }
+    for property in [
+        format!("all v: {{1}}.map(k: {{1, 2}} | k + {far}) | v + 1000 > 0"),
+        format!("all k: keys(map(k: {{{far}}} | W1)) | k + 1000 > 0"),
+        format!("all k: map(k: {{{far}}} | W1).{{W1}} | k + 1000 > 0"),
+        format!("all k: keys(map(k: {{1}} | W1) ++ map(k: {{{far}}} | W2)) | k + 1000 > 0"),
+    ] {
+        let message = error(&property);
+        assert!(
+            message.contains("may exceed the supported integer range"),
+            "{property}: {message}"
+        );
+    }
+}
