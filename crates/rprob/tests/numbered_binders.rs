@@ -150,30 +150,113 @@ model School {
     assert_eq!(outcome(&answers, "Best"), Outcome::Reachable { depth: 1 });
 }
 
-/// Nothing lists the values of a sort whose values are numbered, and the rows
-/// of a `map` need a key that has an atom.
-#[test]
-fn a_whole_sort_and_a_map_are_refused() {
-    for claim in [
-        "some g: Grade | g.oral = A and grade = g",
-        "#select(g: Grade | g.oral = A) = 25",
-        "some map(g: grade | g.oral)",
-    ] {
-        let model = parse(&format!(
-            "enum Level = A | B | C | D | F
-data Grade = {{ oral: Level, written: Level, term: Level }}
-model School {{
+const SCHOOL: &str = "enum Level = A | B | C | D | F
+data Grade = { oral: Level, written: Level, term: Level }
+model School {
+  scope Int = 0..200
   var grade: lone Grade
-  init {{ grade = none }}
+  var last: lone Grade
+  init { grade = none, last = none }";
+
+/// Every value of a sort, without a domain (#466).
+#[test]
+fn a_whole_sort_is_bound() {
+    let claims = invariants(&[
+        "all g: Grade | grade = g implies g.oral != C",
+        "some g: Grade | g.oral = C and grade = g",
+        "all g: Grade | g != grade",
+        "#select(g: Grade | g.oral = A) = 25",
+        "#select(g: Grade | g.oral = A and g not in grade + last) = 24",
+        "#Grade = 125",
+        "#(Grade - grade - last) > 123",
+        "sum(g: Grade | 1) = 125",
+        "sum(g: Grade | #(g & grade)) = 0",
+        "grade in Grade",
+        "Grade = grade",
+        "Grade - {Grade { oral: A, written: A, term: A }} != Grade",
+        "select(g: Grade | g in grade + last) = grade + last",
+        "all g: Grade - grade | g != last",
+        "some g: Grade & grade | g.written = B",
+        "all g: if { some grade } then grade else Grade | g.term = A",
+        "all g: Grade | some h: grade | g.oral = h.oral or g.oral != h.written",
+        "all g: grade | some h: Grade | h.oral = g.written and h.written = g.oral",
+        "some x: Level | all g: Grade | g.oral = x implies g != grade",
+        "all g: select(h: Grade | h.oral = A) | g != grade",
+    ]);
+    let answers = agreed(&format!(
+        "{SCHOOL}
+  behavior mark(x: Level, y: Level) {{
+    guard {{ some g: Grade | g.oral = x and g.written = y and g != grade }}
+    update {{ grade = Grade {{ oral: x, written: y, term: A }}, last = grade }}
+  }}
+  behavior swap() {{
+    update {{ grade = select(g: Grade | some h: grade | g.oral = h.written and g.written = h.oral and g.term = h.term) }}
+  }}
+  behavior every() {{ guard {{ last.oral = F }} update {{ grade = select(g: Grade | g.oral = F) }} }}
+  transition Swapped on swap {{ all g: Grade | after(grade) = g implies some g }}
+  {claims}
+}}"
+    ));
+    assert_eq!(outcome(&answers, "Claim3"), Outcome::Holds);
+    assert_eq!(outcome(&answers, "Claim5"), Outcome::Holds);
+    assert_eq!(outcome(&answers, "Claim7"), Outcome::Holds);
+}
+
+/// Records with an integer of a range sort.
+#[test]
+fn a_whole_sort_with_a_range_is_bound() {
+    let claims = invariants(&[
+        "all p: Place | place = p implies p.x < 3",
+        "#select(p: Place | p.x > 38) = 2",
+        "sum(p: Place | p.x) = 1640",
+        "some p: Place | p.x = place.x + 1 and p.side != place.side",
+        "all p: Place | p.x + 1 > 0",
+        "#Place = 82",
+    ]);
+    agreed(&format!(
+        "enum Side = Left | Right
+entity Column = 0..40
+data Place = {{ x: Column, side: Side }}
+model Board {{
+  scope Int = 0..2000
+  var place: one Place
+  init {{ place = Place {{ x: 0, side: Left }} }}
+  behavior step(to: Column) {{ guard {{ to = place.x + 1 }} update {{ place = Place {{ x: to, side: Right }} }} }}
+  behavior back() {{ update {{ place = select(p: Place | p.x = 0 and p.side = Left) }} }}
+  {claims}
+}}"
+    ));
+}
+
+/// Binders inside each other count as much as unrolled ones do.
+#[test]
+fn a_whole_sort_inside_others_keeps_to_the_limit() {
+    let model = parse(&format!(
+        "{SCHOOL}
   behavior mark(x: Level) {{ update {{ grade = Grade {{ oral: x, written: A, term: A }} }} }}
-  reachable Asked {{ {claim} }}
+  invariant Three {{ all a: Grade | all b: Grade | some c: Grade | a.oral = c.oral and b.oral = c.written }}
+}}"
+    ));
+    let refusal = rprob::analyze_safety(&model, STATES).err();
+    let refusal = refusal.expect("a refusal").to_string();
+    assert!(refusal.contains("the lowering limit"), "{refusal}");
+}
+
+/// The rows of a `map` need a key that has an atom.
+#[test]
+fn a_map_is_refused() {
+    for domain in ["grade", "Grade"] {
+        let model = parse(&format!(
+            "{SCHOOL}
+  behavior mark(x: Level) {{ update {{ grade = Grade {{ oral: x, written: A, term: A }} }} }}
+  reachable Asked {{ some map(g: {domain} | g.oral) }}
 }}"
         ));
         let refusal = rprob::analyze_safety(&model, STATES).err();
         let refusal = refusal.expect("a refusal").to_string();
         assert!(
             refusal.contains("the values of Grade are too many for an atom each"),
-            "{claim}: {refusal}"
+            "{domain}: {refusal}"
         );
     }
 }

@@ -734,9 +734,10 @@ impl<'m> Compiler<'m> {
                     Box::new(Number::Literal(values.end - 1)),
                 )
             }
-            Expr::Select(name, sort, Some(domain), condition)
-                if self.is_visited(name, sort, domain) =>
+            Expr::Select(name, sort, domain, condition)
+                if self.is_visited(name, sort, domain.as_deref()) =>
             {
+                let domain = domain.as_deref();
                 let chosen = self.selected((name, sort), domain, condition, bound, after)?;
                 Set::Values(Box::new(chosen), numbers.unwrap_or(own))
             }

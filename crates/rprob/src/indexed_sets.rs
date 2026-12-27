@@ -4,12 +4,14 @@ use crate::{
     indexed_rows, sequences,
 };
 use idealis_syntax::{Compare, SetOp};
-use std::sync::Arc;
+use std::{ops::RangeInclusive, sync::Arc};
 
 pub(crate) enum Expression {
     Singleton(Term),
     Elements(sequences::Encoding, Box<sequences::Expression>),
     Rows(Arc<indexed_rows::Layout>, Term, Term),
+    /// Every value of the sort, by how many it has (#466).
+    Every(u64),
     Set(Operation, Box<Self>, Box<Self>),
     If(Box<Predicate>, Box<Self>, Box<Self>),
 }
@@ -37,8 +39,17 @@ impl Expression {
             Self::Singleton(value) => value.reads_state(),
             Self::Elements(_, seq) => seq.reads_state(),
             Self::Rows(_, rows, keys) => rows.reads_state() || keys.reads_state(),
+            Self::Every(_) => false,
             Self::Set(_, left, right) => left.reads_state() || right.reads_state(),
             Self::If(test, yes, no) => test.reads_state() || yes.reads_state() || no.reads_state(),
+        }
+    }
+
+    /// The codes of a whole sort.
+    pub(crate) fn every(&self) -> Option<RangeInclusive<u64>> {
+        match self {
+            Self::Every(count) => Some(1..=*count),
+            _ => None,
         }
     }
 
@@ -66,6 +77,7 @@ impl Expression {
                 values.dedup();
                 values
             }
+            Self::Every(count) => (1..=*count).collect(),
             Self::Set(op, left, right) => {
                 let mut left = left.evaluate(env);
                 let right = right.evaluate(env);

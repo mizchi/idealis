@@ -716,7 +716,7 @@ impl Number {
             Self::Sum(parts) => {
                 let (values, number) = parts.as_ref();
                 let each = |value| env.with(value, |inside| number.evaluate(inside));
-                values.evaluate(env).into_iter().map(each).sum()
+                values.each(env).map(each).sum()
             }
             Self::Extreme(extremum, operand, integers) => {
                 let value = operand.evaluate(env, *integers);
@@ -980,7 +980,7 @@ impl Predicate {
             Self::Any(parts) => parts.iter().any(|part| part.evaluate(env)),
             Self::Visited(kind, parts) => {
                 let (values, test) = parts.as_ref();
-                let mut values = values.evaluate(env).into_iter();
+                let mut values = values.each(env);
                 let mut holds = |value| env.with(value, |inside| test.evaluate(inside));
                 match kind {
                     Quantifier::All => values.all(holds),
@@ -1889,6 +1889,7 @@ impl<'m> Compiler<'m> {
             return None;
         }
         match expr {
+            Expr::Name(_) => self.whole_sort(expr, bound),
             Expr::Elements(seq) => self.indexed_element_sort(seq, bound),
             Expr::Binary(SetOp::Join, keys, rows)
                 if self.is_relation(rows, bound)
@@ -1951,6 +1952,7 @@ impl<'m> Compiler<'m> {
                 self.indexed_set(sort, yes, bound, after)?,
                 self.indexed_set(sort, no, bound, after)?,
             ),
+            _ if self.whole_sort(expr, bound) == Some(sort) => self.every_value(sort)?,
             _ => Set::Singleton(self.indexed_term(sort, expr, bound, after, false)?),
         }))
     }
@@ -3330,8 +3332,8 @@ impl<'m> Compiler<'m> {
                 self.computed_integers(left) || self.computed_integers(right)
             }
             Expr::Elements(seq) | Expr::Index(seq, _) => self.computed_items(seq),
-            Expr::Select(name, sort, Some(domain), _) => {
-                self.model.is_integer_sort(sort) && self.is_visited(name, sort, domain)
+            Expr::Select(name, sort, domain, _) => {
+                self.model.is_integer_sort(sort) && self.is_visited(name, sort, domain.as_deref())
             }
             Expr::Field(receiver, _) | Expr::Payload(receiver, _) => {
                 self.computed_value(receiver)
@@ -3399,8 +3401,8 @@ impl<'m> Compiler<'m> {
             Expr::Elements(seq) | Expr::Index(seq, _) => {
                 self.computed_value(seq) && !self.computed_items(seq) && !self.holds_atoms(seq)
             }
-            Expr::Select(name, sort, Some(domain), _) => {
-                !self.model.is_integer_sort(sort) && self.is_visited(name, sort, domain)
+            Expr::Select(name, sort, domain, _) => {
+                !self.model.is_integer_sort(sort) && self.is_visited(name, sort, domain.as_deref())
             }
             Expr::Field(receiver, _) | Expr::Payload(receiver, _) => {
                 self.computed_value(receiver)
@@ -3527,7 +3529,8 @@ impl<'m> Compiler<'m> {
                     Expr::Field(receiver, _) | Expr::Payload(receiver, _) => {
                         self.value_part(expr, receiver, bound, after)?
                     }
-                    Expr::Select(name, sort, Some(domain), condition) => {
+                    Expr::Select(name, sort, domain, condition) => {
+                        let domain = domain.as_deref();
                         self.selected((name, sort), domain, condition, bound, after)?
                     }
                     _ => Set::Built(match self.indexed_sort(expr, bound) {
@@ -3708,9 +3711,9 @@ impl<'m> Compiler<'m> {
                 Box::new(self.scalar(yes, bound, after)?),
                 Box::new(self.scalar(no, bound, after)?),
             ),
-            Expr::Sum(name, sort, domain, body) if self.is_visited(name, sort, domain) => {
-                let values = self.visited(sort, domain, bound, after)?;
-                let number = self.visiting((name, sort), domain, bound, |bound| {
+            Expr::Sum(name, sort, domain, body) if self.is_visited(name, sort, Some(domain)) => {
+                let values = self.visited(sort, Some(domain), bound, after)?;
+                let number = self.visiting((name, sort), Some(domain), bound, |bound| {
                     self.scalar(body, bound, after)
                 })?;
                 Number::Sum(Box::new((values, number)))
@@ -3825,7 +3828,8 @@ impl<'m> Compiler<'m> {
                     let part = self.value_part(expr, receiver, bound, after)?;
                     IntegerOperand::Values(Box::new(part), own)
                 }
-                Expr::Select(name, sort, Some(domain), condition) => {
+                Expr::Select(name, sort, domain, condition) => {
+                    let domain = domain.as_deref();
                     let chosen = self.selected((name, sort), domain, condition, bound, after)?;
                     IntegerOperand::Values(Box::new(chosen), own)
                 }
@@ -4080,9 +4084,10 @@ impl<'m> Compiler<'m> {
                 Box::new(self.predicate(left, bound, after)?),
                 Box::new(self.predicate(right, bound, after)?),
             ),
-            Formula::Quantified(kind, name, sort, Some(domain), body)
-                if self.is_visited(name, sort, domain) =>
+            Formula::Quantified(kind, name, sort, domain, body)
+                if self.is_visited(name, sort, domain.as_deref()) =>
             {
+                let domain = domain.as_deref();
                 let values = self.visited(sort, domain, bound, after)?;
                 let test = self.visiting((name, sort), domain, bound, |bound| {
                     self.predicate(body, bound, after)

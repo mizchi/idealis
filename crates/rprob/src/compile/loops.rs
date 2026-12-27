@@ -140,12 +140,14 @@ impl<'m> Compiler<'m> {
     /// since they may have no code to unroll it over, or have no atom each
     /// (#465). A copy of a binder, inside another one that does, visits them as
     /// well.
-    pub(super) fn is_visited(&self, name: &str, sort: &str, domain: &Expr) -> bool {
-        self.is_local(name)
-            || self.computed_value(domain)
-            || self.model.is_integer_sort(sort) && self.computed_integers(domain)
-            || self.may_be_too_long(name, sort, domain)
-            || self.has_no_atoms(sort)
+    pub(super) fn is_visited(&self, name: &str, sort: &str, domain: Option<&Expr>) -> bool {
+        self.has_no_atoms(sort)
+            || domain.is_some_and(|domain| {
+                self.is_local(name)
+                    || self.computed_value(domain)
+                    || self.model.is_integer_sort(sort) && self.computed_integers(domain)
+                    || self.may_be_too_long(name, sort, domain)
+            })
     }
 
     /// Whether the values of a sort are numbered, with no atom each to unroll
@@ -154,11 +156,54 @@ impl<'m> Compiler<'m> {
         self.indexed.contains_key(sort) && !self.model.is_integer_sort(sort)
     }
 
+    /// The sort that an expression names as the set of all its values, where
+    /// they have no atoms.
+    pub(super) fn whole_sort(&self, expr: &Expr, bound: &Bindings) -> Option<&'m str> {
+        let Expr::Name(name) = expr else {
+            return None;
+        };
+        let read =
+            bound.contains_key(name) || self.is_local(name) || self.model.relation(name).is_some();
+        let (sort, _) = self.indexed.get_key_value(name.as_str())?;
+        (!read && self.has_no_atoms(sort)).then_some(*sort)
+    }
+
+    /// Every value of a sort without atoms, one by one (#466).
+    pub(super) fn every_value(&self, sort: &str) -> Result<indexed_sets::Expression, Unsupported> {
+        let count = self.indexed.get(sort).ok_or_else(indexed_expression)?.count;
+        self.spend_nodes(count)?;
+        Ok(indexed_sets::Expression::Every(count as u64))
+    }
+
+    /// How many values of a whole sort a domain may give, and one where it
+    /// reads none: other sets are as small as what a state stores.
+    fn listed(&self, sort: &str, domain: Option<&Expr>, bound: &Bindings) -> usize {
+        let every = |sort: &str| self.indexed.get(sort).map_or(1, |layout| layout.count);
+        let Some(domain) = domain else {
+            return every(sort);
+        };
+        let listed = |domain: &Expr| self.listed(sort, Some(domain), bound);
+        match domain {
+            Expr::At(_, inner) => listed(inner),
+            Expr::If(_, left, right) => listed(left).max(listed(right)),
+            Expr::Binary(op, left, right) => match indexed_sets::Operation::from_op(*op) {
+                Some(indexed_sets::Operation::Union) => listed(left).max(listed(right)),
+                Some(indexed_sets::Operation::Intersection) => listed(left).min(listed(right)),
+                Some(indexed_sets::Operation::Difference) => listed(left),
+                None => 1,
+            },
+            Expr::Select(_, sort, domain, _) if self.has_no_atoms(sort) => {
+                self.listed(sort, domain.as_deref(), bound)
+            }
+            _ => self.whole_sort(domain, bound).map_or(1, every),
+        }
+    }
+
     /// Whether a value of the domain may be, or hold, a sequence longer than
     /// its sort allows, which has no code (#463).
     pub(super) fn may_be_too_long(&self, name: &str, sort: &str, domain: &Expr) -> bool {
         self.lengthens(domain)
-            && (self.inside((name, sort), domain))
+            && (self.inside((name, sort), Some(domain)))
                 .is_none_or(|(held, _)| held.open || self.is_long(held))
     }
 
@@ -193,20 +238,28 @@ impl<'m> Compiler<'m> {
     }
 
     /// What the variable of a binder holds, and what its body reads.
-    fn inside(&self, (name, sort): (&str, &str), domain: &Expr) -> Option<(Held<'m>, Steps)> {
-        let inside = (self.steps.borrow()).binder(self.model, (name, sort), Some(domain))?;
+    fn inside(
+        &self,
+        (name, sort): (&str, &str),
+        domain: Option<&Expr>,
+    ) -> Option<(Held<'m>, Steps)> {
+        let inside = (self.steps.borrow()).binder(self.model, (name, sort), domain)?;
         let held = self.holding(self.declared_sort(sort)?, inside.name(name)?);
         Some((held, inside))
     }
 
-    /// The values of a domain, each of them once.
+    /// The values of a domain, each of them once, or those of the sort.
     pub(super) fn visited(
         &self,
         sort: &str,
-        domain: &Expr,
+        domain: Option<&Expr>,
         bound: &Bindings,
         after: bool,
     ) -> Result<value_sets::Expression, Unsupported> {
+        let Some(domain) = domain else {
+            let every = self.every_value(sort)?;
+            return Ok(value_sets::Expression::Numbered(Box::new(every)));
+        };
         if !self.model.is_integer_sort(sort) {
             return self.value_set(domain, bound, after).map(|values| *values);
         }
@@ -220,7 +273,7 @@ impl<'m> Compiler<'m> {
     pub(super) fn selected(
         &self,
         element: (&str, &str),
-        domain: &Expr,
+        domain: Option<&Expr>,
         condition: &Formula,
         bound: &Bindings,
         after: bool,
@@ -234,11 +287,12 @@ impl<'m> Compiler<'m> {
         ))))
     }
 
-    /// Reads the body of a binder that visits the values of its domain.
+    /// Reads the body of a binder that visits the values of its domain. The
+    /// values of a whole sort count as if it were unrolled over them (#466).
     pub(super) fn visiting<T>(
         &self,
         (name, sort): (&str, &str),
-        domain: &Expr,
+        domain: Option<&Expr>,
         bound: &Bindings,
         read: impl FnOnce(&Bindings) -> Result<T, Unsupported>,
     ) -> Result<T, Unsupported> {
@@ -248,10 +302,14 @@ impl<'m> Compiler<'m> {
             name: name.to_owned(),
             held,
         };
+        let (listed, before) = (self.listed(sort, domain, bound), self.nodes.get());
         // A binder around this one may have the same name.
         let mut bound = bound.clone();
         bound.remove(name);
-        self.computing(vec![value], &inside, || read(&bound))
+        let body = self.computing(vec![value], &inside, || read(&bound))?;
+        let inside = self.nodes.get() - before;
+        self.spend_nodes(inside.saturating_mul(listed.saturating_sub(1)))?;
+        Ok(body)
     }
 
     /// The fold with the values that facts fix in the ends of its range.

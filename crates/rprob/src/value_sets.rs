@@ -113,9 +113,9 @@ impl Expression {
             Self::Integers(set, own) => set.evaluate(env, *own).items(*own).collect(),
             Self::Select(parts) => {
                 let (values, condition) = parts.as_ref();
-                let mut values = values.evaluate(env);
-                values.retain(|value| env.with(value.clone(), |inside| condition.evaluate(inside)));
-                values
+                (values.each(env))
+                    .filter(|value| env.with(value.clone(), |inside| condition.evaluate(inside)))
+                    .collect()
             }
             Self::Set(op, left, right) => {
                 let (mut left, right) = (left.evaluate(env), right.evaluate(env));
@@ -135,6 +135,17 @@ impl Expression {
                 branch.evaluate(env)
             }
         }
+    }
+
+    /// The values one by one. Those of a whole sort are not collected first,
+    /// as a binder inside another one visits them again and again (#466).
+    pub(crate) fn each(&self, env: Environment<'_>) -> impl Iterator<Item = Item> + use<> {
+        let every = match self {
+            Self::Numbered(set) => set.every(),
+            _ => None,
+        };
+        let others = every.is_none().then(|| self.evaluate(env));
+        (every.into_iter().flatten().map(Item::Code)).chain(others.into_iter().flatten())
     }
 
     pub(crate) fn compare(&self, op: Compare, right: &Self, env: Environment<'_>) -> bool {
