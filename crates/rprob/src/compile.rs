@@ -4151,6 +4151,11 @@ impl<'m> Compiler<'m> {
                 "the domain of {name} may hold values outside the scope"
             )));
         }
+        if self.has_no_atoms(sort) {
+            return Err(Unsupported::new(format!(
+                "{name} cannot be unrolled: the values of {sort} are too many for an atom each"
+            )));
+        }
         if domain.is_some_and(|domain| self.may_be_too_long(name, sort, domain)) {
             return Err(Unsupported::new(format!(
                 "the domain of {name} may hold a sequence longer than its sort allows"

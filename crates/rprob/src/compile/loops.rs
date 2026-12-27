@@ -137,13 +137,21 @@ impl<'m> Compiler<'m> {
     }
 
     /// Whether a binder visits the values of its domain one by one (#461),
-    /// since they may have no code to unroll it over. A copy of a binder,
-    /// inside another one that does, visits them as well.
+    /// since they may have no code to unroll it over, or have no atom each
+    /// (#465). A copy of a binder, inside another one that does, visits them as
+    /// well.
     pub(super) fn is_visited(&self, name: &str, sort: &str, domain: &Expr) -> bool {
         self.is_local(name)
             || self.computed_value(domain)
             || self.model.is_integer_sort(sort) && self.computed_integers(domain)
             || self.may_be_too_long(name, sort, domain)
+            || self.has_no_atoms(sort)
+    }
+
+    /// Whether the values of a sort are numbered, with no atom each to unroll
+    /// a binder over. Integers are unrolled over their range.
+    pub(super) fn has_no_atoms(&self, sort: &str) -> bool {
+        self.indexed.contains_key(sort) && !self.model.is_integer_sort(sort)
     }
 
     /// Whether a value of the domain may be, or hold, a sequence longer than
