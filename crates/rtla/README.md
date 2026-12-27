@@ -7,7 +7,7 @@ TLA+とTLC設定を型付きASTへ変換するRustパーサー。`idealis-core`�
 ## Rustから使う
 
 ```sh
-cargo add rtla@0.0.1
+cargo add rtla@0.0.2
 ```
 
 ```rust

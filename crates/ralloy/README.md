@@ -7,7 +7,7 @@ Alloyの関係モデル（静的な構造と、Alloy 6のvarによる状態の�
 ## Rustから使う
 
 ```sh
-cargo add ralloy@0.0.1
+cargo add ralloy@0.0.2
 ```
 
 ```rust

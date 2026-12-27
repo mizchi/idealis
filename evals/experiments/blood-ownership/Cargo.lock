@@ -68,14 +68,14 @@ dependencies = [
 
 [[package]]
 name = "idealis-semantics"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "idealis-syntax",
 ]
 
 [[package]]
 name = "idealis-syntax"
-version = "0.0.1"
+version = "0.0.2"
 
 [[package]]
 name = "itoa"

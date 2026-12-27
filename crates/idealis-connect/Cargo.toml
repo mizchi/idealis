@@ -1,6 +1,6 @@
 [package]
 name = "idealis-connect"
-version = "0.0.1"
+version = "0.0.2"
 edition = "2024"
 description = "Portable property testing, shrinking and differential replay sessions"
 repository = "https://github.com/mizchi/idealis"
@@ -16,8 +16,8 @@ tla = ["dep:idealis-core"]
 roracle = ["dep:roracle"]
 
 [dependencies]
-idealis-core = { version = "=0.0.1", path = "../idealis-core", optional = true }
-roracle = { version = "=0.0.1", path = "../roracle", optional = true }
+idealis-core = { version = "=0.0.2", path = "../idealis-core", optional = true }
+roracle = { version = "=0.0.2", path = "../roracle", optional = true }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 

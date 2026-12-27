@@ -1,6 +1,6 @@
 # 配布と公開
 
-バージョンは npm / Cargo とも `0.0.1`。registry への公開はまだ行っていない。
+バージョンは npm / Cargo とも `0.0.2`。crates.io には6 crate の `0.0.1` がある（commit `0d2fca126`）。npm には未公開で、`v0.0.1` タグもまだない。
 
 ```sh
 just package
@@ -35,6 +35,16 @@ npm trust list @mizchi/idealis
 ```
 
 `npm trust` は npm 11.15+ と2FAが必要。GitHub の `release` environment は `v*` タグからのデプロイを許可し、タグは ruleset で保護する。初回の registry 公開を済ませたあとの `v0.0.1` タグは、検証と GitHub Release の作成を実行する。 [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)
+
+## v0.0.2 のタグを push する前に
+
+[release.yml](../.github/workflows/release.yml) は crates.io、npm、GitHub Release の順に公開する。次が済んでいないと、一部だけ公開した状態で止まる。
+
+- 6 crate の Trusted Publisher を crates.io に登録する
+- `0d2fca126` から作った `0.0.1` を npm へ手動で公開し、Trusted Publisher を登録する。パッケージがないと OIDC では公開できない
+- GitHub に `release` environment を作り、`v*` タグからのデプロイだけを許可する
+
+CHANGELOG は `v0.0.1` を境に分かれる。タグがない間は、一時的な clone で `0d2fca126` に `v0.0.1` を付けて生成する。
 
 ## 次回以降
 

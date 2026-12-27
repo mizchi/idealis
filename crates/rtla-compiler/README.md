@@ -5,7 +5,7 @@
 rtlaの型付きModule/Configを、rtlcのSafetyProgramへ変換するRust frontend。parserとcheckerを別crateに保ち、両者の公開契約をつなぐ。Nodeやsolverには依存しない。
 
 ```sh
-cargo add rtla-compiler@0.0.1
+cargo add rtla-compiler@0.0.2
 ```
 
 既存語彙のcustom記号operatorは通常の定義として解決する。`left %% right == ~left`、`-. value == ~value`、`value ^+ == ~value`とnonfix呼出しをIR v1/v2で扱う。builtinやimport済み記号のbinding衝突は、未使用定義・LET/formal宣言を含めて拒否する。[固定した構文・TLC比較](../../evals/iterations/0069-symbolic-operators.md)を参照。高階operatorは静的な名前またはLAMBDAを特殊化し、operatorをstateへ格納する一般の値とは区別する。

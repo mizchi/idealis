@@ -1,6 +1,6 @@
 [package]
 name = "roracle"
-version = "0.0.1"
+version = "0.0.2"
 edition = "2024"
 description = "Differential testing and recorded oracle replay for Rust"
 repository = "https://github.com/mizchi/idealis"

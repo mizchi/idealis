@@ -105,7 +105,7 @@ dependencies = [
 
 [[package]]
 name = "idealis-core"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "mimalloc",
  "rquint",
@@ -117,7 +117,7 @@ dependencies = [
 
 [[package]]
 name = "idealis-model"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "idealis-semantics",
  "idealis-syntax",
@@ -125,14 +125,14 @@ dependencies = [
 
 [[package]]
 name = "idealis-semantics"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "idealis-syntax",
 ]
 
 [[package]]
 name = "idealis-spec"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "idealis-core",
  "idealis-model",
@@ -148,7 +148,7 @@ dependencies = [
 
 [[package]]
 name = "idealis-syntax"
-version = "0.0.1"
+version = "0.0.2"
 
 [[package]]
 name = "itoa"
@@ -206,7 +206,7 @@ dependencies = [
 
 [[package]]
 name = "ralloy"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -234,7 +234,7 @@ dependencies = [
 
 [[package]]
 name = "roracle"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -242,7 +242,7 @@ dependencies = [
 
 [[package]]
 name = "rprob"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "idealis-semantics",
  "idealis-syntax",
@@ -250,14 +250,14 @@ dependencies = [
 
 [[package]]
 name = "rquint"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "rtla"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -265,7 +265,7 @@ dependencies = [
 
 [[package]]
 name = "rtla-compiler"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "rtla",
  "rtlc",
@@ -274,7 +274,7 @@ dependencies = [
 
 [[package]]
 name = "rtlc"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "rayon",
  "serde",

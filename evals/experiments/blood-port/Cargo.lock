@@ -137,7 +137,7 @@ dependencies = [
 
 [[package]]
 name = "rtla"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -145,7 +145,7 @@ dependencies = [
 
 [[package]]
 name = "rusmt"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "num-bigint",
  "num-traits",

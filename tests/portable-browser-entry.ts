@@ -208,7 +208,7 @@ export const run = async (assetBase = ""): Promise<Record<string, unknown>> => {
     maxWork: 100,
   });
   const backendResult = await runBackend(
-    createRtlcBackend(core, { version: "0.0.1" }),
+    createRtlcBackend(core, { version: "0.0.2" }),
     {
       format: "modelt.backend-request",
       version: 1,

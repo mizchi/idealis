@@ -105,7 +105,7 @@ dependencies = [
 
 [[package]]
 name = "idealis-core"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "mimalloc",
  "rquint",
@@ -191,14 +191,14 @@ dependencies = [
 
 [[package]]
 name = "rquint"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "rtla"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -206,7 +206,7 @@ dependencies = [
 
 [[package]]
 name = "rtla-compiler"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "rtla",
  "rtlc",
@@ -215,7 +215,7 @@ dependencies = [
 
 [[package]]
 name = "rtlc"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "rayon",
  "serde",

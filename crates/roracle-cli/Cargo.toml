@@ -1,6 +1,6 @@
 [package]
 name = "roracle-cli"
-version = "0.0.1"
+version = "0.0.2"
 edition = "2024"
 description = "Run external implementations against a roracle reference and render its reports"
 repository = "https://github.com/mizchi/idealis"
@@ -10,6 +10,6 @@ readme = "README.md"
 include = ["src/**", "tests/**", "examples/**", "Cargo.toml", "Cargo.lock", "README.md", "SUPPORT.md", "LICENSE"]
 
 [dependencies]
-roracle = { version = "=0.0.1", path = "../roracle" }
+roracle = { version = "=0.0.2", path = "../roracle" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

@@ -9,7 +9,7 @@
 ## Rustから使う
 
 ```sh
-cargo add rusmt@0.0.1
+cargo add rusmt@0.0.2
 ```
 
 ```rust

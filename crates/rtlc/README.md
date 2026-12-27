@@ -29,7 +29,7 @@ model valueのwire表現は`{"type":"model-value","value":"p_1"}`。文字列の
 JSON IRを読む例では`serde_json`も使う。
 
 ```sh
-cargo add rtlc@0.0.1
+cargo add rtlc@0.0.2
 cargo add serde_json
 ```
 

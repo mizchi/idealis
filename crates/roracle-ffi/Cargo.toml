@@ -1,6 +1,6 @@
 [package]
 name = "roracle-ffi"
-version = "0.0.1"
+version = "0.0.2"
 edition = "2024"
 description = "A C ABI to check and time native implementations with roracle"
 repository = "https://github.com/mizchi/idealis"
@@ -10,4 +10,4 @@ readme = "README.md"
 include = ["src/**", "include/**", "tests/**", "Cargo.toml", "Cargo.lock", "README.md", "SUPPORT.md", "LICENSE"]
 
 [dependencies]
-roracle = { version = "=0.0.1", path = "../roracle" }
+roracle = { version = "=0.0.2", path = "../roracle" }

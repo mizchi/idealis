@@ -8,7 +8,7 @@ The toolkit is preparing its first alpha. APIs, supported language fragments, an
 
 ## Installation
 
-To try the Rust examples before the registry release, clone the repository and use the current stable Rust toolchain. See the [contribution guide](CONTRIBUTING.md) for the full toolchain and [release guide](docs/releasing.md) for package verification.
+To try the Rust examples, clone the repository and use the current stable Rust toolchain. See the [contribution guide](CONTRIBUTING.md) for the full toolchain and [release guide](docs/releasing.md) for package verification.
 
 ```sh
 git clone https://github.com/mizchi/idealis.git
