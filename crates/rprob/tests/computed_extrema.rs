@@ -234,3 +234,42 @@ fn a_refusal_tells_of_the_expression_rather_than_of_atoms() {
     let error = refusal("choose(c: bag) > 0").unwrap();
     assert!(error.starts_with("Claim: choose from a set"), "{error}");
 }
+
+/// A set is computed once, however many integers the scope has and however
+/// deep the sets of its ends are (#503).
+#[test]
+fn an_extremum_of_nested_sets_computes_each_of_them_once() {
+    let lift = |claims: &str| {
+        format!(
+            "model Lift {{
+  scope Int = 0..20
+  var at: one Int
+  var seen: set Int
+  init {{ at = 0, seen = {{0}} }}
+  behavior up() {{
+    guard {{ at < 20 }}
+    update {{ at = at + 1, seen = union(seen, {{at}}) }}
+  }}
+  {claims}
+}}"
+        )
+    };
+    let steps: [fn(&str) -> String; 4] = [
+        |inner| format!("max(union(0..{inner}, {{at}}))"),
+        |inner| format!("min(union({inner}..20, {{at}}))"),
+        |inner| format!("max(union(seen, {{{inner}}}))"),
+        |inner| format!("max(union({inner}..{inner}, {{at}}))"),
+    ];
+    for step in steps {
+        for depth in [1, 5] {
+            let value = (0..depth).fold("at".to_owned(), |inner, _| step(&inner));
+            let claims = [
+                format!("{value} = at"),
+                format!("{value} in seen"),
+                format!("0..{value} = union(0..at, {{at}})"),
+            ];
+            let claims = claims.each_ref().map(String::as_str);
+            agreed(&lift(&invariants(&claims)));
+        }
+    }
+}

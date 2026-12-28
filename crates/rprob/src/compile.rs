@@ -32,17 +32,14 @@ pub(crate) const CROWDED_ATOMS: &str = "more than 64 atoms in the universe";
 pub(crate) const CROWDED_PAIRS: &str =
     "binary expressions require more than 64 distinct ordered pairs";
 const MAX_ACTION_PARAMETERS: usize = 128;
-/// Variables of the selections that lower ranges and `max` / `min` (#267).
-const RANGE_ELEMENT: &str = "range element";
+/// The variable that compares a set with a range (#267).
 const RANGE_MEMBER: &str = "range member";
 const RANGE_OUTSIDE: &str = "a range may hold integers outside the integer scope";
-const EXTREMUM_ELEMENT: &str = "extremum element";
 /// The atom a `choose` tests for membership (#320); no model can name it.
 const CHOSEN_ELEMENT: &str = "chosen element";
 /// rprob has no evaluation error, so it lowers `choose` only where an
 /// empty set cannot occur (#320).
 const CHOOSE_MAY_BE_EMPTY: &str = "choose from a set not shown nonempty: an empty set is an evaluation error, which rprob cannot report";
-const EXTREMUM_OTHER: &str = "extremum other";
 
 fn indexed_expression() -> Unsupported {
     Unsupported::new("indexed values require scalar slots and supported scalar expressions")
@@ -2584,8 +2581,13 @@ impl<'m> Compiler<'m> {
                 Ok(rows)
             }
             Expr::Range(low, high) => {
-                let select = self.range_selection(low, high, bound)?;
-                self.lower_term(&select, bound, after)
+                if !self.range_within(low, high, bound) {
+                    return Err(Unsupported::new(RANGE_OUTSIDE));
+                }
+                self.atoms_of(IntegerOperand::Range(
+                    Box::new(self.scalar(low, bound, after)?),
+                    Box::new(self.scalar(high, bound, after)?),
+                ))
             }
             // The least integer is `min`; the least atom is the first of
             // the sort in the set, with no earlier atom in it (#320).
@@ -2637,8 +2639,8 @@ impl<'m> Compiler<'m> {
                         "the set of max or min may hold integers outside the integer scope",
                     ));
                 }
-                let select = Self::extremum_selection(*extremum, set);
-                self.lower_term(&select, bound, after)
+                let set = self.integer_operand(set, bound, after)?;
+                self.atoms_of(IntegerOperand::Extreme(*extremum, set))
             }
             Expr::At(phase, child) => self.lower_term(child, bound, *phase == Phase::After),
             Expr::Sequence(..)
@@ -4498,32 +4500,13 @@ impl<'m> Compiler<'m> {
         }
     }
 
-    /// `low..high` as the selection of the scope's integers between its
-    /// ends (#267). Integers outside the scope have no bit, so a range
-    /// that may reach past the scope is refused rather than truncated.
-    /// Bound variables hold integers of the scope here, since binder
-    /// domains that may leave it are refused (`enumerable_domain`).
-    fn range_selection(
-        &self,
-        low: &Expr,
-        high: &Expr,
-        bound: &Bindings,
-    ) -> Result<Expr, Unsupported> {
-        if !self.range_within(low, high, bound) {
-            return Err(Unsupported::new(RANGE_OUTSIDE));
-        }
-        // The synthetic name cannot be written in a model, so the ends
-        // never read it.
-        let element = || Int::Value(Expr::Name(RANGE_ELEMENT.to_owned()));
-        Ok(Expr::Select(
-            RANGE_ELEMENT.to_owned(),
-            idealis_syntax::INT.to_owned(),
-            None,
-            Box::new(Formula::And(vec![
-                Formula::Ints(IntCompare::LessEqual, Int::Value(low.clone()), element()),
-                Formula::Ints(IntCompare::LessEqual, element(), Int::Value(high.clone())),
-            ])),
-        ))
+    /// The atoms of integers of the scope. The set is computed once, where a
+    /// selection would read it again for each integer (#503).
+    fn atoms_of(&self, set: IntegerOperand) -> Result<(Width, Term, u64), Unsupported> {
+        let own = self.integers.ok_or_else(indexed_expression)?;
+        let support = self.integer_atoms()?.iter().fold(0, |mask, bit| mask | bit);
+        let set = Term::KeyIntegers(Box::new(set), own, false);
+        Ok((Width::Unary, set, support))
     }
 
     /// The elements of a set literal (a chain of unions) when each is one
@@ -4590,43 +4573,6 @@ impl<'m> Compiler<'m> {
                 )
             })
             .expect("a set literal has an element")
-    }
-
-    /// `max(S)` as `{v in Int : v in S and all w: Int | w in S implies
-    /// w <= v}`, and `min(S)` with the order reversed (#267). The scope
-    /// holds every element of a set stored as bits.
-    fn extremum_selection(extremum: Extremum, set: &Expr) -> Expr {
-        let name = |name: &str| Expr::Name(name.to_owned());
-        let (smaller, larger) = match extremum {
-            Extremum::Max => (EXTREMUM_OTHER, EXTREMUM_ELEMENT),
-            Extremum::Min => (EXTREMUM_ELEMENT, EXTREMUM_OTHER),
-        };
-        Expr::Select(
-            EXTREMUM_ELEMENT.to_owned(),
-            idealis_syntax::INT.to_owned(),
-            None,
-            Box::new(Formula::And(vec![
-                Formula::Compare(Compare::In, name(EXTREMUM_ELEMENT), set.clone()),
-                Formula::Quantified(
-                    Quantifier::All,
-                    EXTREMUM_OTHER.to_owned(),
-                    idealis_syntax::INT.to_owned(),
-                    None,
-                    Box::new(Formula::Implies(
-                        Box::new(Formula::Compare(
-                            Compare::In,
-                            name(EXTREMUM_OTHER),
-                            set.clone(),
-                        )),
-                        Box::new(Formula::Ints(
-                            IntCompare::LessEqual,
-                            Int::Value(name(smaller)),
-                            Int::Value(name(larger)),
-                        )),
-                    )),
-                ),
-            ])),
-        )
     }
 
     /// Whether the bound variable is in the set expression bounding it

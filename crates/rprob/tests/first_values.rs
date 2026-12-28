@@ -1,7 +1,7 @@
 //! First values that `init` or a fact gives by an expression (#500), next to
 //! the reference evaluator's answers.
 mod support;
-use idealis_model::reference::Outcome;
+use idealis_model::{Limit, reference::Outcome};
 use support::{agreed, invariants, parse};
 
 /// The storages of a model: a bit for each integer, for which the pairs of a
@@ -65,6 +65,25 @@ fn an_extremum_in_a_first_value_is_computed() {
         assert!(answers.iter().all(|own| *own == answers[0]), "{rows}");
         let declarations = support::outcome(&answers[0], idealis_model::DECLARATIONS);
         assert_eq!(declarations, Outcome::Holds, "{rows}");
+    }
+}
+
+/// The set of `min` is computed once, and not for each integer of the scope,
+/// which would exceed the lowering limit in the widest one (#503).
+#[test]
+fn a_first_value_is_the_extremum_of_a_range() {
+    for size in [
+        "min({3} + (5..5))",
+        "max({3} + (0..2))",
+        "min({3} + (max({4} + (0..2))..5))",
+    ] {
+        let ask = |(scope, more): (&str, bool)| {
+            agreed(&walk(scope, more, "{}").replace("size = 1", &format!("size = {size}")))
+        };
+        let answers = STORAGES.map(ask);
+        assert!(answers.iter().all(|own| *own == answers[0]), "{size}");
+        let declarations = support::outcome(&answers[0], idealis_model::DECLARATIONS);
+        assert_eq!(declarations, Outcome::Holds, "{size}");
     }
 }
 
@@ -140,18 +159,24 @@ fn an_extremum_in_a_configured_value_is_computed() {
 /// may allow it where that is so.
 #[test]
 fn a_first_value_that_is_not_read_is_refused() {
-    let refusal = |scope, more, size: &str| {
+    let refusal = |scope, more, size: &str, lowering: Option<usize>| {
         let source = walk(scope, more, "{}").replace("size = 1", &format!("size = {size}"));
-        rprob::analyze_safety(&parse(&source), support::STATES)
+        let mut model = parse(&source);
+        if let Some(most) = lowering {
+            model.limits.set(Limit::Lowering, most).unwrap();
+        }
+        rprob::analyze_safety(&model, support::STATES)
             .map(|_| ())
             .unwrap_err()
             .to_string()
     };
     assert_eq!(
-        refusal("0..20", false, "max(union({at - 3}, Tile))"),
+        refusal("0..20", false, "max(union({at - 3}, Tile))", None),
         "size: expected a scalar integer expression"
     );
-    let limited = refusal("0..63", true, "min({3} + (5..5))");
+    let parts: Vec<_> = (3..46).map(|part| format!("({part}..{part})")).collect();
+    let long = format!("min({{3}} + {})", parts.join(" + "));
+    let limited = refusal("0..63", true, &long, Some(200));
     let expected = "size: parameter and quantifier expansion exceeds the lowering limit";
     assert!(limited.starts_with(expected), "{limited}");
 }

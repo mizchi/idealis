@@ -410,6 +410,58 @@ struct Folds {
 /// The first const that divides without a positive value, with its value.
 type BadDivisor = RefCell<Option<(String, Option<i64>)>>;
 
+/// At most how many rows a relation has, and how many keys and values are in
+/// them. The rows of a set are its values, and it has no keys.
+#[derive(Clone, Copy)]
+struct Extent {
+    rows: i128,
+    keys: Option<i128>,
+    values: i128,
+}
+
+impl Extent {
+    fn set(values: i128) -> Self {
+        Self {
+            rows: values,
+            keys: None,
+            values,
+        }
+    }
+
+    fn rows(rows: i128, keys: i128, values: i128) -> Self {
+        let rows = rows.min(times(keys, values));
+        Self {
+            rows,
+            keys: Some(keys.min(rows)),
+            values: values.min(rows),
+        }
+    }
+
+    /// Two sets or two relations as one.
+    fn with(self, other: Self, both: fn(i128, i128) -> i128) -> Self {
+        let values = both(self.values, other.values);
+        let rows = both(self.rows, other.rows);
+        match (self.keys, other.keys) {
+            (None, None) => Self::set(values),
+            // `none` has no columns.
+            (keys, others) => {
+                Self::rows(rows, both(keys.unwrap_or(0), others.unwrap_or(0)), values)
+            }
+        }
+    }
+
+    /// The rows of one that end where those of the other start.
+    fn join(self, other: Self) -> Self {
+        let rows = times(self.rows, other.rows);
+        match (self.keys, other.keys) {
+            (Some(keys), Some(_)) => Self::rows(rows, keys, other.values),
+            (Some(keys), None) => Self::set(rows.min(keys)),
+            (None, Some(_)) => Self::set(rows.min(other.values)),
+            (None, None) => Self::set(rows),
+        }
+    }
+}
+
 #[derive(Clone)]
 struct Arithmetic<'a> {
     model: &'a Model,
@@ -423,9 +475,9 @@ struct Arithmetic<'a> {
     /// Only a fold's accumulator outgrows a stored sequence (#386).
     lengths: Vec<(String, Long)>,
     /// The relations and sets that the folds around the expression carry
-    /// (#440), with the integers in their keys, the most rows of each, and
-    /// whether the rows have keys. The integers in their values are in `bound`.
-    carried: Vec<(String, Option<Range>, i128, bool)>,
+    /// (#440), with the integers in their keys, and the most rows of each. The
+    /// integers in their values are in `bound`.
+    carried: Vec<(String, Option<Range>, Extent)>,
     /// Where `validate_divisors` collects its finding; the other walks run
     /// before a config pins the consts and do not look.
     divisors: Option<&'a BadDivisor>,
@@ -628,7 +680,7 @@ impl<'a> Arithmetic<'a> {
                     .map(|(_, length)| length.clone()),
                 (self.carried.iter().rev())
                     .find(|(bound, ..)| bound == name)
-                    .map(|(_, keys, rows, _)| (*keys, *rows)),
+                    .map(|(_, keys, extent)| (*keys, extent.rows)),
             )
         });
         Some((fold, around.collect()))
@@ -698,10 +750,9 @@ impl<'a> Arithmetic<'a> {
         let mut step = self.clone();
         step.bound.push((name.clone(), held.values));
         step.lengths.push((name.clone(), held.length.clone()));
-        if let Some(shape) = fold.carries_rows() {
-            let keyed = matches!(shape, Shape::Binary { .. });
-            step.carried
-                .push((name.clone(), held.keys, held.rows, keyed));
+        if fold.carries_rows().is_some() {
+            let extent = self.accumulated(fold, held);
+            step.carried.push((name.clone(), held.keys, extent));
         }
         step
     }
@@ -844,7 +895,7 @@ impl<'a> Arithmetic<'a> {
     fn has_rows(&self, expression: &Expr) -> bool {
         match expression {
             Expr::Name(name) => match self.carried.iter().rev().find(|(own, ..)| own == name) {
-                Some((.., keyed)) => *keyed,
+                Some((.., extent)) => extent.keys.is_some(),
                 None => (self.model.relation(name))
                     .is_some_and(|own| matches!(own.shape, Shape::Binary { .. })),
             },
@@ -913,7 +964,10 @@ impl<'a> Arithmetic<'a> {
             Expr::Binary(SetOp::Product, keys, values) => {
                 (read(wanted.0, keys)?, read(wanted.1, values)?)
             }
-            Expr::Binary(SetOp::Join, left, right) if self.carries_keys(left, right) => {
+            // `relation.set` is a set of keys.
+            Expr::Binary(SetOp::Join, left, right)
+                if self.has_rows(left) && !self.has_rows(right) =>
+            {
                 (None, self.columns(left, (wanted.1, false))?.0)
             }
             Expr::Binary(SetOp::Join, left, right) => (
@@ -1132,46 +1186,84 @@ impl<'a> Arithmetic<'a> {
         expression
     }
 
+    /// At most how many elements a set holds, or how many rows a relation.
     fn cardinality_bound(&self, expression: &Expr) -> i128 {
-        const MAX: i128 = i64::MAX as i128;
+        self.extent(expression).rows.min(MANY)
+    }
+
+    /// The most that the sorts of its columns and its parts let a set or a
+    /// relation hold.
+    fn extent(&self, expression: &Expr) -> Extent {
+        let of = |inner: &Expr| self.extent(inner);
         match expression {
-            Expr::None => 0,
-            Expr::Name(name)
-                if let Some((_, _, rows, _)) =
-                    self.carried.iter().rev().find(|(held, ..)| held == name) =>
-            {
-                *rows
+            Expr::None => Extent::set(0),
+            Expr::Name(name) => self.named(name),
+            // Each value has one field.
+            Expr::At(_, inner)
+            | Expr::Field(inner, _)
+            | Expr::Select(_, _, Some(inner), _)
+            | Expr::Binary(
+                SetOp::Difference | SetOp::SetDifference | SetOp::WithoutKeys,
+                inner,
+                _,
+            ) => of(inner),
+            Expr::Keys(relation) => {
+                let relation = of(relation);
+                Extent::set(relation.keys.unwrap_or(relation.rows))
             }
-            Expr::Name(name) if self.is_one_value(name) => 1,
-            Expr::Name(_) => {
-                // Updates can count over more atoms than Alloy's formula limit.
-                // A binary relation has at most one value per atom or two atom columns.
-                let atoms = self.population().clamp(20, MAX);
-                (atoms * atoms).min(MAX)
+            Expr::If(_, yes, no) => of(yes).with(of(no), i128::max),
+            Expr::Binary(SetOp::Union | SetOp::SetUnion | SetOp::Override, left, right) => {
+                of(left).with(of(right), i128::saturating_add)
             }
-            Expr::At(_, expr) => self.cardinality_bound(expr),
-            Expr::Field(receiver, _) | Expr::Keys(receiver) => self.cardinality_bound(receiver),
-            Expr::If(_, yes, no) => self.cardinality_bound(yes).max(self.cardinality_bound(no)),
-            Expr::Elements(seq) => self.length_bound(seq),
-            Expr::ReachableFrom(roots, rows) if self.carries(expression) => {
-                (self.ends_bound(roots) + self.ends_bound(rows)).min(MAX)
+            Expr::Binary(SetOp::Intersection, left, right) => of(left).with(of(right), i128::min),
+            Expr::Binary(SetOp::Product, keys, values) => {
+                let (keys, values) = (of(keys).rows, of(values).rows);
+                Extent::rows(times(keys, values), keys, values)
             }
-            Expr::ReachableFrom(..) | Expr::Select(_, _, None, _) => self.population(),
-            Expr::Select(_, _, Some(domain), _) => self.cardinality_bound(domain),
+            Expr::Binary(SetOp::Join, left, right) => of(left).join(of(right)),
+            Expr::Binary(SetOp::Multiply | SetOp::Divide | SetOp::Remainder, ..) => {
+                unreachable!("rewritten by the type checker")
+            }
+            Expr::Closure(edges) => {
+                let edges = of(edges);
+                let keys = edges.keys.unwrap_or(edges.rows);
+                Extent::rows(MANY, keys, edges.values)
+            }
+            Expr::ReachableFrom(roots, edges) => {
+                Extent::set(of(roots).values.saturating_add(of(edges).values))
+            }
+            Expr::Select(_, sort, None, _) => Extent::set(self.stored_count(sort)),
             // Each key of the domain has at most the body's rows.
-            Expr::Map(_, _, domain, body) => self
-                .cardinality_bound(domain)
-                .saturating_mul(self.cardinality_bound(body))
-                .min(MAX),
-            Expr::SetLiteral(items) => items.len() as i128,
+            Expr::Map(name, _, domain, body) => {
+                let keys = of(domain).values;
+                let (each, values) = match &**body {
+                    body if does_not_read(body, name) => {
+                        let body = of(body);
+                        (body.rows, body.values)
+                    }
+                    // The rows that every key reads are the same.
+                    Expr::Binary(SetOp::Join, key, read) if does_not_read(read, name) => {
+                        let read = of(read);
+                        let values = read.keys.map_or(MANY, |_| read.values);
+                        (of(key).join(read).rows, values)
+                    }
+                    body => (of(body).rows, MANY),
+                };
+                Extent::rows(times(keys, each), keys, values)
+            }
+            Expr::Elements(seq) => Extent::set(self.length_bound(seq)),
+            Expr::SetLiteral(items) => Extent::set(items.len() as i128),
+            Expr::Range(low, high) => Extent::set(self.range_size(low, high).unwrap_or(MANY)),
+            // A fold that is refused is refused where it is checked.
+            Expr::Fold(fold) => match self.steps(fold) {
+                Ok(steps) => self.accumulated(fold, &steps.1),
+                Err(_) if self.has_rows(expression) => Extent::rows(MANY, MANY, MANY),
+                Err(_) => Extent::set(MANY),
+            },
             Expr::Call(..) => unreachable!("calls are removed by type checking"),
             Expr::With(..) => unreachable!("with is removed by type checking"),
             Expr::Match(..) => unreachable!("match is removed by type checking"),
             Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
-            Expr::Range(low, high) => self.range_size(low, high).map_or(MAX, |size| size.min(MAX)),
-            // A fold that is refused is refused where it is checked.
-            Expr::Fold(fold) => self.steps(fold).map_or(MANY, |steps| steps.1.rows),
-            Expr::Closure(_) => self.population().pow(2).min(MAX),
             Expr::Literal(_)
             | Expr::Count(_)
             | Expr::Arith(..)
@@ -1188,63 +1280,46 @@ impl<'a> Arithmetic<'a> {
             | Expr::Length(_)
             | Expr::Index(..)
             | Expr::Variant(..)
-            | Expr::Payload(..) => 1,
-            Expr::Binary(op, left, right) => {
-                let l = self.cardinality_bound(left);
-                let r = self.cardinality_bound(right);
-                match op {
-                    SetOp::Union | SetOp::SetUnion | SetOp::Override => (l + r).min(MAX),
-                    SetOp::Difference | SetOp::SetDifference | SetOp::WithoutKeys => l,
-                    SetOp::Intersection => l.min(r),
-                    SetOp::Product | SetOp::Join => (l * r).min(MAX),
-                    SetOp::Multiply | SetOp::Divide | SetOp::Remainder => {
-                        unreachable!("rewritten by the type checker")
-                    }
-                }
-            }
+            | Expr::Payload(..) => Extent::set(1),
         }
     }
 
-    /// At most how many values a set holds, or the rows of a relation lead to.
-    /// Rows joined with others lead to no more values than those do.
-    fn ends_bound(&self, expression: &Expr) -> i128 {
-        let most = |sort: &str| self.most(sort, self.stored(sort), &self.stored_lengths(sort));
-        let rows = self.cardinality_bound(expression);
-        let ends = match expression {
-            Expr::Name(name) if !self.carries(expression) && !self.is_one_value(name) => {
-                match self.model.relation(name).map(|relation| &relation.shape) {
-                    Some(Shape::Binary { to, .. }) => most(to),
-                    Some(Shape::Unary { sig, .. }) => most(sig),
-                    None => most(name),
-                }
+    /// `extent` of a name: what a fold carries, a relation, one value or a
+    /// sort. No property reads a state that breaks a declaration.
+    fn named(&self, name: &str) -> Extent {
+        let mut carried = self.carried.iter().rev();
+        if let Some((.., extent)) = carried.find(|(own, ..)| own == name) {
+            return *extent;
+        }
+        let one = |mult: &Mult| matches!(mult, Mult::One | Mult::Lone);
+        match self.model.relation(name).map(|relation| &relation.shape) {
+            Some(Shape::Unary { mult, .. }) if one(mult) => Extent::set(1),
+            Some(Shape::Unary { sig, .. }) => Extent::set(self.stored_count(sig)),
+            Some(Shape::Binary { from, to, mult, .. }) => {
+                let (keys, values) = (self.stored_count(from), self.stored_count(to));
+                let rows = if one(mult) { keys } else { times(keys, values) };
+                Extent::rows(rows, keys, values)
             }
-            Expr::At(_, inner) | Expr::Closure(inner) | Expr::Field(inner, _) => {
-                self.ends_bound(inner)
-            }
-            Expr::If(_, yes, no) => self.ends_bound(yes).max(self.ends_bound(no)),
-            Expr::Binary(op, left, right) => match op {
-                SetOp::Union | SetOp::SetUnion | SetOp::Override => {
-                    self.ends_bound(left) + self.ends_bound(right)
-                }
-                SetOp::Difference | SetOp::SetDifference | SetOp::WithoutKeys => {
-                    self.ends_bound(left)
-                }
-                SetOp::Intersection => self.ends_bound(left).min(self.ends_bound(right)),
-                SetOp::Product => self.ends_bound(right),
-                SetOp::Join if self.has_rows(right) => self.ends_bound(right),
-                _ => rows,
-            },
-            Expr::Map(name, _, keys, body) => match &**body {
-                Expr::Binary(SetOp::Join, _, read)
-                    if self.has_rows(read) && does_not_read(read, name) =>
-                {
-                    self.ends_bound(read)
-                }
-                body => times(self.ends_bound(keys), self.ends_bound(body)),
-            },
-            _ => rows,
-        };
-        ends.min(rows)
+            None if self.is_one_value(name) => Extent::set(1),
+            None => Extent::set(self.stored_count(name)),
+        }
+    }
+
+    /// `extent` of what a fold has accumulated.
+    fn accumulated(&self, fold: &Fold, held: &Held) -> Extent {
+        match fold.carries_rows() {
+            Some(Shape::Binary { from, to, .. }) => Extent::rows(
+                held.rows,
+                self.most(from, held.keys, &held.length),
+                self.most(to, held.values, &held.length),
+            ),
+            _ => Extent::set(held.rows),
+        }
+    }
+
+    /// How many values a sort gives a variable or a column of a relation.
+    fn stored_count(&self, sort: &str) -> i128 {
+        self.most(sort, self.stored(sort), &self.stored_lengths(sort))
     }
 
     /// Whether a name is an argument, a bound variable, a member or a const,
@@ -1254,19 +1329,6 @@ impl<'a> Arithmetic<'a> {
             && self.model.sort_atoms(name).is_none()
             && !self.model.is_integer_sort(name)
             && !self.model.is_value(name)
-    }
-
-    /// At most how many keys a relation has, or values a variable without a
-    /// domain ranges over: the atoms, or the records of a key sort (#385).
-    fn population(&self) -> i128 {
-        let atoms = crate::syntax::atoms(self.model) as i128;
-        let records = self.model.records.iter();
-        records
-            .filter(|record| self.model.is_record_key(&record.name))
-            .map(|record| self.value_count(&record.name))
-            .fold(atoms, i128::max)
-            // `pow(2)` stays within `i128`.
-            .min(i64::MAX.into())
     }
 
     /// How many values a value or integer sort has in the scope (#242).
