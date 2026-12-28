@@ -699,18 +699,21 @@ impl<'m> Compiler<'m> {
         bound: &Bindings,
         after: bool,
     ) -> Result<Option<Term>, Unsupported> {
-        let Some((low, high)) = self.model.range_bounds(sort) else {
-            return Ok(None);
-        };
         let stays = self.is_number(expr, bound)
             && !self.indexed.contains_key(sort)
-            && self.one_in_field(expr, bound)
-            && self.reach(expr, bound).is_within(low..high + 1);
+            && self.stays_in_field(sort, expr, bound);
         if !stays {
             return Ok(None);
         }
         let (_, atom, _) = self.lower_keys(expr, bound, after, false)?;
         Ok(Some(atom))
+    }
+
+    /// Whether a value is surely one integer of the range sort of a field.
+    pub(super) fn stays_in_field(&self, sort: &str, expr: &Expr, bound: &Bindings) -> bool {
+        (self.model.range_bounds(sort)).is_some_and(|(low, high)| {
+            self.one_in_field(expr, bound) && self.reach(expr, bound).is_within(low..high + 1)
+        })
     }
 
     /// `rows.integers`: the keys of the rows that hold one of them.

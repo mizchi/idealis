@@ -72,7 +72,7 @@ impl Compiler<'_> {
             layout.replace(saved);
             match rows() {
                 Ok(read) => read.ok_or(error),
-                Err(later) => Err(error.or(later)),
+                Err(later) => Err(error.or_other_way(later)),
             }
         })
     }
@@ -178,7 +178,7 @@ impl Compiler<'_> {
         read.or_else(
             |error| match self.gathered_write(expr, bound, after, sorts, self.integers) {
                 Ok(rows) => Ok((Edges::Gathered(rows), Graph::empty())),
-                Err(later) => Err(error.or(later)),
+                Err(later) => Err(error.or_other_way(later)),
             },
         )
     }

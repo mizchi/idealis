@@ -1794,7 +1794,7 @@ impl<'m> Compiler<'m> {
     fn spend_nodes(&self, count: usize) -> Result<(), Unsupported> {
         let used = self.nodes.get();
         if count > self.model.limits.get(Limit::Lowering) - used {
-            return Err(Unsupported::new(format!(
+            return Err(Unsupported::over_limit(format!(
                 "parameter and quantifier expansion exceeds the lowering limit{}",
                 self.model.limits.allowing_more(Limit::Lowering)
             )));
@@ -2172,7 +2172,9 @@ impl<'m> Compiler<'m> {
         }
         let (_, term, support) = self.lower_term(expr, bound, after)?;
         let mask = self.sort(sort)?.iter().fold(0, |mask, &bit| mask | bit);
-        if support & !mask != 0 {
+        // What selects an integer may have any of the scope, but not the one
+        // that it selects (#500).
+        if support & !mask != 0 && !self.stays_in_field(sort, expr, bound) {
             return Err(indexed_expression());
         }
         Ok(term)
@@ -3170,13 +3172,8 @@ impl<'m> Compiler<'m> {
             } else {
                 let (_, term, support) = self.lower_term(expr, bound, after)?;
                 let domain = layout.fields[index].iter().fold(0, |mask, bit| mask | bit);
-                let within = || {
-                    self.model.range_bounds(sort).is_some_and(|(low, high)| {
-                        self.one_in_field(expr, bound)
-                            && self.reach(expr, bound).is_within(low..high + 1)
-                    })
-                };
-                if support == 0 || support & !domain != 0 && !within() {
+                if support == 0 || support & !domain != 0 && !self.stays_in_field(sort, expr, bound)
+                {
                     return Err(Unsupported::new(format!(
                         "cannot prove {name}.{field} stays in range outside a record assignment"
                     )));
@@ -4768,7 +4765,7 @@ impl<'m> Compiler<'m> {
             }
             match self.wide_assignment(name, value, bound) {
                 Ok(stored) => stored.ok_or(error),
-                Err(later) => Err(error.or(later)),
+                Err(later) => Err(error.or_other_way(later)),
             }
         });
         Ok(vec![(first, stored?)])
@@ -4838,10 +4835,19 @@ impl<'m> Compiler<'m> {
         let slot = |name: &str| {
             (self.slots.get(name)).map(|&(Slot::State(slot) | Slot::Config(slot), _, _)| slot)
         };
-        // Closed values are not looked for among the candidates (#453). The
-        // constraints that give them are tested as well.
+        // Closed values are not looked for among the candidates (#453). An
+        // equation that gives one is true of it, and may be more than this
+        // fragment can test (#500). The other forms are tested as well.
+        let closed = idealis_semantics::fixed_initial_values(self.model);
+        let gives = |part: &Formula, name: &str, value: &Expr| {
+            let is_value =
+                |given: &Expr| idealis_semantics::with_fixed_values(given, &closed) == *value;
+            matches!(part, Formula::Compare(Compare::Equal, left, right)
+                if matches!(left, Expr::Name(own) if own == name) && is_value(right)
+                    || matches!(right, Expr::Name(own) if own == name) && is_value(left))
+        };
         let mut definitions = Vec::new();
-        for (name, value) in &idealis_semantics::fixed_initial_values(self.model) {
+        for (name, value) in &closed {
             let own = (self.model.relation(name)).is_some_and(|relation| relation.var == variables);
             let Some(slot) = slot(name).filter(|_| own) else {
                 continue;
@@ -4850,17 +4856,16 @@ impl<'m> Compiler<'m> {
             if enumerable && budget == InitialBudget::Comparable {
                 continue;
             }
-            match self.assignments(name, value, &bound) {
-                Ok(values) => {
-                    definitions.extend(values.into_iter().map(|(slot, value)| crate::Definition {
-                        slot,
-                        guard: Predicate::Constant(true),
-                        value,
-                    }));
-                }
-                Err(_) if enumerable => {}
-                Err(error) => return Err(error),
-            }
+            // A value that this storage does not read is one for another, and
+            // looking for it could use up any budget (#500).
+            let values =
+                (self.assignments(name, value, &bound)).map_err(|refusal| refusal.in_part(name))?;
+            definitions.extend(values.into_iter().map(|(slot, value)| crate::Definition {
+                slot,
+                guard: Predicate::Constant(true),
+                value,
+            }));
+            remaining.retain(|part| !gives(part, name, value));
         }
         for definition in idealis_semantics::initial_definitions(self.model, variables) {
             let Some(slot) = slot(definition.name) else {
@@ -5256,7 +5261,10 @@ fn initial_search(
     definitions: &crate::Definitions,
     most: usize,
 ) -> Initial {
-    if let Some(values) = (fixed.iter().map(|fixed| fixed.word)).collect::<Option<Vec<_>>>() {
+    // A constraint that is left may fix another value than the one that a
+    // definition computes.
+    let word = |(slot, fixed): (usize, &Fixed)| fixed.word.filter(|_| !definitions.defines(slot));
+    if let Some(values) = (fixed.iter().enumerate().map(word)).collect::<Option<Vec<_>>>() {
         let initial = values
             .iter()
             .zip(state)

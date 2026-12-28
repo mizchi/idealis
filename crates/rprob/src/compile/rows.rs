@@ -401,7 +401,7 @@ impl<'m> Compiler<'m> {
             })
         };
         let layouts = self.indexed_rows[relation.name.as_str()].iter();
-        (layouts.map(pack).collect::<Result<_, _>>()).map_err(|later| error.or(later))
+        (layouts.map(pack).collect::<Result<_, _>>()).map_err(|later| error.or_other_way(later))
     }
 
     /// Whether the digits of a stored relation may not hold some rows, as their

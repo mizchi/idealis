@@ -37,6 +37,8 @@ pub struct Unsupported {
     /// The variable of a binder that may be outside the sort of a field, which
     /// can be read where the binder visits the values of its domain.
     leaves_field: Option<String>,
+    /// Whether a larger limit may allow the model.
+    over_limit: bool,
 }
 
 impl Unsupported {
@@ -45,6 +47,14 @@ impl Unsupported {
             reason: reason.into(),
             lacks_bits: false,
             leaves_field: None,
+            over_limit: false,
+        }
+    }
+
+    fn over_limit(reason: impl Into<String>) -> Self {
+        Self {
+            over_limit: true,
+            ..Self::new(reason)
         }
     }
 
@@ -67,6 +77,16 @@ impl Unsupported {
     /// expression. A lack of bits is one of the whole model.
     fn in_part(self, name: &str) -> Self {
         if self.lacks_bits { self } else { self.of(name) }
+    }
+
+    /// The more telling one of the refusals of two ways to read an expression.
+    /// Where a larger limit may allow the second, there is nothing to rewrite.
+    fn or_other_way(self, later: Self) -> Self {
+        if later.over_limit {
+            later
+        } else {
+            self.or(later)
+        }
     }
 
     /// The more telling one of the refusals of two ways to store a model.
