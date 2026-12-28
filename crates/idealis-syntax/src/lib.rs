@@ -8,7 +8,7 @@ mod syntax;
 pub use limits::{Allowed, LIMITS, Limit, Limits};
 pub use numeric::validate as validate_integer_bounds;
 pub use numeric::{
-    Holding, Steps, fold_steps, integer_bounds, integer_element_bounds, operation_bounds,
+    Draws, Holding, Steps, fold_steps, integer_bounds, integer_element_bounds, operation_bounds,
     parameter_element_bounds,
 };
 pub use refinement::{Refinement, RefinementOperand};

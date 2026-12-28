@@ -145,6 +145,53 @@ impl Steps {
     }
 }
 
+/// How many values the binders around an expression draw from their domains,
+/// for a checker that bounds its work before it starts (#501).
+pub struct Draws<'a>(Arithmetic<'a>);
+
+impl<'a> Draws<'a> {
+    pub fn new(model: &'a Model) -> Self {
+        Self(Arithmetic {
+            trusts_declarations: true,
+            ..Arithmetic::new(model, i64::MIN..=i64::MAX)
+        })
+    }
+
+    /// At most how many values the variable of a quantifier, `sum`, `select`
+    /// or map takes from `domain`, where that bounds them, and what its body
+    /// reads.
+    pub fn binder(&self, (name, sort): (&str, &str), domain: &Expr) -> (Option<u128>, Self) {
+        match self.0.drawing(name, sort, domain) {
+            Ok((most, inside)) => (u128::try_from(most).ok(), Self(inside)),
+            Err(_) => (None, self.unbounded(name)),
+        }
+    }
+
+    /// What the body of a binder without a domain reads.
+    pub fn whole(&self, (name, sort): (&str, &str)) -> Self {
+        (self.0.binder(name, sort, None)).map_or_else(|_| self.unbounded(name), Self)
+    }
+
+    /// At most how many elements a fold visits, and what its body reads.
+    pub fn fold(&self, fold: &Fold) -> (Option<u128>, Self) {
+        let steps = self.0.fold_steps(fold).ok();
+        let body = (self.0.body(fold)).unwrap_or_else(|_| self.unbounded(&fold.element).0);
+        (
+            steps.and_then(|steps| u128::try_from(steps).ok()),
+            Self(body),
+        )
+    }
+
+    /// The same names and one of which nothing is known.
+    fn unbounded(&self, name: &str) -> Self {
+        let mut inside = self.0.clone();
+        let length = Long::any(stored_length(inside.model));
+        inside.bound.push((name.to_owned(), None));
+        inside.lengths.push((name.to_owned(), length));
+        Self(inside)
+    }
+}
+
 /// The integers that an operation may give, whose operands are in two ranges.
 pub fn operation_bounds(
     model: &Model,
@@ -363,6 +410,7 @@ struct Folds {
 /// The first const that divides without a positive value, with its value.
 type BadDivisor = RefCell<Option<(String, Option<i64>)>>;
 
+#[derive(Clone)]
 struct Arithmetic<'a> {
     model: &'a Model,
     limits: RangeInclusive<i64>,
@@ -381,6 +429,9 @@ struct Arithmetic<'a> {
     /// Where `validate_divisors` collects its finding; the other walks run
     /// before a config pins the consts and do not look.
     divisors: Option<&'a BadDivisor>,
+    /// Whether a `one` or `lone` declaration bounds what is read from it. An
+    /// update may break it, so this estimates work, and proves nothing.
+    trusts_declarations: bool,
     folds: Rc<RefCell<Folds>>,
 }
 
@@ -393,6 +444,7 @@ impl<'a> Arithmetic<'a> {
             lengths: Vec::new(),
             carried: Vec::new(),
             divisors: None,
+            trusts_declarations: false,
             folds: Rc::default(),
         }
     }
@@ -472,19 +524,22 @@ impl<'a> Arithmetic<'a> {
             }
             _ => None,
         };
-        let mut bound = self.bound.clone();
-        bound.push((name.to_owned(), range));
-        let mut lengths = self.lengths.clone();
-        lengths.push((name.to_owned(), length));
-        Ok(Self {
-            model: self.model,
-            limits: self.limits.clone(),
-            bound,
-            lengths,
-            carried: self.carried.clone(),
-            divisors: self.divisors,
-            folds: Rc::clone(&self.folds),
-        })
+        let mut inside = self.clone();
+        inside.bound.push((name.to_owned(), range));
+        inside.lengths.push((name.to_owned(), length));
+        Ok(inside)
+    }
+
+    /// `binder` with at most how many values the variable takes.
+    fn drawing(&self, name: &str, sort: &str, domain: &Expr) -> Result<(i128, Self), Error> {
+        let (drawn, length) = self.drawn(domain);
+        let inside = self.bind(name, sort, Some(domain), length.clone())?;
+        let (_, range) = inside.bound.last().expect("the variable");
+        let mut every = self.most(sort, *range, &length);
+        if self.model.sort_atoms(sort).is_none() && self.is_stored(domain) {
+            every = every.min(self.value_count(sort));
+        }
+        Ok((drawn.min(every), inside))
     }
 
     /// The range of the integers a set expression may hold, as elements or
@@ -640,15 +695,7 @@ impl<'a> Arithmetic<'a> {
     /// The check of a fold's body where its accumulator holds `held`.
     fn holding(&self, fold: &Fold, held: &Held) -> Self {
         let name = &fold.accumulator;
-        let mut step = Self {
-            model: self.model,
-            limits: self.limits.clone(),
-            bound: self.bound.clone(),
-            lengths: self.lengths.clone(),
-            carried: self.carried.clone(),
-            divisors: self.divisors,
-            folds: Rc::clone(&self.folds),
-        };
+        let mut step = self.clone();
         step.bound.push((name.clone(), held.values));
         step.lengths.push((name.clone(), held.length.clone()));
         if let Some(shape) = fold.carries_rows() {
@@ -691,8 +738,12 @@ impl<'a> Arithmetic<'a> {
                 ..
             }
         );
-        let each = if one_each { 1 } else { self.most(to, values) };
-        let most = from.map_or(1, |from| self.most(from, keys));
+        let each = if one_each {
+            1
+        } else {
+            self.most(to, values, &length)
+        };
+        let most = from.map_or(1, |from| self.most(from, keys, &length));
         Ok(Held {
             keys,
             values,
@@ -725,18 +776,43 @@ impl<'a> Arithmetic<'a> {
             .fold(None, hull)
     }
 
-    /// At most how many values a sort has whose integers are in `range`.
-    fn most(&self, sort: &str, range: Option<Range>) -> i128 {
+    /// At most how many values a sort has whose integers are in `range` and
+    /// whose sequences are no longer than `long`.
+    fn most(&self, sort: &str, range: Option<Range>, long: &Long) -> i128 {
         if self.model.is_integer_sort(sort) {
             return range.map_or(0, |(low, high)| (high - low + 1).min(MANY));
         }
         if let Some(atoms) = self.model.sort_atoms(sort) {
             return atoms.len() as i128;
         }
-        let Some(record) = self.model.record(sort) else {
-            return MANY;
-        };
-        (record.fields.iter()).fold(1, |most, (_, field)| times(most, self.most(field, range)))
+        let part = |name: &str, sort: &str| self.most(sort, range, &long.part(name));
+        match self.model.value_type(sort) {
+            None => MANY,
+            Some(ValueType::Record(record)) => {
+                let fields = record.fields.iter();
+                fields.fold(1, |most, (field, sort)| times(most, part(field, sort)))
+            }
+            Some(ValueType::Variant(variant)) => (variant.cases.iter())
+                .map(|case| {
+                    let payload = case.payload.as_ref();
+                    payload.map_or(1, |payload| part(&case.tag, payload))
+                })
+                .fold(0, i128::saturating_add)
+                .min(MANY),
+            // One of each length, or more than twice as many with each item.
+            Some(ValueType::Sequence(sequence)) => match part(ITEM, &sequence.element) {
+                0 => 1,
+                1 => long.length.saturating_add(1).min(MANY),
+                items => {
+                    let (mut most, mut longest) = (1, 1);
+                    for _ in 0..long.length.min(64) {
+                        longest = times(longest, items);
+                        most = longest.saturating_add(most).min(MANY);
+                    }
+                    most
+                }
+            },
+        }
     }
 
     /// Whether a relation or a set is, or is built from, what a fold carries
@@ -888,41 +964,144 @@ impl<'a> Arithmetic<'a> {
         }
     }
 
-    /// At most how many distinct values a set expression of `sort` holds.
-    /// A stored set holds values in the scope; a computed element may not.
-    fn distinct_bound(&self, domain: &Expr, sort: &str) -> i128 {
+    /// At most how many values a set expression holds, without a look at how
+    /// many its sort has, and the lengths of the sequences in them. Computed
+    /// values may be outside the scope, or longer than their sort allows.
+    fn drawn(&self, domain: &Expr) -> (i128, Long) {
+        let both = |left: &Expr, right: &Expr| {
+            let ((l, left), (r, right)) = (self.drawn(left), self.drawn(right));
+            (l, r, left.or(right))
+        };
+        match domain {
+            Expr::At(_, inner) | Expr::Select(_, _, Some(inner), _) => self.drawn(inner),
+            Expr::SetLiteral(items) => (items.len() as i128, self.any_of(items)),
+            Expr::If(_, yes, no) => {
+                let (yes, no, lengths) = both(yes, no);
+                (yes.max(no), lengths)
+            }
+            Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) => {
+                let (left, right, lengths) = both(left, right);
+                (left.saturating_add(right), lengths)
+            }
+            Expr::Binary(SetOp::Difference | SetOp::SetDifference, left, _) => self.drawn(left),
+            Expr::Binary(SetOp::Intersection, left, right) => {
+                let (left, right, lengths) = both(left, right);
+                (left.min(right), lengths)
+            }
+            Expr::Elements(seq) => {
+                let seq = self.lengths_in(seq);
+                (seq.length, seq.part(ITEM))
+            }
+            // Each value has one field.
+            Expr::Field(receiver, field) if !self.carries(receiver) => {
+                let (most, lengths) = self.drawn(receiver);
+                (most, lengths.part(field))
+            }
+            _ => (self.gathered(domain), self.lengths_in(domain)),
+        }
+    }
+
+    /// `drawn` of an expression that is not made of other sets.
+    fn gathered(&self, domain: &Expr) -> i128 {
         match domain {
             Expr::None => 0,
-            Expr::At(_, inner) | Expr::Select(_, _, Some(inner), _) => {
-                self.distinct_bound(inner, sort)
-            }
-            Expr::SetLiteral(items) => items.len() as i128,
-            Expr::Range(low, high) => self.range_size(low, high).unwrap_or(i128::MAX),
-            Expr::If(_, yes, no) => self
-                .distinct_bound(yes, sort)
-                .max(self.distinct_bound(no, sort)),
-            Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) => {
-                self.distinct_bound(left, sort) + self.distinct_bound(right, sort)
-            }
-            Expr::Binary(SetOp::Difference | SetOp::SetDifference, left, _) => {
-                self.distinct_bound(left, sort)
-            }
-            Expr::Binary(SetOp::Intersection, left, right) => self
-                .distinct_bound(left, sort)
-                .min(self.distinct_bound(right, sort)),
+            Expr::Range(low, high) => self.range_size(low, high).unwrap_or(MANY),
+            set if self.carries(set) => self.cardinality_bound(set),
+            Expr::Name(name) if self.is_one_value(name) => 1,
+            Expr::Name(_) | Expr::Binary(SetOp::Join, ..) if self.is_declared_one(domain) => 1,
             Expr::Literal(_)
             | Expr::Count(_)
             | Expr::Arith(..)
             | Expr::Extremum(..)
             | Expr::Choose(..)
             | Expr::Sum(..)
+            | Expr::Fold(_)
             | Expr::Length(_)
             | Expr::Record(..)
             | Expr::Variant(..)
-            | Expr::Sequence(..) => 1,
-            set if self.carries(set) => self.cardinality_bound(set),
-            Expr::Fold(_) => 1,
-            _ => self.value_count(sort),
+            | Expr::Sequence(..)
+            | Expr::Append(..)
+            | Expr::Tail(_)
+            | Expr::Take(..)
+            | Expr::RemoveAt(..)
+            | Expr::RemoveAll(..)
+            | Expr::Index(..)
+            | Expr::Payload(..) => 1,
+            _ => MANY,
+        }
+    }
+
+    /// Whether an expression reads one value by its declaration, where those
+    /// are trusted: a `one` or `lone` variable, or a row of one key.
+    fn is_declared_one(&self, expression: &Expr) -> bool {
+        let one = |mult: &Mult| self.trusts_declarations && matches!(mult, Mult::One | Mult::Lone);
+        match expression {
+            Expr::At(_, inner) => self.is_declared_one(inner),
+            Expr::Name(name) => match self.model.relation(name).map(|own| &own.shape) {
+                Some(Shape::Unary { mult, .. }) => one(mult),
+                Some(Shape::Binary { .. }) => false,
+                None => self.is_one_value(name),
+            },
+            Expr::Binary(SetOp::Join, key, relation) => {
+                let mut relation = &**relation;
+                while let Expr::At(_, inner) = relation {
+                    relation = inner;
+                }
+                let Expr::Name(name) = relation else {
+                    return false;
+                };
+                match self.model.relation(name).map(|own| &own.shape) {
+                    Some(Shape::Binary { mult, .. }) => one(mult) && self.is_declared_one(key),
+                    _ => false,
+                }
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether every value of an expression is one that a state or a config
+    /// stores, or any of its sort, so none is outside the scope.
+    fn is_stored(&self, expression: &Expr) -> bool {
+        match expression {
+            Expr::None | Expr::Select(_, _, None, _) => true,
+            Expr::Name(name) => {
+                !self.bound.iter().any(|(bound, _)| bound == name)
+                    && !self.carried.iter().any(|(carried, ..)| carried == name)
+            }
+            Expr::At(_, inner)
+            | Expr::Keys(inner)
+            | Expr::Closure(inner)
+            | Expr::Field(inner, _)
+            | Expr::Payload(inner, _)
+            | Expr::Elements(inner)
+            | Expr::Index(inner, _)
+            | Expr::Tail(inner)
+            | Expr::Take(inner, _)
+            | Expr::RemoveAt(inner, _)
+            | Expr::RemoveAll(inner, _)
+            | Expr::Select(_, _, Some(inner), _)
+            | Expr::Choose(_, _, inner)
+            | Expr::Binary(SetOp::Difference | SetOp::SetDifference, inner, _) => {
+                self.is_stored(inner)
+            }
+            Expr::Binary(SetOp::Join, key, relation)
+                if self.has_rows(relation) && !self.has_rows(key) =>
+            {
+                self.is_stored(relation)
+            }
+            Expr::If(_, left, right)
+            | Expr::ReachableFrom(left, right)
+            | Expr::Binary(
+                SetOp::Union
+                | SetOp::SetUnion
+                | SetOp::Intersection
+                | SetOp::Override
+                | SetOp::WithoutKeys
+                | SetOp::Join,
+                left,
+                right,
+            ) => self.is_stored(left) && self.is_stored(right),
+            _ => false,
         }
     }
 
@@ -1029,7 +1208,7 @@ impl<'a> Arithmetic<'a> {
     /// At most how many values a set holds, or the rows of a relation lead to.
     /// Rows joined with others lead to no more values than those do.
     fn ends_bound(&self, expression: &Expr) -> i128 {
-        let most = |sort: &str| self.most(sort, self.stored(sort));
+        let most = |sort: &str| self.most(sort, self.stored(sort), &self.stored_lengths(sort));
         let rows = self.cardinality_bound(expression);
         let ends = match expression {
             Expr::Name(name) if !self.carries(expression) && !self.is_one_value(name) => {
@@ -1096,6 +1275,9 @@ impl<'a> Arithmetic<'a> {
             (crate::syntax::numeric_sort(sort), self.model.scope.ints)
         {
             let low = if sort == crate::NAT { low.max(0) } else { low };
+            return (i128::from(high) - i128::from(low) + 1).max(0);
+        }
+        if let Some((low, high)) = self.model.range_bounds(sort) {
             return (i128::from(high) - i128::from(low) + 1).max(0);
         }
         self.model
@@ -1251,30 +1433,11 @@ impl<'a> Arithmetic<'a> {
                 self.bounds(left)?,
                 (right, self.bounds(right)?),
             ),
-            // Between none and every atom of the sort is bound, and each
-            // binding adds a value in the body's range.
+            // Between none and all of the values are drawn, and each adds one
+            // in the body's range.
             Expr::Sum(name, sort, domain, body) => {
-                let inside = self.binder(name, sort, Some(domain))?;
+                let (bindings, inside) = self.drawing(name, sort, domain)?;
                 let (lo, hi) = inside.bounds(body)?;
-                let bindings = match self.model.sort_atoms(sort) {
-                    Some(atoms) => atoms.len() as i128,
-                    None => {
-                        let distinct = self.distinct_bound(domain, sort);
-                        // Not computed twice, as the domain may hold a sum
-                        // whose own domain holds one, and so on (#461).
-                        let elements = match inside.bound.last() {
-                            Some((_, Some(range))) => Some(*range),
-                            _ => self.element_bounds(domain)?,
-                        };
-                        match elements {
-                            Some((low, high)) if self.model.is_integer_sort(sort) => {
-                                distinct.min(high - low + 1)
-                            }
-                            Some(_) => distinct,
-                            None => 0,
-                        }
-                    }
-                };
                 ((bindings * lo).min(0), (bindings * hi).max(0))
             }
             Expr::Fold(fold) => self.steps(fold)?.1.values.unwrap_or((0, 0)),

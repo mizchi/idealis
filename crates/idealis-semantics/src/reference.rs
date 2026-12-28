@@ -25,10 +25,12 @@ use idealis_syntax::{Limit, Limits, ValueDomain, ValueType};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::OnceLock;
+mod estimate;
 mod examples;
 pub(crate) use examples::{reads, value_reads};
 mod guards;
 mod history;
+use estimate::large_quantifier;
 use guards::GuardPlan;
 mod input;
 mod lasso;
@@ -1609,164 +1611,6 @@ impl SearchBudget {
 /// Whether every relation has enumerable initial choices or a fixed value.
 pub fn enumerable(model: &Model) -> Result<(), String> {
     check_enumerable(model, &Universe::new(model), false)
-}
-
-/// The most conditions one evaluation of a formula may test (plan 0165).
-/// How many atomic conditions one evaluation of `formula` tests: one per
-/// comparison, multiplied by the size of every enclosing quantifier, sum or
-/// selection, and summed over the parts of a connective.
-fn formula_bindings(universe: &Universe<'_>, formula: &Formula) -> u128 {
-    let expr = |e: &Expr| expression_bindings(universe, e);
-    let int = |i: &Int| match i {
-        Int::Count(e) | Int::Value(e) | Int::LocatedValue(e, _) => expr(e),
-        Int::Literal(_) => 0,
-    };
-    let leaf = |inner: u128| inner.max(1);
-    match formula {
-        Formula::BesideConnective(..) => {
-            unreachable!("comparisons beside a connective are removed by type checking")
-        }
-        Formula::Compare(_, left, right) => leaf(expr(left).saturating_add(expr(right))),
-        Formula::Ints(_, left, right) => leaf(int(left).saturating_add(int(right))),
-        Formula::Mult(_, e) | Formula::Empty(e) | Formula::HasTag(e, _) => leaf(expr(e)),
-        Formula::Not(inner) => formula_bindings(universe, inner),
-        Formula::And(parts) => parts.iter().fold(0, |sum, part| {
-            sum.saturating_add(formula_bindings(universe, part))
-        }),
-        Formula::Or(left, right) | Formula::Implies(left, right) => {
-            formula_bindings(universe, left).saturating_add(formula_bindings(universe, right))
-        }
-        // Every binding is enumerated even when the body tests nothing.
-        Formula::Quantified(_, _, sort, domain, body) => domain
-            .as_deref()
-            .map_or(0, |domain| expression_bindings(universe, domain))
-            .saturating_add(
-                binder_size(universe, sort, domain.as_deref())
-                    .saturating_mul(formula_bindings(universe, body).max(1)),
-            ),
-    }
-}
-
-/// The conditions an expression tests: those of its selections and
-/// conditionals, none for a plain value.
-fn expression_bindings(universe: &Universe<'_>, expression: &Expr) -> u128 {
-    let expr = |e: &Expr| expression_bindings(universe, e);
-    match expression {
-        Expr::SetLiteral(_) => unreachable!("set literals are removed by type checking"),
-        Expr::Call(..) => unreachable!("calls are removed by type checking"),
-        Expr::With(..) => unreachable!("with is removed by type checking"),
-        Expr::Match(..) => unreachable!("match is removed by type checking"),
-        Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
-        Expr::Name(_) | Expr::None | Expr::Literal(_) => 0,
-        Expr::Select(_, sort, domain, predicate) => {
-            domain.as_deref().map_or(0, expr).saturating_add(
-                binder_size(universe, sort, domain.as_deref())
-                    .saturating_mul(formula_bindings(universe, predicate).max(1)),
-            )
-        }
-        // The domain is evaluated once; the body once per atom of its sort.
-        Expr::Sum(_, sort, domain, body) | Expr::Map(_, sort, domain, body) => expr(domain)
-            .saturating_add(
-                binder_size(universe, sort, Some(domain)).saturating_mul(expr(body).max(1)),
-            ),
-        // The body once per element.
-        Expr::Fold(fold) => {
-            let steps = idealis_syntax::fold_steps(universe.model, fold).unwrap_or(0);
-            expr(&fold.domain)
-                .saturating_add(expr(&fold.init))
-                .saturating_add((steps as u128).saturating_mul(expr(&fold.body).max(1)))
-        }
-        Expr::If(condition, then, otherwise) => formula_bindings(universe, condition)
-            .saturating_add(expr(then))
-            .saturating_add(expr(otherwise)),
-        Expr::Binary(_, left, right)
-        | Expr::Arith(_, left, right)
-        | Expr::Range(left, right)
-        | Expr::Append(left, right)
-        | Expr::Take(left, right)
-        | Expr::RemoveAt(left, right)
-        | Expr::RemoveAll(left, right)
-        | Expr::ReachableFrom(left, right)
-        | Expr::Index(left, right) => expr(left).saturating_add(expr(right)),
-        Expr::Count(inner)
-        | Expr::Extremum(_, inner)
-        | Expr::Choose(_, _, inner)
-        | Expr::Tail(inner)
-        | Expr::Keys(inner)
-        | Expr::Closure(inner)
-        | Expr::Length(inner)
-        | Expr::Elements(inner)
-        | Expr::Field(inner, _)
-        | Expr::Payload(inner, _)
-        | Expr::At(_, inner) => expr(inner),
-        Expr::Record(_, fields) | Expr::Sequence(_, fields) => fields
-            .iter()
-            .fold(0, |sum, field| sum.saturating_add(expr(field))),
-        Expr::Variant(_, payload) => payload.as_deref().map_or(0, expr),
-    }
-}
-
-/// How many values a binder takes: the atoms of its sort, or the integers
-/// of a range with literal ends, which may reach past the scope (#267).
-fn binder_size(universe: &Universe<'_>, sort: &str, domain: Option<&Expr>) -> u128 {
-    match domain {
-        Some(Expr::Range(low, high)) => match (low.as_ref(), high.as_ref()) {
-            (Expr::Literal(low), Expr::Literal(high)) => {
-                u128::try_from(i128::from(*high) - i128::from(*low) + 1).unwrap_or(0)
-            }
-            _ => universe.size(sort) as u128,
-        },
-        _ => universe.size(sort) as u128,
-    }
-}
-
-/// The first formula whose quantifiers expand more than the limit.
-///
-/// Quantifiers range over their whole sort in every state, so nested
-/// quantifiers over a wide integer scope would run for hours; the evaluator
-/// declines such a model and leaves it to a checker with a search budget.
-fn large_quantifier(model: &Model, universe: &Universe<'_>) -> Option<(String, u128)> {
-    let most = model.limits.get(Limit::Tests) as u128;
-    let mut formulas: Vec<(String, &Formula)> = Vec::new();
-    formulas.extend(model.facts.iter().map(|f| ("fact".to_owned(), f)));
-    formulas.extend(model.init.iter().map(|f| ("init".to_owned(), f)));
-    formulas.extend((model.checks.iter()).flat_map(|check| {
-        check
-            .formulas()
-            .map(|formula| (check.name.clone(), formula))
-    }));
-    formulas.extend(
-        (model.transitions.iter())
-            .flat_map(|t| t.formulas.iter().map(|formula| (t.name.clone(), formula))),
-    );
-    for temporal in &model.temporal {
-        formulas.push((temporal.name.clone(), &temporal.formula));
-        formulas.extend(temporal.trigger.iter().map(|f| (temporal.name.clone(), f)));
-        formulas.extend(
-            temporal
-                .until
-                .iter()
-                .map(|until| (temporal.name.clone(), &until.hold)),
-        );
-    }
-    for action in &model.actions {
-        let name = format!("action {}", action.name);
-        formulas.extend(action.guards.iter().map(|f| (name.clone(), f)));
-    }
-    let from_formulas = formulas.into_iter().find_map(|(name, formula)| {
-        let bindings = formula_bindings(universe, formula);
-        (bindings > most).then_some((name, bindings))
-    });
-    from_formulas.or_else(|| {
-        model.actions.iter().find_map(|action| {
-            let assigned = action.assignments.iter().map(|(_, value)| value);
-            let returned = action.result.iter().map(|result| &result.value);
-            assigned.chain(returned).find_map(|value| {
-                let bindings = expression_bindings(universe, value);
-                (bindings > most).then(|| (format!("action {}", action.name), bindings))
-            })
-        })
-    })
 }
 
 fn check_enumerable(
