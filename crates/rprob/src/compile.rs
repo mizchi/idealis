@@ -475,7 +475,11 @@ impl Term {
             Self::Indexed(layout, fields) => {
                 let parts = parts(fields);
                 let code = layout.encode(parts.iter().map(Item::code));
-                Item::new(code, 0, parts, || Escape::of(fields, env))
+                Item::new(code, 0, parts, || match layout.count() {
+                    // It has no code at all, and is not stored.
+                    None => Escape::Scope,
+                    Some(_) => Escape::of(fields, env),
+                })
             }
             Self::Variant(case, value) => {
                 let payload = value.evaluate_item(env);
@@ -1538,15 +1542,9 @@ impl<'m> Compiler<'m> {
                         .collect::<Result<Vec<_>, _>>()?;
                     let count = fields
                         .iter()
-                        .try_fold(1usize, |count, field| count.checked_mul(field.size()))
-                        .ok_or_else(|| {
-                            Unsupported::new(format!(
-                                "data {} exceeds the finite value limit",
-                                spec.name
-                            ))
-                        })?;
+                        .try_fold(1usize, |count, field| count.checked_mul(field.count()?));
                     if budget == InitialBudget::Narrowed
-                        && (count > 64 - compiler.atom_count
+                        && (count.is_none_or(|count| count > 64 - compiler.atom_count)
                             || fields
                                 .iter()
                                 .any(|field| matches!(field, indexed::Field::Indexed(_))))
@@ -1557,14 +1555,12 @@ impl<'m> Compiler<'m> {
                             .map(|(name, _)| name.clone())
                             .zip(fields)
                             .collect();
-                        let layout = indexed::Layout::record(spec.name.clone(), fields)
-                            .ok_or_else(|| {
-                                Unsupported::new("record domain exceeds the index range")
-                            })?;
+                        let layout = indexed::Layout::record(spec.name.clone(), fields);
                         compiler.indexed.insert(&spec.name, Arc::new(layout));
                         continue;
                     }
-                    let values = compiler.allocate(count)?;
+                    let values =
+                        compiler.allocate(count.ok_or_else(|| compiler.uncounted(&spec.name))?)?;
                     let fields = fields
                         .into_iter()
                         .map(|field| {
@@ -1586,8 +1582,13 @@ impl<'m> Compiler<'m> {
                         let payloads = case
                             .payload
                             .as_deref()
-                            .map(|sort| compiler.sort(sort).map(<[u64]>::to_vec))
-                            .transpose()?;
+                            .map(|sort| {
+                                let uses = format!("the payload of {}", case.tag);
+                                compiler.require_atom_each(sort, &uses)?;
+                                compiler.sort(sort).map(<[u64]>::to_vec)
+                            })
+                            .transpose()
+                            .map_err(|error| error.of(&spec.name))?;
                         let values = compiler.allocate(payloads.as_ref().map_or(1, Vec::len))?;
                         let mask = values.iter().fold(0, |mask, bit| mask | bit);
                         let payloads = values
@@ -1610,38 +1611,31 @@ impl<'m> Compiler<'m> {
                 }
                 ValueType::Sequence(spec) => {
                     if let Some(element) = compiler.indexed.get(spec.element.as_str()) {
-                        let layout = indexed::Layout::sequence(
-                            indexed::Field::Indexed(Arc::clone(element)),
-                            spec.max,
-                        )
-                        .ok_or_else(|| {
-                            Unsupported::new("sequence domain exceeds the index range")
-                        })?;
+                        let element = indexed::Field::Indexed(Arc::clone(element));
+                        let layout = indexed::Layout::sequence(element, spec.max);
                         compiler.indexed.insert(&spec.name, Arc::new(layout));
                         continue;
                     }
                     let elements = compiler.sort(&spec.element)?.to_vec();
                     let count = sequences::Layout::count(elements.len(), spec.max);
-                    let literals = if budget == InitialBudget::Narrowed
-                        && count > 64 - compiler.atom_count
-                    {
+                    let numbered = budget == InitialBudget::Narrowed
+                        && count.is_none_or(|count| count > 64 - compiler.atom_count);
+                    let literals = if numbered {
                         sequences::closed_literals(model, &spec.name, &compiler.members, &elements)
                     } else {
                         None
                     };
-                    if budget == InitialBudget::Narrowed
-                        && literals.is_none()
-                        && count > 64 - compiler.atom_count
-                    {
-                        let layout =
-                            indexed::Layout::sequence(indexed::Field::Bits(elements), spec.max)
-                                .ok_or_else(|| {
-                                    Unsupported::new("sequence domain exceeds the index range")
-                                })?;
+                    if numbered && literals.is_none() {
+                        let elements = indexed::Field::Bits(elements);
+                        let layout = indexed::Layout::sequence(elements, spec.max);
                         compiler.indexed.insert(&spec.name, Arc::new(layout));
                         continue;
                     }
-                    let values = compiler.allocate(literals.as_ref().map_or(count, Vec::len))?;
+                    let count = match &literals {
+                        Some(literals) => literals.len(),
+                        None => count.ok_or_else(|| compiler.uncounted(&spec.name))?,
+                    };
+                    let values = compiler.allocate(count)?;
                     compiler.sorts.insert(&spec.name, values.clone());
                     compiler.sequences.insert(
                         &spec.name,
@@ -1665,6 +1659,7 @@ impl<'m> Compiler<'m> {
     }
 
     fn refine_domains(&mut self) -> Result<(), Unsupported> {
+        let stored = stored_sorts(self.model);
         for ty in self
             .model
             .value_types_in_dependency_order()
@@ -1690,8 +1685,13 @@ impl<'m> Compiler<'m> {
             }
             let name = ty.name();
             let valid = if let Some(layout) = self.indexed.get(name) {
-                self.spend_nodes(layout.count)?;
-                (1..=layout.count as u64)
+                // Only a value that is stored breaks its declaration, so those
+                // of a sort that is stored nowhere are not listed.
+                let Some(count) = layout.count().filter(|_| stored.contains(name)) else {
+                    continue;
+                };
+                self.spend_nodes(count)?;
+                (1..=count as u64)
                     .filter(|&code| self.refinement_holds(ty, code))
                     .collect()
             } else {
@@ -1816,6 +1816,35 @@ impl<'m> Compiler<'m> {
                 Unsupported::new(format!("unsupported sort {name}"))
             }
         })
+    }
+
+    /// Whether the values of a sort have no code each, as they are too many.
+    /// They are held by their parts (#462).
+    fn lacks_codes(&self, sort: &str) -> bool {
+        (self.indexed.get(sort)).is_some_and(|layout| layout.count().is_none())
+    }
+
+    /// Whether an expression gives values of such a sort.
+    fn has_no_code(&self, expression: &Expr) -> bool {
+        (self.indexed.values()).any(|layout| layout.count().is_none())
+            && (self.value_sort(expression)).is_some_and(|sort| self.lacks_codes(sort))
+    }
+
+    /// The number of values of a sort that need a code each.
+    fn counted(&self, sort: &str, layout: &indexed::Layout) -> Result<usize, Unsupported> {
+        layout.count().ok_or_else(|| self.uncounted(sort))
+    }
+
+    /// The refusal of a use that needs a code for each value of a sort.
+    fn uncounted(&self, sort: &str) -> Unsupported {
+        let kind = match self.model.record(sort) {
+            Some(_) => "data",
+            None => "sequence",
+        };
+        Unsupported::new(format!(
+            "{kind} {sort} exceeds the finite value limit: rprob stores the values of a type \
+             only where they are fewer than 2^64"
+        ))
     }
 
     fn value_domain(&self, name: &str) -> Result<indexed::Field, Unsupported> {
@@ -2061,6 +2090,9 @@ impl<'m> Compiler<'m> {
         if self.held(expr).is_some_and(|held| held.sort == sort) {
             return self.held_term(expr, bound, after, write);
         }
+        if !write && self.lacks_codes(sort) {
+            return Err(self.uncounted(sort));
+        }
         if self.sequence_operation(expr) && self.indexed_sort(expr, bound) == Some(sort) {
             let (layout, seq, len) = self.sequence_expression(expr, bound, after, write)?;
             if !write && len > layout.max() {
@@ -2141,7 +2173,7 @@ impl<'m> Compiler<'m> {
             _ => return Err(indexed_expression()),
         };
         let layout = &self.indexed[sort];
-        if fields.iter().all(|term| matches!(term, Term::Const(_))) {
+        if layout.count().is_some() && fields.iter().all(|term| matches!(term, Term::Const(_))) {
             let code = layout
                 .encode(fields.iter().map(|term| match term {
                     Term::Const(value) => Some(*value),
@@ -2180,27 +2212,31 @@ impl<'m> Compiler<'m> {
         Ok(term)
     }
 
-    /// Refuses keys and elements of a set that have numbers instead of an
-    /// atom each, since the other sorts leave too few atoms.
-    fn require_atoms(&self, shape: &Shape) -> Result<(), Unsupported> {
-        let require = |sort: &str, uses: &str| match self.indexed.get(sort) {
-            Some(layout) => Err(Unsupported::lacking_bits(format!(
-                "{uses} needs an atom for each of the {} values of {sort}, and rprob has 64 \
-                 atoms for all sorts",
-                layout.count
-            ))),
-            None => Ok(()),
+    /// Refuses a sort that has numbers instead of an atom each, since the
+    /// other sorts leave too few atoms, where `uses` needs one for each.
+    fn require_atom_each(&self, sort: &str, uses: &str) -> Result<(), Unsupported> {
+        let Some(layout) = self.indexed.get(sort) else {
+            return Ok(());
         };
+        Err(Unsupported::lacking_bits(format!(
+            "{uses} needs an atom for each of the {} values of {sort}, and rprob has 64 atoms for \
+             all sorts",
+            self.counted(sort, layout)?
+        )))
+    }
+
+    /// `require_atom_each` for the keys and the elements of a set.
+    fn require_atoms(&self, shape: &Shape) -> Result<(), Unsupported> {
         let (values, mult) = match shape {
             Shape::Unary { sig, mult } => (sig, mult),
             Shape::Binary { from, to, mult } => {
-                require(from, &format!("a relation from {from}"))?;
+                self.require_atom_each(from, &format!("a relation from {from}"))?;
                 (to, mult)
             }
         };
         match mult {
             Mult::One | Mult::Lone => Ok(()),
-            Mult::Set | Mult::Some => require(values, &format!("a set of {values}")),
+            Mult::Set | Mult::Some => self.require_atom_each(values, &format!("a set of {values}")),
         }
     }
 
@@ -2216,7 +2252,7 @@ impl<'m> Compiler<'m> {
                         pairs: 0,
                         tuples: Vec::new(),
                         integer_mask: None,
-                        ordinal_count: Some(layout.count),
+                        ordinal_count: Some(self.counted(sig, layout)?),
                         refinement: self
                             .refined
                             .get(sig.as_str())
@@ -3492,6 +3528,9 @@ impl<'m> Compiler<'m> {
     fn computed_value(&self, expression: &Expr) -> bool {
         if let Some(held) = self.held(expression) {
             return held.open && !self.model.is_integer_sort(held.sort) || self.is_long(held);
+        }
+        if self.has_no_code(expression) {
+            return true;
         }
         match expression {
             Expr::Variant(_, Some(payload)) => {
@@ -4977,14 +5016,15 @@ impl<'m> Compiler<'m> {
             .enumerate()
             .map(|(index, (param, sort))| {
                 let (domain, support) = if let Some(layout) = self.indexed.get(sort.as_str()) {
+                    let count = self
+                        .counted(sort, layout)
+                        .map_err(|error| error.of(param))?;
                     (
-                        self.refined.get(sort.as_str()).map_or_else(
-                            || bits::Candidates::Ordinals {
-                                start: 1,
-                                count: layout.count,
-                            },
-                            |valid| bits::Candidates::Table(valid.to_vec()),
-                        ),
+                        self.refined
+                            .get(sort.as_str())
+                            .map_or(bits::Candidates::Ordinals { start: 1, count }, |valid| {
+                                bits::Candidates::Table(valid.to_vec())
+                            }),
                         0,
                     )
                 } else {
@@ -5080,6 +5120,31 @@ impl<'m> Compiler<'m> {
         }
         Ok(())
     }
+}
+
+/// The sorts whose values a relation or an argument holds, with those of their
+/// parts.
+fn stored_sorts(model: &Model) -> BTreeSet<&str> {
+    let mut pending = Vec::new();
+    for relation in &model.relations {
+        match &relation.shape {
+            Shape::Unary { sig, .. } => pending.push(sig.as_str()),
+            Shape::Binary { from, to, .. } => pending.extend([from.as_str(), to]),
+        }
+    }
+    let params = (model.actions.iter().map(|action| &action.params))
+        .chain(model.checks.iter().map(|check| &check.params))
+        .chain(model.temporal.iter().map(|check| &check.params));
+    pending.extend(params.flatten().map(|(_, sort)| sort.as_str()));
+    let mut found = BTreeSet::new();
+    while let Some(sort) = pending.pop() {
+        if found.insert(sort)
+            && let Some(ty) = model.value_type(sort)
+        {
+            pending.extend(ty.children());
+        }
+    }
+    found
 }
 
 fn counted_set(mut expr: &Expr, mut after: bool) -> Option<(&Expr, bool)> {
@@ -5385,7 +5450,9 @@ fn lower_with<'a, const TRACE: bool>(
             true => Slot::State(slots.len()),
             false => Slot::Config(slots.len()),
         };
-        if let Some(words) = compiler.row_words(&relation.shape)? {
+        let words =
+            (compiler.row_words(&relation.shape)).map_err(|error| error.of(&relation.name))?;
+        if let Some(words) = words {
             slots.extend(words.iter().cloned().map(bits::Domain::rows));
             (compiler.slots).insert(&relation.name, (slot, Width::Binary, 0));
             compiler.indexed_rows.insert(&relation.name, words);

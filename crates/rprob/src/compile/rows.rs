@@ -148,7 +148,8 @@ impl<'m> Compiler<'m> {
         self.require_atoms(shape)?;
         let words = if let Some(layout) = self.indexed.get(to.as_str()) {
             let allowed = self.refined.get(to.as_str()).cloned();
-            indexed_rows::Layout::words(self.sort(from)?, layout.count, *mult, allowed, None)
+            let count = self.counted(to, layout)?;
+            indexed_rows::Layout::words(self.sort(from)?, count, *mult, allowed, None)
         } else if self.packed && self.sparse.is_some() && matches!(mult, Mult::One | Mult::Lone) {
             // A value that breaks its declaration has a digit as well.
             let atoms = self.raw_sort(to)?;

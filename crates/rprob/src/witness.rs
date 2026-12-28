@@ -314,7 +314,8 @@ impl Layout<'_> {
                         let (size, code) = match self.refined.get(sort.as_str()) {
                             Some(codes) => (codes.len(), codes[instance % codes.len()]),
                             None if let Some(layout) = self.indexed.get(sort.as_str()) => {
-                                (layout.count, (instance % layout.count) as u64 + 1)
+                                let size = layout.count().expect("the codes of an argument");
+                                (size, (instance % size) as u64 + 1)
                             }
                             None => {
                                 let codes = &self.sorts[sort.as_str()];

@@ -1,5 +1,7 @@
 //! Ordinals for scalar structured values whose full domain cannot fit in bits.
-//! Zero denotes absence. Every other code is one plus its domain ordinal.
+//! Zero denotes absence. Every other code is one plus its domain ordinal. A
+//! domain with more values than a code tells apart has no codes at all: its
+//! values are held by their parts, and none is stored (#462).
 use crate::compile::Integers;
 use idealis_semantics::reference::Data;
 use std::sync::Arc;
@@ -17,11 +19,17 @@ impl Field {
         }
     }
 
-    pub(crate) fn size(&self) -> usize {
+    /// The number of values, where each has a code.
+    pub(crate) fn count(&self) -> Option<usize> {
         match self {
-            Self::Bits(bits) => bits.len(),
+            Self::Bits(bits) => Some(bits.len()),
             Self::Indexed(layout) => layout.count,
         }
+    }
+
+    /// `count` of a part of values that have codes.
+    fn size(&self) -> usize {
+        self.count().expect("a part whose values have codes")
     }
 
     fn ordinal(&self, code: u64) -> Option<usize> {
@@ -29,7 +37,7 @@ impl Field {
             Self::Bits(bits) => bits.iter().position(|&bit| bit == code),
             Self::Indexed(layout) => {
                 let ordinal = usize::try_from(code.checked_sub(1)?).ok()?;
-                (ordinal < layout.count).then_some(ordinal)
+                (ordinal < layout.count?).then_some(ordinal)
             }
         }
     }
@@ -57,14 +65,17 @@ impl Field {
 }
 
 pub(crate) struct Layout {
-    pub(crate) count: usize,
+    /// The number of values, and none where they have no codes.
+    count: Option<usize>,
     kind: Kind,
 }
 
 enum Kind {
     Sequence {
         element: Field,
-        /// Offset of each length, plus the total as a sentinel.
+        max: usize,
+        /// Offset of each length, plus the total as a sentinel, where the
+        /// values have codes.
         offsets: Vec<usize>,
     },
     Record {
@@ -100,14 +111,14 @@ impl Layout {
             return None;
         };
         let field = fields.iter().position(|(key, _)| key == name)?;
-        // Empty record domains have no nonzero code, so their stride is unused.
-        let stride = if self.count == 0 {
-            1
-        } else {
-            fields[field + 1..]
+        // A record domain that is empty or has no codes has no nonzero code,
+        // so its stride is unused.
+        let stride = match self.count {
+            None | Some(0) => 1,
+            Some(_) => fields[field + 1..]
                 .iter()
                 .map(|(_, domain)| domain.size())
-                .product()
+                .product(),
         };
         Some((
             Projection {
@@ -133,14 +144,14 @@ impl Layout {
 
     pub(crate) fn sequence_element(&self) -> Option<(&Field, usize)> {
         match &self.kind {
-            Kind::Sequence { element, offsets } => Some((element, offsets.len() - 2)),
+            Kind::Sequence { element, max, .. } => Some((element, *max)),
             Kind::Record { .. } | Kind::Integers(_) => None,
         }
     }
 
     pub(crate) fn numbered(integers: Integers) -> Self {
         Self {
-            count: integers.values().count(),
+            count: Some(integers.values().count()),
             kind: Kind::Integers(integers),
         }
     }
@@ -154,7 +165,10 @@ impl Layout {
     }
 
     fn sequence_digits(&self, ordinal: usize) -> (&Field, impl Iterator<Item = usize>) {
-        let Kind::Sequence { element, offsets } = &self.kind else {
+        let Kind::Sequence {
+            element, offsets, ..
+        } = &self.kind
+        else {
             unreachable!("sequence layout")
         };
         let len = offsets.partition_point(|&offset| offset <= ordinal) - 1;
@@ -178,37 +192,38 @@ impl Layout {
         items
     }
 
-    pub(crate) fn sequence(element: Field, max: usize) -> Option<Self> {
-        let mut offsets = vec![0usize];
-        let mut block = 1usize;
-        for length in 0..=max {
-            offsets.push(offsets.last()?.checked_add(block)?);
-            if length < max {
-                block = block.checked_mul(element.size())?;
-            }
-        }
-        let count = *offsets.last()?;
-        count.checked_add(1)?;
-        Some(Self {
-            count,
-            kind: Kind::Sequence { element, offsets },
-        })
+    /// The number of values, where each has a code.
+    pub(crate) fn count(&self) -> Option<usize> {
+        self.count
     }
 
-    pub(crate) fn record(name: String, fields: Vec<(String, Field)>) -> Option<Self> {
-        let count = fields.iter().try_fold(1usize, |count, (_, domain)| {
-            count.checked_mul(domain.size())
-        })?;
-        count.checked_add(1)?;
-        Some(Self {
-            count,
+    pub(crate) fn sequence(element: Field, max: usize) -> Self {
+        let offsets = element.count().and_then(|size| lengths(size, max));
+        Self {
+            count: offsets.as_ref().and_then(|offsets| offsets.last().copied()),
+            kind: Kind::Sequence {
+                element,
+                max,
+                offsets: offsets.unwrap_or_default(),
+            },
+        }
+    }
+
+    pub(crate) fn record(name: String, fields: Vec<(String, Field)>) -> Self {
+        let mut sizes = fields.iter().map(|(_, domain)| domain.count());
+        Self {
+            count: (sizes.try_fold(1usize, |count, size| count.checked_mul(size?)))
+                .filter(|&count| count < usize::MAX),
             kind: Kind::Record { name, fields },
-        })
+        }
     }
 
     pub(crate) fn encode(&self, values: impl ExactSizeIterator<Item = Option<u64>>) -> Option<u64> {
+        let count = self.count?;
         let rank = match &self.kind {
-            Kind::Sequence { element, offsets } => {
+            Kind::Sequence {
+                element, offsets, ..
+            } => {
                 let len = values.len();
                 if len >= offsets.len() - 1 {
                     return None;
@@ -230,7 +245,7 @@ impl Layout {
             }
             Kind::Integers(_) => unreachable!("an integer has no parts"),
         };
-        (rank < self.count).then_some(rank as u64 + 1)
+        (rank < count).then_some(rank as u64 + 1)
     }
 
     pub(crate) fn decode(&self, ordinal: usize, atoms: &[Data]) -> Data {
@@ -260,4 +275,19 @@ impl Layout {
             Kind::Integers(integers) => Data::Int(integers.decode(ordinal as u64 + 1)),
         }
     }
+}
+
+/// The offset of each length up to `max` among the sequences of elements with
+/// `size` values, and their number. None where a code does not reach them all.
+fn lengths(size: usize, max: usize) -> Option<Vec<usize>> {
+    let mut offsets = vec![0usize];
+    let mut block = 1usize;
+    for length in 0..=max {
+        offsets.push(offsets.last()?.checked_add(block)?);
+        if length < max {
+            block = block.checked_mul(size)?;
+        }
+    }
+    offsets.last()?.checked_add(1)?;
+    Some(offsets)
 }

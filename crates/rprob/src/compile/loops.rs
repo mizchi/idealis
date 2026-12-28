@@ -11,7 +11,8 @@ pub(super) const MAY_LEAVE: &str = "a value that a fold computes may leave its s
 pub(super) struct Held<'m> {
     pub(super) sort: &'m str,
     /// Whether the value, or a part of it, may have no code, because an
-    /// integer or the length of a sequence in it may leave its sort.
+    /// integer or the length of a sequence in it may leave its sort, or
+    /// because no value of its sort has one.
     pub(super) open: bool,
     /// The integers that it may be, where it is one.
     pub(super) reach: Reach,
@@ -99,6 +100,7 @@ impl<'m> Compiler<'m> {
                     && let Some(ty) = self.model.value_type(part)
                 {
                     open |= part != sort && self.model.sequence(part).is_some();
+                    open |= self.lacks_codes(part);
                     pending.extend(ty.children());
                 }
             }
@@ -174,7 +176,8 @@ impl<'m> Compiler<'m> {
 
     /// Every value of a sort without atoms, one by one (#466).
     pub(super) fn every_value(&self, sort: &str) -> Result<indexed_sets::Expression, Unsupported> {
-        let count = self.indexed.get(sort).ok_or_else(indexed_expression)?.count;
+        let layout = self.indexed.get(sort).ok_or_else(indexed_expression)?;
+        let count = self.counted(sort, layout)?;
         self.spend_nodes(count)?;
         Ok(indexed_sets::Expression::Every(count as u64))
     }
@@ -182,7 +185,10 @@ impl<'m> Compiler<'m> {
     /// How many values of a whole sort a domain may give, and one where it
     /// reads none: other sets are as small as what a state stores.
     fn listed(&self, sort: &str, domain: Option<&Expr>, bound: &Bindings) -> usize {
-        let every = |sort: &str| self.indexed.get(sort).map_or(1, |layout| layout.count);
+        let every = |sort: &str| {
+            let layout = self.indexed.get(sort);
+            layout.map_or(1, |layout| layout.count().unwrap_or(usize::MAX))
+        };
         let Some(domain) = domain else {
             return every(sort);
         };

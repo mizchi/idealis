@@ -130,8 +130,14 @@ pub(crate) struct Layout {
 }
 
 impl Layout {
-    pub(crate) fn count(elements: usize, max: usize) -> usize {
-        (0..=max).map(|length| elements.pow(length as u32)).sum()
+    /// The number of sequences, or none where it exceeds a word.
+    pub(crate) fn count(elements: usize, max: usize) -> Option<usize> {
+        let (mut count, mut block) = (1usize, 1usize);
+        for _ in 0..max {
+            block = block.checked_mul(elements)?;
+            count = count.checked_add(block)?;
+        }
+        Some(count)
     }
 
     pub(crate) fn decode(&self, bit: u64) -> Vec<u64> {
