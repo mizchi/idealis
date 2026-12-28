@@ -20,7 +20,7 @@ pub(crate) enum Item {
 /// allow one, so two values are equal where their parts are.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Built {
-    /// The tagged bits of the case of a variant, and none for other values.
+    /// `CaseLayout::mask` of the case of a variant, and none for other values.
     pub(crate) case: u64,
     pub(crate) parts: Vec<Item>,
     /// Why the value has no code, which its parts decide.

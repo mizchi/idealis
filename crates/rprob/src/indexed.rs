@@ -84,6 +84,8 @@ enum Kind {
     },
     /// The integers of a sort, which have no atoms (#450).
     Integers(Integers),
+    /// The values of a variant that is stored nowhere (#502), without codes.
+    Variant,
 }
 
 pub(crate) struct Projection {
@@ -145,7 +147,7 @@ impl Layout {
     pub(crate) fn sequence_element(&self) -> Option<(&Field, usize)> {
         match &self.kind {
             Kind::Sequence { element, max, .. } => Some((element, *max)),
-            Kind::Record { .. } | Kind::Integers(_) => None,
+            Kind::Record { .. } | Kind::Integers(_) | Kind::Variant => None,
         }
     }
 
@@ -153,6 +155,13 @@ impl Layout {
         Self {
             count: Some(integers.values().count()),
             kind: Kind::Integers(integers),
+        }
+    }
+
+    pub(crate) fn variant() -> Self {
+        Self {
+            count: None,
+            kind: Kind::Variant,
         }
     }
 
@@ -244,6 +253,7 @@ impl Layout {
                     })?
             }
             Kind::Integers(_) => unreachable!("an integer has no parts"),
+            Kind::Variant => unreachable!("a variant with a code has an atom"),
         };
         (rank < count).then_some(rank as u64 + 1)
     }
@@ -273,6 +283,7 @@ impl Layout {
                 Data::Record(name.clone(), values)
             }
             Kind::Integers(integers) => Data::Int(integers.decode(ordinal as u64 + 1)),
+            Kind::Variant => unreachable!("a variant with a code has an atom"),
         }
     }
 }

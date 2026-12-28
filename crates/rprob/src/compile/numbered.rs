@@ -75,7 +75,11 @@ fn stored_integers(model: &Model) -> Option<String> {
             .then(|| format!("{}: a set of {}", relation.name, values(sort)))
     });
     relations.or_else(|| {
-        let mut cases = model.variants.iter().flat_map(|variant| &variant.cases);
+        let stored = stored_sorts(model);
+        let variants = model.variants.iter();
+        let mut cases = variants
+            .filter(|variant| stored.contains(variant.name.as_str()))
+            .flat_map(|variant| &variant.cases);
         cases.find_map(|case| {
             let payload = case.payload.as_deref().filter(|sort| holds(sort))?;
             Some(format!("{}: {} in a variant", case.tag, values(payload)))

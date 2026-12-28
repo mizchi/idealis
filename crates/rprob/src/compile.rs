@@ -10,8 +10,8 @@ use crate::{
     set_rows, sparse, temporal, value_sets, values,
 };
 use idealis_syntax::{
-    Arith, Compare, Expr, Extremum, Formula, Int, IntCompare, Limit, Model, Mult, Phase,
-    Quantifier, SetOp, Shape, Steps, ValueType,
+    Arith, Case, Compare, Expr, Extremum, Formula, Int, IntCompare, Limit, Model, Mult, Phase,
+    Quantifier, SetOp, Shape, Steps, ValueType, Variant,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -1408,6 +1408,28 @@ struct Compiler<'m> {
 
 impl<'m> Compiler<'m> {
     fn new(model: &'m Model, budget: InitialBudget, storage: Storage) -> Result<Self, Unsupported> {
+        let refusal = match Self::with_atoms(model, budget, storage, true) {
+            Err(refusal) if refusal.lacks_bits && budget == InitialBudget::Narrowed => refusal,
+            compiler => return compiler,
+        };
+        // The variants that are stored nowhere can do without the atoms that
+        // the other types lack (#502).
+        let stored = stored_sorts(model);
+        let mut variants = model.variants.iter();
+        if variants.all(|variant| stored.contains(variant.name.as_str())) {
+            return Err(refusal);
+        }
+        Self::with_atoms(model, budget, storage, false).map_err(|error| refusal.or(error))
+    }
+
+    /// `every_variant` gives atoms to the values of a variant that is stored
+    /// nowhere as well, where these are enough.
+    fn with_atoms(
+        model: &'m Model,
+        budget: InitialBudget,
+        storage: Storage,
+        every_variant: bool,
+    ) -> Result<Self, Unsupported> {
         let Storage {
             numbered,
             packed,
@@ -1526,6 +1548,7 @@ impl<'m> Compiler<'m> {
             compiler.sorts.insert(&range.name, atoms.clone());
             compiler.refined.insert(&range.name, atoms.into());
         }
+        let stored = stored_sorts(model);
         for ty in model
             .value_types_in_dependency_order()
             .map_err(|error| Unsupported::new(error.message))?
@@ -1574,37 +1597,13 @@ impl<'m> Compiler<'m> {
                     );
                 }
                 ValueType::Variant(spec) => {
-                    let mut domain = Vec::new();
-                    for case in &spec.cases {
-                        let payloads = case
-                            .payload
-                            .as_deref()
-                            .map(|sort| {
-                                let uses = format!("the payload of {}", case.tag);
-                                compiler.require_atom_each(sort, &uses)?;
-                                compiler.sort(sort).map(<[u64]>::to_vec)
-                            })
-                            .transpose()
-                            .map_err(|error| error.of(&spec.name))?;
-                        let values = compiler.allocate(payloads.as_ref().map_or(1, Vec::len))?;
-                        let mask = values.iter().fold(0, |mask, bit| mask | bit);
-                        let payloads = values
-                            .iter()
-                            .copied()
-                            .zip(payloads.unwrap_or_default())
-                            .collect();
-                        let numeric = matches!(case.payload.as_deref(), Some("Int" | "Nat"));
-                        compiler.cases.insert(
-                            &case.tag,
-                            Arc::new(values::CaseLayout {
-                                mask,
-                                numeric,
-                                payloads,
-                            }),
-                        );
-                        domain.extend(values);
+                    let start = compiler.atom_count;
+                    if budget != InitialBudget::Narrowed || stored.contains(spec.name.as_str()) {
+                        compiler.tag_values(spec)?;
+                    } else if !every_variant || compiler.tag_values(spec).is_err() {
+                        compiler.atom_count = start;
+                        compiler.number_cases(spec);
                     }
-                    compiler.sorts.insert(&spec.name, domain);
                 }
                 ValueType::Sequence(spec) => {
                     if let Some(element) = compiler.indexed.get(spec.element.as_str()) {
@@ -1653,6 +1652,49 @@ impl<'m> Compiler<'m> {
             compiler.sparse = Some(RefCell::default());
         }
         Ok(compiler)
+    }
+
+    /// Gives an atom to each case of a variant with each of its payloads.
+    fn tag_values(&mut self, spec: &'m Variant) -> Result<(), Unsupported> {
+        let mut domain = Vec::new();
+        for case in &spec.cases {
+            let payloads = (self.payload_atoms(case)).map_err(|error| error.of(&spec.name))?;
+            let values = self.allocate(payloads.as_ref().map_or(1, Vec::len))?;
+            let layout = values::CaseLayout {
+                mask: values.iter().fold(0, |mask, bit| mask | bit),
+                numeric: matches!(case.payload.as_deref(), Some("Int" | "Nat")),
+                payloads: (values.iter().copied())
+                    .zip(payloads.unwrap_or_default())
+                    .collect(),
+            };
+            self.cases.insert(&case.tag, Arc::new(layout));
+            domain.extend(values);
+        }
+        self.sorts.insert(&spec.name, domain);
+        Ok(())
+    }
+
+    /// The atoms of a payload, or none for a case without one.
+    fn payload_atoms(&self, case: &Case) -> Result<Option<Vec<u64>>, Unsupported> {
+        let Some(sort) = case.payload.as_deref() else {
+            return Ok(None);
+        };
+        self.require_atom_each(sort, &format!("the payload of {}", case.tag))?;
+        Ok(Some(self.sort(sort)?.to_vec()))
+    }
+
+    /// Tells the cases of a variant that is stored nowhere apart without an
+    /// atom for each value, which is held by its case and its payload (#502).
+    fn number_cases(&mut self, spec: &'m Variant) {
+        for (case, mask) in spec.cases.iter().zip(1..) {
+            let layout = values::CaseLayout {
+                mask,
+                numeric: false,
+                payloads: Vec::new(),
+            };
+            self.cases.insert(&case.tag, Arc::new(layout));
+        }
+        (self.indexed).insert(&spec.name, Arc::new(indexed::Layout::variant()));
     }
 
     fn refine_domains(&mut self) -> Result<(), Unsupported> {
@@ -1834,6 +1876,12 @@ impl<'m> Compiler<'m> {
 
     /// The refusal of a use that needs a code for each value of a sort.
     fn uncounted(&self, sort: &str) -> Unsupported {
+        if let Some(variant) = self.model.variant(sort) {
+            let refusals = variant.cases.iter().map(|case| self.payload_atoms(case));
+            let refusal = refusals.filter_map(Result::err).next();
+            let refusal = refusal.unwrap_or_else(|| Unsupported::lacking_bits(CROWDED_ATOMS));
+            return refusal.of(sort);
+        }
         let kind = match self.model.record(sort) {
             Some(_) => "data",
             None => "sequence",
@@ -1906,7 +1954,7 @@ impl<'m> Compiler<'m> {
         if let Some(held) = self.held(expr) {
             return self.indexed.contains_key(held.sort).then_some(held.sort);
         }
-        let sort = match expr {
+        let sort: &str = match expr {
             Expr::Name(name) => match bound.get(name) {
                 Some(Binding::Parameter { sort, .. }) => sort,
                 Some(Binding::Constant { .. } | Binding::Integer(_)) => return None,
@@ -1916,6 +1964,7 @@ impl<'m> Compiler<'m> {
                 },
             },
             Expr::Record(sort, _) | Expr::Sequence(sort, _) => sort,
+            Expr::Variant(..) => self.value_sort(expr)?,
             Expr::At(_, inner) => return self.indexed_sort(inner, bound),
             Expr::Append(seq, _)
             | Expr::Tail(seq)
@@ -1938,6 +1987,10 @@ impl<'m> Compiler<'m> {
                 let record = self.model.record(self.indexed_sort(receiver, bound)?)?;
                 &record.fields.iter().find(|(name, _)| name == field)?.1
             }
+            Expr::Payload(receiver, tag) => {
+                self.indexed_sort(receiver, bound)?;
+                self.payload_sort(tag)?
+            }
             Expr::If(_, yes, no) => {
                 return self
                     .indexed_sort(yes, bound)
@@ -1945,9 +1998,7 @@ impl<'m> Compiler<'m> {
             }
             _ => return None,
         };
-        self.indexed
-            .get_key_value(sort.as_str())
-            .map(|(&key, _)| key)
+        self.indexed.get_key_value(sort).map(|(&key, _)| key)
     }
 
     fn indexed_element_sort(&self, seq: &Expr, bound: &Bindings) -> Option<&'m str> {
@@ -2166,6 +2217,18 @@ impl<'m> Compiler<'m> {
                     .iter()
                     .map(|value| self.indexed_field(&spec.element, value, bound, after, write))
                     .collect::<Result<Vec<_>, _>>()?
+            }
+            Expr::Variant(tag, payload) if self.value_sort(expr) == Some(sort) => {
+                let payload = match payload {
+                    Some(payload) => {
+                        let sort = self.payload_sort(tag).ok_or_else(indexed_expression)?;
+                        self.indexed_field(sort, payload, bound, after, write)?
+                    }
+                    // The same in each value of the case.
+                    None => Term::Const(0),
+                };
+                let case = Arc::clone(&self.cases[tag.as_str()]);
+                return Ok(Term::Variant(case, Box::new(payload)));
             }
             _ => return Err(indexed_expression()),
         };
@@ -2686,20 +2749,23 @@ impl<'m> Compiler<'m> {
             Expr::Payload(receiver, tag) => {
                 let case = &self.cases[tag.as_str()];
                 let (_, term, support) = self.lower_term(receiver, bound, after)?;
-                if let Term::Const(bits) = term {
-                    let value = values::project(bits, &case.payloads);
+                if let Term::Const(bits) = term
+                    && let value = values::project(bits, &case.payloads)
+                    && value != 0
+                {
                     return Ok((Width::Unary, Term::Const(value), value));
                 }
-                let support = if support == 0 && self.sparse.is_none() {
-                    case.mask
-                } else {
-                    support
+                // A value that is known to be of another case is read in a
+                // branch that is not taken, but has the form of one that is.
+                let support = match values::project(support, &case.payloads) {
+                    0 => values::project(case.mask, &case.payloads),
+                    support => support,
                 };
                 self.spend_nodes(case.payloads.len())?;
                 Ok((
                     Width::Unary,
                     Term::Field(Box::new(term), case.payloads.clone()),
-                    values::project(support, &case.payloads),
+                    support,
                 ))
             }
             Expr::Keys(relation) => {
@@ -3666,13 +3732,14 @@ impl<'m> Compiler<'m> {
                 let (_, sort) = record.fields.iter().find(|(name, _)| name == field)?;
                 Some(sort)
             }
-            Expr::Payload(_, tag) => (self.model.variants.iter())
-                .flat_map(|variant| &variant.cases)
-                .find(|case| case.tag == *tag)?
-                .payload
-                .as_deref(),
+            Expr::Payload(_, tag) => self.payload_sort(tag),
             _ => None,
         }
+    }
+
+    fn payload_sort(&self, tag: &str) -> Option<&'m str> {
+        let mut cases = (self.model.variants.iter()).flat_map(|variant| &variant.cases);
+        cases.find(|case| case.tag == tag)?.payload.as_deref()
     }
 
     /// The values of an expression that may hold computed integers, and of
@@ -4168,10 +4235,14 @@ impl<'m> Compiler<'m> {
                     return Ok(test);
                 }
                 // The path of a sequence operation below compares elements
-                // too, but reads only stored values on the other side.
+                // too, but reads only stored values on the other side, and no
+                // set of them.
                 let sides = [left, right];
-                let whole =
-                    |side: &&Expr| self.sequence_operation(side) || !self.computed_value(side);
+                let whole = |side: &&Expr| {
+                    self.sequence_operation(side)
+                        || !self.computed_value(side)
+                            && self.indexed_set_sort(side, bound).is_none()
+                };
                 if sides.iter().any(|side| self.computed_value(side))
                     && !(sides.iter().any(|side| self.sequence_operation(side))
                         && sides.iter().all(whole))

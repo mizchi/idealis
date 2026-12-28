@@ -37,6 +37,8 @@ pub(crate) fn project(input: u64, mapping: &[(u64, u64)]) -> u64 {
 pub(crate) type Cases<'a> = BTreeMap<&'a str, Arc<CaseLayout>>;
 
 pub(crate) struct CaseLayout {
+    /// The tagged bits, or the number of the case where the values of the
+    /// variant have none (#502).
     pub(crate) mask: u64,
     pub(crate) numeric: bool,
     /// Pairs of the tagged bit and its payload bit. Unit cases have no pairs.

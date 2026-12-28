@@ -203,7 +203,7 @@ model Deal {{
         ("", "", "c: Card, l: Long", "turn: l: sequence Long"),
         (
             "variant Move = Put(Table) | Pass",
-            "",
+            "var m: lone Move",
             "",
             "Move: data Table",
         ),
@@ -214,7 +214,7 @@ model Deal {{
         let refusal = refusal.unwrap_or_else(|| panic!("{source}")).to_string();
         assert_eq!(refusal, format!("{place} {limit}"), "{source}");
     }
-    let source = model("variant Move = Put(Pile) | Pass", "", "");
+    let source = model("variant Move = Put(Pile) | Pass", "var m: lone Move", "");
     let refusal = rprob::analyze_safety(&parse(&source), 100).err().unwrap();
     assert_eq!(
         refusal.to_string(),

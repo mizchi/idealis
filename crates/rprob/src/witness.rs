@@ -195,6 +195,9 @@ impl Layout<'_> {
                     }
                 }
                 ValueType::Variant(spec) => {
+                    if self.indexed.contains_key(spec.name.as_str()) {
+                        continue;
+                    }
                     for case in &spec.cases {
                         if case.payload.is_none() {
                             atoms.push(Data::Variant(case.tag.clone(), None));
