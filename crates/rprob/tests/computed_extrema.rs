@@ -273,3 +273,46 @@ fn an_extremum_of_nested_sets_computes_each_of_them_once() {
         }
     }
 }
+
+/// The value of a `map` is lowered for each key that its sort has, which a
+/// `max` read for each pair of integers made too much for a wide scope (#499).
+#[test]
+fn an_extremum_is_the_value_of_a_map() {
+    let walk = |scope: &str, rows: &str| {
+        format!(
+            "model Walk {{
+  entity Tile = 1..3
+  scope Int = {scope}
+  var at: one Tile
+  var size: one Int
+  var bag: set Int
+  var r: Tile -> lone Int
+  init {{ at = 1, size = 0, bag = {{1}}, r = {{}} }}
+  behavior go(t: Tile) {{
+    guard {{ t = at + 1 }}
+    update {{ at = t, bag = {{at}}, size = size + 1, r = {rows} }}
+  }}
+  {}
+}}",
+            invariants(&["#r < 3", "at.r in {2}", "r.{2} = {}"])
+        )
+    };
+    for rows in [
+        "map(k: {size} | max({at, 2}))",
+        "map(k: {size} | min({at, 2}))",
+        "map(k: {size} | max({at, size, 2}))",
+        "map(k: {size} | max({k, 2}))",
+        "map(k: {size} | max(select(i: Tile | i <= at)))",
+        "map(k: {size} | min(select(i: Tile | i <= at)))",
+        "map(k: {at} | max({at, 2}))",
+        "{size} -> max({at, 2})",
+        "map(k: {size} | if { at > 2 } then at else 2)",
+    ] {
+        // `size` is 0 at first, and no tile, or 1, which is one.
+        for first in ["size = 0", "size = 1"] {
+            for scope in ["0..40", "0..63"] {
+                agreed(&walk(scope, rows).replace("size = 0", first));
+            }
+        }
+    }
+}
