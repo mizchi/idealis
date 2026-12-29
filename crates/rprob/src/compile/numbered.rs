@@ -534,11 +534,12 @@ impl<'m> Compiler<'m> {
     }
 
     /// Whether what a field is given is one value where the field is read. `max`
-    /// and `min` of an empty set are none, but the type checker requires that
-    /// the set is known to hold an integer there.
+    /// and `min` of an empty set are none, as is `at` outside a sequence (#505),
+    /// but the type checker requires that there is known to be a value there.
     pub(super) fn one_in_field(&self, expr: &Expr, bound: &Bindings) -> bool {
         match expr {
-            Expr::Extremum(..) => true,
+            Expr::Extremum(..) | Expr::Index(..) => true,
+            Expr::At(_, inner) => self.one_in_field(inner, bound),
             Expr::If(_, yes, no) => self.one_in_field(yes, bound) && self.one_in_field(no, bound),
             _ => self.exactly_one(expr, bound),
         }
@@ -664,7 +665,8 @@ impl<'m> Compiler<'m> {
             let (_, term) = self.term(expr, bound, after)?;
             return Ok(Term::Recode(Box::new(term), own, integers));
         }
-        if self.one_in_field(expr, bound) && self.reach(expr, bound).is_within(integers.values()) {
+        let reach = self.reach_of_integer(expr, bound);
+        if self.one_in_field(expr, bound) && reach.is_within(integers.values()) {
             let operand = Box::new(self.numbered_operand(expr, bound, after)?);
             let value = value_sets::Expression::Integers(operand, integers);
             return Ok(Term::OnlyValue(Box::new(value)));
@@ -716,7 +718,8 @@ impl<'m> Compiler<'m> {
     /// Whether a value is surely one integer of the range sort of a field.
     pub(super) fn stays_in_field(&self, sort: &str, expr: &Expr, bound: &Bindings) -> bool {
         (self.model.range_bounds(sort)).is_some_and(|(low, high)| {
-            self.one_in_field(expr, bound) && self.reach(expr, bound).is_within(low..high + 1)
+            let reach = self.reach_of_integer(expr, bound);
+            self.one_in_field(expr, bound) && reach.is_within(low..high + 1)
         })
     }
 

@@ -219,7 +219,7 @@ impl Compiler<'_> {
     }
 
     /// The integers that an expression of one integer may be.
-    fn reach_of_integer(&self, expr: &Expr, bound: &Bindings) -> Reach {
+    pub(super) fn reach_of_integer(&self, expr: &Expr, bound: &Bindings) -> Reach {
         let reach = self.reach(expr, bound);
         match expr {
             Expr::Arith(..) => reach,

@@ -1,5 +1,6 @@
-//! Variables over a part of a range sort in a field of that sort (#493), next
-//! to the reference evaluator's answers.
+//! Variables over a part of a range sort (#493), and the elements of a
+//! sequence (#505), in a field of that sort, next to the reference evaluator's
+//! answers.
 mod support;
 use support::{STATES, agreed, invariants, parse};
 
@@ -190,6 +191,89 @@ fn a_refusal_names_the_variable_that_may_leave_the_range() {
                 .to_string();
             assert!(error.contains("Note.from"), "{error}");
             assert!(error.contains("n may be outside Tile"), "{error}");
+        }
+    }
+}
+
+/// Tables of the integers that a field is given, by where they are read.
+const TABLES: [&str; 13] = [
+    "Table[1, 3, 4]",
+    "Table[1, 3, 9]",
+    "append(Table[2], 5)",
+    "append(Table[1, 5], level)",
+    "append(Table[], level + 1)",
+    "tail(Table[9, 1, 2])",
+    "removeAll(Table[9, 2, 9, 5], 9)",
+    "take(Table[4, 5, 9], 2)",
+    "if { level = 1 } then Table[1, 2] else Table[3]",
+    "fold(i: 1..3, t = Table[] | append(t, i + 1))",
+    "fold(i: 1..3, t = Table[] | append(t, i))",
+    "fold(i: 1..30, t = Table[1, 2, 3] | append(tail(t), if { len(t) > 2 } then 4 else 3))",
+    "fold(i: Step, t = Table[] | append(t, i * 4))",
+];
+
+/// `power` is an element of the table where there is one (#505).
+#[test]
+fn an_element_of_a_table_is_given_to_a_field() {
+    let hit = |unit: &str| format!("Hit {{ by: {unit}, power: power, hand: Hand[{unit}] }}");
+    let (u, mage, knight) = (hit("u"), hit("Mage"), hit("Knight"));
+    for (powers, hands) in [("1..5", 1), ("1..5", 4), ("1..70", 1), ("1..70", 4)] {
+        let scopes = match powers {
+            "1..5" => ["0..9", "0..90"],
+            _ => ["0..80", "0..90"],
+        };
+        for (table, scope) in TABLES.iter().zip(scopes.iter().cycle()) {
+            agreed(&format!(
+                "enum Unit = Knight | Mage
+sequence Hand = Unit, max = {hands}
+sequence Table = Int, max = 4
+data Hit = {{ by: Unit, power: Power, hand: Hand }}
+sequence Hits = Hit, max = 2
+model Duel {{
+  entity Power = {powers}
+  entity Step = 0..2
+  scope Int = {scope}
+  var level: one Int
+  var last: one Hit
+  var hits: one Hits
+  init {{ level = 0, last = Hit {{ by: Knight, power: 1, hand: Hand[] }}, hits = Hits[] }}
+  derive power = at({table}, level)
+  behavior train() {{ guard {{ level < 2 }} update {{ level = level + 1 }} }}
+  behavior strike(u: Unit) {{
+    guard {{ some power, {u} != last, {u} not in elements(hits), len(hits) < 2 }}
+    update {{ last = {u}, hits = append(hits, {u}) }}
+  }}
+  invariant Fresh {{ some power implies {mage} != last }}
+  invariant Weak {{ some power implies {mage}.power < 4 }}
+  invariant Alone {{ some power implies Hits[{mage}] != hits }}
+  invariant Kept {{ some power implies removeAll(hits, {mage}) = hits }}
+  invariant Told {{ last = (if {{ some power }} then {knight} else last) or level != 2 }}
+  invariant Counted {{
+    fold(v: {table}, n = 0 | if {{ v = last.power }} then n + 1 else n) < 2
+  }}
+}}"
+            ));
+        }
+    }
+}
+
+/// A short fold reads the elements of its domain one by one.
+#[test]
+fn a_fold_gives_the_elements_of_a_table_to_a_field() {
+    for scope in ["0..6", "0..90"] {
+        for kind in [INT, PACE] {
+            let claims: Vec<_> = (["append(Sizes[], 1)", "append(Sizes[at], 2)", "Sizes[3, size]"].iter())
+                .flat_map(|sizes| {
+                    let note = format!("Note {{ from: v, loud: {}, long: 1 }}", kind.1);
+                    [
+                        format!("fold(v: {sizes}, n = 0 | if {{ v in Tile and {note} = note }} then n + 1 else n) = 0"),
+                        format!("fold(v: {sizes}, r = route | if {{ v in Tile }} then removeAll(r, {note}) else r) = route"),
+                    ]
+                })
+                .collect();
+            let claims: Vec<_> = claims.iter().map(String::as_str).collect();
+            let model = walk(kind, scope, &invariants(&claims));
+            agreed(&format!("sequence Sizes = Int, max = 3\n{model}"));
         }
     }
 }
