@@ -241,3 +241,83 @@ fn integers_of_rows_that_meet_break_the_declaration() {
         }
     }
 }
+
+/// `balance` falls to -1 in two steps, which has an atom in the scope.
+fn bank(others: &str, scope: &str, key: &str, rows: &str) -> String {
+    format!(
+        "{others}
+data Place = {{ slot: Slot }}
+data Mark = {{ slot: Slot, rank: Nat }} where {{ rank < 2 }}
+model Bank {{
+  entity Slot = 1..3
+  scope Int = {scope}
+  var balance: one Int
+  var saved: {key} -> lone Nat
+  init {{ balance = 1, saved = {{}} }}
+  behavior spend() {{ guard {{ balance > -2 }} update {{ balance = balance - 1 }} }}
+  behavior save(slot: Slot) {{ guard {{ saved = {{}} }} update {{ saved = {rows} }} }}
+  invariant Few {{ #saved < 3 }}
+}}"
+    )
+}
+
+/// A negative integer of the scope is no value of `Nat`, so a step that stores
+/// it leaves the scope, whether the rows have a bit for each pair or for each
+/// value of a key (#506).
+#[test]
+fn a_negative_integer_in_a_row_of_nat_leaves_the_scope() {
+    let place = "Place { slot: slot }";
+    let mark = "Mark { slot: slot, rank: 1 }";
+    for (key, own) in [("Slot", "slot"), ("Place", place), ("Mark", mark)] {
+        for (rows, depth) in [
+            (format!("{own} -> balance"), 3),
+            (format!("saved ++ ({own} -> balance)"), 3),
+            (format!("map(k: {{{own}}} | balance)"), 3),
+            (
+                format!("map(k: {{{own}}} | if {{ balance < 0 }} then balance else 1)"),
+                3,
+            ),
+            (
+                format!("if {{ balance < 0 }} then {own} -> balance else saved"),
+                3,
+            ),
+            (format!("{own} -> (balance - 1)"), 2),
+        ] {
+            for others in ["", "enum Team = Red | Blue | Green"] {
+                for scope in ["-2..4", "-2..9"] {
+                    let answers = agreed(&bank(others, scope, key, &rows));
+                    let left = outcome(&answers, idealis_model::SCOPE);
+                    assert_eq!(left, Outcome::Violated { depth }, "{rows}");
+                    let declarations = outcome(&answers, idealis_model::DECLARATIONS);
+                    assert_eq!(declarations, Outcome::Unknown, "{rows}");
+                }
+            }
+        }
+    }
+}
+
+/// A row with a negative value leaves the scope also where its key is outside
+/// its sort. Such a key alone breaks the declaration.
+#[test]
+fn a_negative_value_counts_before_a_key_outside_its_sort() {
+    let broken = |depth| Outcome::Violated { depth };
+    for others in ["", "enum Team = Red | Blue | Green"] {
+        for (rows, declarations) in [
+            ("(balance - 4) -> (balance - 2)", Outcome::Unknown),
+            ("map(k: {balance - 4} | balance - 2)", Outcome::Unknown),
+            (
+                "saved ++ ((balance - 4) -> (balance - 2))",
+                Outcome::Unknown,
+            ),
+            ("map(k: {balance - 2} | k)", Outcome::Unknown),
+            ("saved ++ ((balance - 4) -> balance)", broken(1)),
+            ("saved ++ ((balance + 7) -> balance)", broken(1)),
+            ("map(k: {balance + slot} | 1)", broken(1)),
+            ("map(k: {balance} | k)", broken(2)),
+        ] {
+            let answers = agreed(&bank(others, "-2..4", "Slot", rows));
+            let own = outcome(&answers, idealis_model::DECLARATIONS);
+            assert_eq!(own, declarations, "{rows}");
+        }
+    }
+}

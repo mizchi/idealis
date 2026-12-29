@@ -415,14 +415,14 @@ impl Term {
                 if keys == Ok(0) {
                     return Ok(0);
                 }
-                let values = row.value.evaluate_write(env);
-                if values == Ok(0) {
-                    return Ok(0);
-                }
+                let values = match row.value.evaluate_write(env) {
+                    Ok(0) => return Ok(0),
+                    // A negative integer of the scope has a bit, but not as a
+                    // `Nat`.
+                    Ok(values) if values & !row.columns != 0 => Err(Escape::Scope),
+                    values => values,
+                };
                 let (keys, values) = Escape::both(keys, values)?;
-                if values & !row.columns != 0 {
-                    return Err(Escape::Scope);
-                }
                 Ok(match &row.product {
                     Some(op) => op.evaluate(keys, values),
                     None => bits::product(keys, values),
@@ -1656,6 +1656,28 @@ impl<'m> Compiler<'m> {
             compiler.sparse = Some(RefCell::default());
         }
         Ok(compiler)
+    }
+
+    /// Leaves negative integers out of the rows of relations to `Nat` (#506).
+    /// Such an integer of the scope has an atom, and a pair with a key once an
+    /// expression gives it one, so all of them are read before.
+    fn bound_naturals(&self, state: &mut [bits::Domain]) -> Result<(), Unsupported> {
+        let Some(layout) = &self.sparse else {
+            return Ok(());
+        };
+        for relation in &self.model.relations {
+            let Shape::Binary { to, .. } = &relation.shape else {
+                continue;
+            };
+            if to == idealis_syntax::NAT
+                && let Some(&(Slot::State(slot), ..)) = self.slots.get(relation.name.as_str())
+                && let Some(mask) = &mut state[slot].integer_mask
+            {
+                let naturals = self.sort(to)?.iter().fold(0, |mask, bit| mask | bit);
+                *mask &= layout.borrow().ending_in(naturals);
+            }
+        }
+        Ok(())
     }
 
     /// Gives an atom to each case of a variant with each of its payloads.
@@ -5715,6 +5737,7 @@ fn lower_with<'a, const TRACE: bool>(
             }
         })
         .collect();
+    compiler.bound_naturals(&mut state)?;
     let compiled = Compiled {
         facts,
         init,

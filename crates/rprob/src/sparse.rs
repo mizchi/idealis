@@ -78,6 +78,13 @@ impl Tuples {
         })
     }
 
+    /// The bits of the pairs whose second atom is in `targets`.
+    pub(crate) fn ending_in(&self, targets: u64) -> u64 {
+        (self.ids.iter())
+            .filter(|((_, to), _)| to & targets != 0)
+            .fold(0, |mask, (_, bit)| mask | bit)
+    }
+
     pub(crate) fn product(&mut self, left: u64, right: u64) -> Result<Operation, Unsupported> {
         let mut rules = Vec::new();
         for from in bits::indices(left).map(|index| 1 << index) {
