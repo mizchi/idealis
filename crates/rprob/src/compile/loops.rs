@@ -222,6 +222,25 @@ impl<'m> Compiler<'m> {
         (self.model.sequence(held.sort)).is_some_and(|own| held.length > own.max)
     }
 
+    /// Reads an expression, and where a sequence in it may be too long, once
+    /// more with such sequences as values without a code (#504). One that has
+    /// codes is read faster.
+    pub(super) fn or_without_codes<T>(
+        &self,
+        read: impl Fn() -> Result<T, Unsupported>,
+    ) -> Result<T, Unsupported> {
+        read().or_else(|error| {
+            if !error.too_long || self.lengthening.replace(true) {
+                return Err(error);
+            }
+            self.scattered.borrow_mut().clear();
+            let again = read();
+            self.lengthening.set(false);
+            self.scattered.borrow_mut().clear();
+            again.map_err(|later| error.or_other_way(later))
+        })
+    }
+
     /// Whether an expression builds a sequence by adding elements.
     pub(super) fn lengthens(&self, expr: &Expr) -> bool {
         match expr {

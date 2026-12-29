@@ -37,6 +37,9 @@ pub struct Unsupported {
     /// The variable of a binder that may be outside the sort of a field, which
     /// can be read where the binder visits the values of its domain.
     leaves_field: Option<String>,
+    /// Whether a sequence may be longer than its sort allows, which can be read
+    /// as a value without a code.
+    too_long: bool,
     /// Whether a larger limit may allow the model.
     over_limit: bool,
 }
@@ -47,6 +50,7 @@ impl Unsupported {
             reason: reason.into(),
             lacks_bits: false,
             leaves_field: None,
+            too_long: false,
             over_limit: false,
         }
     }
@@ -54,6 +58,14 @@ impl Unsupported {
     fn over_limit(reason: impl Into<String>) -> Self {
         Self {
             over_limit: true,
+            ..Self::new(reason)
+        }
+    }
+
+    fn too_long() -> Self {
+        let reason = "a sequence expression may exceed its finite length outside an assignment";
+        Self {
+            too_long: true,
             ..Self::new(reason)
         }
     }

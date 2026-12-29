@@ -1404,6 +1404,9 @@ struct Compiler<'m> {
     /// The last answers about the rows of a relation that its digits may not
     /// hold, inside the binders around the expression.
     scattered: RefCell<Vec<rows::Scattered>>,
+    /// Whether a sequence that an element is added to counts as a value without
+    /// a code (#504).
+    lengthening: Cell<bool>,
 }
 
 impl<'m> Compiler<'m> {
@@ -1471,6 +1474,7 @@ impl<'m> Compiler<'m> {
             steps: RefCell::default(),
             results: RefCell::default(),
             scattered: RefCell::default(),
+            lengthening: Cell::new(false),
         };
         for name in &model.sigs {
             let atoms = compiler.allocate(model.scope.sizes[name])?;
@@ -2144,9 +2148,7 @@ impl<'m> Compiler<'m> {
         if self.sequence_operation(expr) && self.indexed_sort(expr, bound) == Some(sort) {
             let (layout, seq, len) = self.sequence_expression(expr, bound, after, write)?;
             if !write && len > layout.max() {
-                return Err(Unsupported::new(
-                    "a sequence expression may exceed its finite length outside an assignment",
-                ));
+                return Err(Unsupported::too_long());
             }
             return Ok(Term::Sequence(layout, Box::new(seq)));
         }
@@ -3200,9 +3202,7 @@ impl<'m> Compiler<'m> {
             return Err(indexed_expression());
         };
         if !write && len > bits.max {
-            return Err(Unsupported::new(
-                "a sequence expression may exceed its finite length outside an assignment",
-            ));
+            return Err(Unsupported::too_long());
         }
         if let sequences::Expression::Literal(items) = &seq
             && let Some(items) = items
@@ -3577,7 +3577,11 @@ impl<'m> Compiler<'m> {
         }
         match sequence {
             Expr::Sequence(_, items) => items.iter().any(|item| self.computed_integers(item)),
-            Expr::Append(seq, item) => self.computed_items(seq) || self.computed_integers(item),
+            Expr::Append(seq, item) => {
+                self.computed_items(seq)
+                    || self.computed_integers(item)
+                    || self.lengthening.get() && self.value_sort(sequence).is_some_and(of_integers)
+            }
             Expr::At(_, seq)
             | Expr::Tail(seq)
             | Expr::Take(seq, _)
@@ -3616,7 +3620,8 @@ impl<'m> Compiler<'m> {
                 .iter()
                 .any(|item| self.computed_integers(item) || self.computed_value(item)),
             Expr::Append(seq, item) => {
-                self.computed_value(seq)
+                self.lengthening.get()
+                    || self.computed_value(seq)
                     || self.computed_integers(item)
                     || self.computed_value(item)
             }
@@ -4187,7 +4192,7 @@ impl<'m> Compiler<'m> {
     ) -> Result<Predicate, Unsupported> {
         self.or_by_rows(
             self.tests_relation(formula, bound),
-            || self.test(formula, bound, after),
+            || self.or_without_codes(|| self.test(formula, bound, after)),
             || self.wide_test(formula, bound, after),
         )
         .map_err(|error| match formula {
@@ -4790,6 +4795,15 @@ impl<'m> Compiler<'m> {
 
     /// What an assignment stores, by the slot of a state or a configuration.
     fn assignments(
+        &self,
+        name: &str,
+        value: &Expr,
+        bound: &Bindings,
+    ) -> Result<Vec<(usize, Term)>, Unsupported> {
+        self.or_without_codes(|| self.written(name, value, bound))
+    }
+
+    fn written(
         &self,
         name: &str,
         value: &Expr,
